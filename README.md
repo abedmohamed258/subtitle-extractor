@@ -83,3 +83,6 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 
 ## Local transcription helper (v1.7.1)
 `helper/transcribe.py` transcribes an audio/video file you already have (your own recording, a file the teacher gave you, a non-DRM lecture) offline with faster-whisper into SRT, VTT, TXT and Markdown. It does not touch websites, does not record playback and cannot read protected streams. `pip install faster-whisper`, then `python helper/transcribe.py lecture.mp4 --lang ar --model small --out out`. Verified on a sample file with the tiny model.
+
+### Colab notebook (no strong PC needed)
+`helper/transcribe_colab.ipynb`: open it in Google Colab (File > Upload notebook), pick a T4 GPU runtime, run the cells, upload files you legitimately have, and download a zip with SRT/VTT/TXT/MD. Defaults: large-v3, Arabic. Same scope as the helper: no websites, no protected streams. Regenerate with `python helper/build_notebook.py`. Cell logic tested with stubs on CPU; not yet run inside real Colab.
