@@ -214,3 +214,11 @@ function escapeHtml(s) {
 }
 
 init().catch((e) => console.warn('[SubExtract popup]', e));
+
+// رقم الإصدار من manifest
+try {
+  const v = document.getElementById('app-ver');
+  if (v) v.textContent = chrome.runtime.getManifest().version;
+} catch {
+  /* لا شيء */
+}
