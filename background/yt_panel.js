@@ -66,6 +66,8 @@ const tabLoaded = (tabId, timeoutMs) => new Promise((resolve) => {
 let busy = Promise.resolve();
 
 /** يقرأ نص فيديو واحد: {title, cues, source, duration, error}. يُسلسل الطلبات (تبويب واحد في كل مرة). */
+export const helperTabs = new Set();
+
 export function fetchYtTranscriptPanel(videoId, { timeoutMs = 45000 } = {}) {
   const run = async () => {
     const res = { title: '', cues: null, source: null, duration: null, error: null };
@@ -73,6 +75,7 @@ export function fetchYtTranscriptPanel(videoId, { timeoutMs = 45000 } = {}) {
     let tabId = null;
     try {
       const tab = await chrome.tabs.create({ url: 'https://www.youtube.com/watch?v=' + videoId, active: false });
+      helperTabs.add(tab.id);
       tabId = tab.id;
       await tabLoaded(tabId, 20000);
       const exec = await Promise.race([
@@ -96,7 +99,7 @@ export function fetchYtTranscriptPanel(videoId, { timeoutMs = 45000 } = {}) {
     } catch (e) {
       res.error = (e && e.message) || String(e);
     } finally {
-      if (tabId != null) { try { await chrome.tabs.remove(tabId); } catch { /* أُغلق */ } }
+      if (tabId != null) { helperTabs.delete(tabId); try { await chrome.tabs.remove(tabId); } catch { /* أُغلق */ } }
     }
     return res;
   };

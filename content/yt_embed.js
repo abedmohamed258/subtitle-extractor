@@ -53,6 +53,11 @@
         u.searchParams.set('fmt', 'vtt');
         const res = await origFetch(u.toString(), { credentials: 'include' });
         const body = await res.text();
+        if (!body || !res.ok) {
+          // YouTube يعيد الملف فارغًا لطلب بلا رمز المشغّل: نطلب من الخلفية قراءة لوحة النص (نفس ما يراه المشاهد)
+          post({ kind: 'yt-empty', url: 'https://www.youtube.com/api/timedtext/' + vid + '.' + lang + '.' + kind + '.vtt', status: 0, ct: 'text/vtt', body: '' });
+          continue;
+        }
         if (res.ok && body && body.length < 2 * 1024 * 1024) {
           post({
             kind: 'fetch',

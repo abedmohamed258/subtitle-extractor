@@ -15,10 +15,12 @@ import * as store from './sniffer_store.js';
 import { syncSessionRules, addTempDomainRule, clearTempDomainRules } from './rules_engine.js';
 import { setPanelPusher, runExtraction, buildHandoff, downloadTextFile, buildSubtitleText, latestJobForTab, pruneTabJobs } from './jobs.js';
 import { coursesForTab, runBatch, cancelBatch } from './batch.js';
+import { helperTabs } from './yt_panel.js';
 import { runYtBatch, cancelYtBatch, fetchYtCaptions } from './yt_batch.js';
 import { getProfileForUrl } from '../core/profiles.js';
 import { effectiveSettings } from '../core/settings.js';
 import { libPut } from '../core/library.js';
+import { cuesToVtt } from '../core/format.js';
 
 /* ============ التهيئة ============ */
 
@@ -101,13 +103,32 @@ function scheduleCandidatesPush(tabId) {
   pushTimers.set(tabId, t);
 }
 
+/* مشغّل YouTube مضمّن أعاد ملف ترجمة فارغًا: نقرأ لوحة النص ونضيف النتيجة كمرشّح ترجمة VTT عادي. */
+const embedFallbackDone = new Set();
+function panelFallbackForEmbed(tabId, url) {
+  const m = /^https:\/\/www\.youtube\.com\/api\/timedtext\/([\w-]{11})\.([\w-]{1,12})\.(auto|manual)\.vtt$/.exec(String(url || ''));
+  if (!m) return;
+  const key = m[1]; // بالفيديو فقط: تبويب المساعد نفسه يُنتج الحدث ذاته ولا نريد حلقة
+  if (embedFallbackDone.has(key)) return;
+  embedFallbackDone.add(key);
+  if (embedFallbackDone.size > 500) embedFallbackDone.clear();
+  fetchYtCaptions(m[1])
+    .then((r) => {
+      if (!r.cues || !r.cues.length) return;
+      store.addNet(tabId, [{ kind: 'fetch', url: 'https://www.youtube.com/api/timedtext/' + m[1] + '.' + m[2] + '.' + m[3] + '.vtt', status: 200, ct: 'text/vtt', body: cuesToVtt(r.cues) }]);
+      scheduleCandidatesPush(tabId);
+    })
+    .catch(() => {});
+}
+
 /* ============ موجّه الرسائل ============ */
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return false;
 
   // الرسائل من صفحات الإضافة (popup/panel/options) لا تحمل sender.tab — تقبل tabId صريحًا.
-  const tabId = sender && sender.tab && sender.tab.id != null ? sender.tab.id : typeof msg.tabId === 'number' ? msg.tabId : null;
+  const fromExtPage = !!(sender && typeof sender.url === 'string' && sender.url.startsWith('chrome-extension://'));
+  const tabId = fromExtPage && typeof msg.tabId === 'number' ? msg.tabId : sender && sender.tab && sender.tab.id != null ? sender.tab.id : typeof msg.tabId === 'number' ? msg.tabId : null;
 
   try {
     switch (msg.type) {
@@ -142,7 +163,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       case MSG.NET: {
         if (tabId == null) return false;
-        store.addNet(tabId, msg.entries);
+        const entries = Array.isArray(msg.entries) ? msg.entries : [];
+        store.addNet(tabId, entries.filter((e) => e && e.kind !== 'yt-empty'));
+        for (const e of entries) if (e && e.kind === 'yt-empty' && !helperTabs.has(tabId)) panelFallbackForEmbed(tabId, e.url);
         scheduleCandidatesPush(tabId);
         return false;
       }
