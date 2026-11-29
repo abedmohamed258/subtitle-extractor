@@ -3,6 +3,8 @@
  */
 
 import { MSG, STORE, DEFAULT_SETTINGS } from '../../core/constants.js';
+import { SITE_DOMAINS, sanitizeSites } from '../../core/settings.js';
+import { searchEntries, hitUrl, stampLabel, libAll, libCount, libClear } from '../../core/library.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -77,10 +79,12 @@ async function renderPermissions() {
   }
   const all = await chrome.permissions.getAll().catch(() => ({ origins: [] }));
   const PLATFORM_DOMAINS_SET = ['mrmohamedatef.com', 'ibnalazhar.com', 'ahmed-elgohary.com', 'roshdylab.com', 'abdelmaaboud.com', 'selahelazharybooks.com', 'faresaamer.com'];
+  const fixed = new Set((chrome.runtime.getManifest().host_permissions || []));
   const optional = (all.origins || []).filter((o) => {
+    if (fixed.has(o)) return false;
     // مطابقة لاحقة دقيقة لاسم المضيف — لا مطابقة نصية تسمح بنطاقات مشابهة خبيثة
     try {
-      const host = new URL(o.replace(/\/\*$/, '')).hostname.replace(/^www\./, '');
+      const host = new URL(o.replace(/\/\*$/, '').replace(/^\*:\/\//, 'https://').replace(/^(https?:\/\/)\*\./, '$1')).hostname.replace(/^www\./, '');
       return !PLATFORM_DOMAINS_SET.some((d) => host === d || host.endsWith('.' + d));
     } catch {
       return true;
@@ -121,6 +125,104 @@ $('#btn-clear-history').addEventListener('click', async () => {
   toast(res && res.ok ? 'حُذف السجل' : 'تعذّر الحذف', res && res.ok ? 'ok' : 'err');
 });
 
+/* ============ إعدادات لكل موقع ============ */
+async function renderSites() {
+  const box = $('#site-rows');
+  box.innerHTML = '';
+  if (!IS_EXT) return;
+  const { settings } = await chrome.storage.local.get([STORE.SETTINGS]);
+  const sites = sanitizeSites((settings || {}).sites);
+  const save = async (domain, patch) => {
+    const cur = await chrome.storage.local.get([STORE.SETTINGS]);
+    const all = sanitizeSites((cur.settings || {}).sites);
+    const o = { ...(all[domain] || {}), ...patch };
+    for (const k of Object.keys(o)) if (o[k] === '' || o[k] == null) delete o[k];
+    if (Object.keys(o).length) all[domain] = o; else delete all[domain];
+    await saveSettings({ sites: all });
+  };
+  for (const d of SITE_DOMAINS) {
+    const cur = sites[d] || {};
+    const row = document.createElement('div');
+    row.className = 'opt-row';
+    row.dataset.site = d;
+    const name = document.createElement('div');
+    name.className = 'grow';
+    const b = document.createElement('b');
+    b.className = 'small';
+    b.textContent = d;
+    name.appendChild(b);
+    const mk = (cls, opts, val) => {
+      const sel = document.createElement('select');
+      sel.className = 'select ' + cls;
+      for (const [v, t] of opts) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
+      sel.value = val;
+      return sel;
+    };
+    const bubble = mk('site-bubble', [['', 'الفقاعة: افتراضي'], ['on', 'الفقاعة: تعمل'], ['off', 'الفقاعة: متوقفة']], cur.panelAuto === true ? 'on' : cur.panelAuto === false ? 'off' : '');
+    const fmt = mk('site-format', [['', 'الصيغة: افتراضي'], ['srt', 'SRT'], ['vtt', 'VTT'], ['txt', 'TXT'], ['md', 'Markdown']], cur.defaultFormat || '');
+    const lang = mk('site-lang', [['', 'اللغة: افتراضي'], ['ar', 'العربية'], ['en', 'English'], ['auto', 'تلقائي']], cur.langHint || '');
+    bubble.addEventListener('change', () => save(d, { panelAuto: bubble.value === 'on' ? true : bubble.value === 'off' ? false : null }));
+    fmt.addEventListener('change', () => save(d, { defaultFormat: fmt.value }));
+    lang.addEventListener('change', () => save(d, { langHint: lang.value }));
+    row.append(name, bubble, fmt, lang);
+    box.appendChild(row);
+  }
+}
+
+/* ============ مكتبة التفريغ والبحث ============ */
+function highlight(text, terms) {
+  const frag = document.createDocumentFragment();
+  // نبحث بالنص الأصلي: نقارن بعد التوحيد على مستوى الكلمة كي لا يختل الفهرس
+  const words = text.split(/(\s+)/);
+  for (const w of words) {
+    const n = w.replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+    if (n && terms.some((t) => n.includes(t))) { const m = document.createElement('mark'); m.textContent = w; frag.appendChild(m); } else frag.appendChild(document.createTextNode(w));
+  }
+  return frag;
+}
+async function refreshLibStat() {
+  try { $('#lib-stat').textContent = (await libCount()) + ' درس محفوظ في المكتبة'; } catch { $('#lib-stat').textContent = ''; }
+}
+async function runSearch() {
+  const q = $('#lib-q').value;
+  const out = $('#lib-results');
+  out.innerHTML = '';
+  if (!q.trim()) return;
+  const entries = await libAll();
+  const hits = searchEntries(entries, q, { limit: 100 });
+  $('#lib-stat').textContent = hits.length ? hits.length + ' نتيجة من ' + entries.length + ' درس' : 'لا نتائج من ' + entries.length + ' درس';
+  for (const h of hits) {
+    const item = document.createElement('div');
+    item.className = 'perm-item lib-hit';
+    item.style.cssText = 'flex-direction:column;align-items:flex-start;gap:2px';
+    const head = document.createElement('div');
+    head.className = 'tiny muted';
+    head.textContent = (h.course ? h.course + ' / ' : '') + h.title + ' — ' + stampLabel(h.start);
+    const body = document.createElement('div');
+    body.className = 'small';
+    body.appendChild(highlight(h.text, h.terms));
+    item.append(head, body);
+    const u = hitUrl(h);
+    if (/^https?:\/\//.test(u)) {
+      const a = document.createElement('a');
+      a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.className = 'tiny'; a.textContent = 'فتح';
+      item.appendChild(a);
+    }
+    out.appendChild(item);
+  }
+}
+$('#lib-go').addEventListener('click', runSearch);
+$('#lib-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
+$('#lib-clear').addEventListener('click', async () => {
+  if (!confirm('حذف كل النصوص المحفوظة في المكتبة؟')) return;
+  await libClear();
+  $('#lib-results').innerHTML = '';
+  refreshLibStat();
+  toast('حُذفت المكتبة');
+});
+
 loadSettings();
+renderSites();
+refreshLibStat();
 renderPermissions();
 if (!IS_EXT) console.info('[SubExtract] معاينة خارج بيئة الامتداد');

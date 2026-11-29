@@ -31,6 +31,7 @@ import {
   safeFileName,
 } from '../core/learndash.js';
 import { fetchYtCaptions } from './yt_batch.js';
+import { libPut } from '../core/library.js';
 import { getContext } from './sniffer_store.js';
 import { fetchText, downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 
@@ -250,6 +251,7 @@ export async function runBatch(tabId, { courseIds, format = 'txt', perLessonSrt 
             entry.cuesCount = best.cues.length;
             entry.source = best.label;
             state.counts.withSubs++;
+            libPut({ title: lesson.title, course: course.title, url: lesson.url, source: best.label, cues: best.cues }).catch(() => {});
           } else if (lessonNeedsAsr(parsed)) {
             state.asrNeeded.push({
               courseTitle: course.title,

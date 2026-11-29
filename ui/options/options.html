@@ -10,7 +10,7 @@
   <main class="wrap">
     <header class="opt-header">
       <h1>الإعدادات</h1>
-      <span class="chip">SubExtract v1.0.0</span>
+      <span class="chip">SubExtract v1.8.3</span>
     </header>
 
     <section class="card">
@@ -73,6 +73,26 @@
           <option value="vtt">VTT</option>
           <option value="txt">TXT</option>
         </select>
+      </div>
+    </section>
+
+    <section class="card" id="sites-card">
+      <div class="card-title">إعدادات لكل موقع</div>
+      <p class="small muted">اترك الخيار على «افتراضي» ليتبع الإعدادات العامة أعلاه. تُطبّق على الفقاعة واللوحة والتنزيل داخل هذا الموقع فقط.</p>
+      <div id="site-rows"></div>
+    </section>
+
+    <section class="card" id="lib-card">
+      <div class="card-title">مكتبة التفريغ والبحث</div>
+      <p class="small muted">كل نص تستخرجه (دفعة، قائمة YouTube، تنزيل من اللوحة) يُحفظ هنا على جهازك فقط للبحث فيه لاحقًا. لا يُرسل لأي خادم.</p>
+      <div class="opt-row">
+        <input id="lib-q" class="select" style="flex:1;min-width:0" type="search" placeholder="ابحث في كل ما استخرجته (مثال: المضارع التام)" />
+        <button class="btn btn-ghost btn-sm" id="lib-go">بحث</button>
+      </div>
+      <div class="tiny muted" id="lib-stat" style="margin:6px 0"></div>
+      <div id="lib-results"></div>
+      <div class="row wrap" style="gap:8px;margin-top:8px">
+        <button class="btn btn-danger btn-sm" id="lib-clear">حذف المكتبة</button>
       </div>
     </section>
 

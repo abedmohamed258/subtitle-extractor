@@ -1,0 +1,45 @@
+// Chrome حقيقي: البحث في المكتبة + إعدادات لكل موقع (صفحة الإعدادات الفعلية).
+import puppeteer from 'puppeteer-core';
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', pipe: true, enableExtensions: [process.env.EXT || '.'], args: ['--no-sandbox'], defaultViewport: { width: 1000, height: 1400 } });
+const swt = await b.waitForTarget((t) => t.type() === 'service_worker' && t.url().includes('chrome-extension'));
+const extId = new URL(swt.url()).host;
+const p = await b.newPage();
+const errs = [];
+p.on('pageerror', (e) => errs.push(String(e)));
+await p.goto(`chrome-extension://${extId}/ui/options/options.html`);
+let fail = 0;
+const chk = (n, c, d) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (d ? ' ' + d : '')); if (!c) fail++; };
+await p.evaluate(async (id) => {
+  const L = await import(`chrome-extension://${id}/core/library.js`);
+  await L.libClear();
+  await L.libPut({ title: 'تالته ثانوي الوحدة 1 المضارع التام المستمر', course: 'شهر 8', videoId: 'AAAAAAAAAAA', cues: [{ start: 0, text: 'بسم الله' }, { start: 125, text: 'النهارده هنشرح المُضارِع التّام المستمر' }] });
+  await L.libPut({ title: 'Unit 2', course: 'English', url: 'https://ibnalazhar.com/x', cues: [{ start: 10, text: 'present perfect' }] });
+}, extId);
+await p.reload();
+await new Promise((r) => setTimeout(r, 500));
+chk('library count shown', /2 درس/.test(await p.$eval('#lib-stat', (e) => e.textContent)), await p.$eval('#lib-stat', (e) => e.textContent));
+await p.type('#lib-q', 'المضارع التام');
+await p.click('#lib-go');
+await new Promise((r) => setTimeout(r, 500));
+const hits = await p.$$eval('.lib-hit', (els) => els.map((e) => e.innerText.replace(/\s+/g, ' ')));
+chk('1 hit, normalized match (tashkeel)', hits.length === 1 && /02:05/.test(hits[0]), JSON.stringify(hits));
+chk('highlight mark present', (await p.$$('.lib-hit mark')).length >= 2);
+chk('open link is youtube with t=125s', (await p.$eval('.lib-hit a', (a) => a.href)) === 'https://www.youtube.com/watch?v=AAAAAAAAAAA&t=125s');
+// per-site
+const rows = await p.$$eval('#site-rows .opt-row', (r) => r.map((x) => x.dataset.site));
+chk('8 site rows incl youtube', rows.length === 8 && rows.includes('youtube.com'), rows.join());
+await p.select('#site-rows [data-site="youtube.com"] .site-format', 'md');
+await p.select('#site-rows [data-site="youtube.com"] .site-bubble', 'off');
+await p.select('#site-rows [data-site="ibnalazhar.com"] .site-lang', 'en');
+await new Promise((r) => setTimeout(r, 400));
+await p.reload();
+await new Promise((r) => setTimeout(r, 500));
+const vals = await p.evaluate(() => ({ f: document.querySelector('[data-site="youtube.com"] .site-format').value, bb: document.querySelector('[data-site="youtube.com"] .site-bubble').value, l: document.querySelector('[data-site="ibnalazhar.com"] .site-lang').value, other: document.querySelector('[data-site="roshdylab.com"] .site-format').value }));
+chk('per-site values persisted', vals.f === 'md' && vals.bb === 'off' && vals.l === 'en' && vals.other === '', JSON.stringify(vals));
+const st = await p.evaluate(() => chrome.storage.local.get('settings'));
+chk('stored sites sanitized', (() => { const x = st.settings.sites; return x['youtube.com'].panelAuto === false && x['youtube.com'].defaultFormat === 'md' && x['ibnalazhar.com'].langHint === 'en' && Object.keys(x).length === 2 && Object.keys(x['youtube.com']).length === 2; })(), JSON.stringify(st.settings.sites));
+await p.screenshot({ path: '/tmp/pt/options.png', fullPage: true });
+chk('no page errors', errs.length === 0, errs.join('|'));
+await p.click('#lib-clear').catch(() => {});
+await b.close();
+process.exit(fail ? 1 : 0);

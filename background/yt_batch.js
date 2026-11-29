@@ -7,6 +7,7 @@ import {
   pickCaptionTrack, isTimedtextUrl, buildPlaylistMarkdown, MAX_PLAYLIST_VIDEOS,
 } from '../core/ytplaylist.js';
 import { safeFileName } from '../core/learndash.js';
+import { libPut } from '../core/library.js';
 import { fetchYtTranscriptPanel } from './yt_panel.js';
 import { fetchText, downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 
@@ -84,7 +85,7 @@ export async function runYtBatch(input, onUpdate, { politenessMs = 400 } = {}) {
         const yt = await fetchYtCaptions(v.id);
         if (yt.title) entry.title = yt.title;
         if (yt.duration) entry.duration = yt.duration;
-        if (yt.cues) { entry.cues = yt.cues; entry.source = yt.source; state.counts.withSubs++; }
+        if (yt.cues) { entry.cues = yt.cues; entry.source = yt.source; state.counts.withSubs++; libPut({ title: entry.title, course: pl.title, url: entry.url, videoId: v.id, source: yt.source, duration: yt.duration, cues: yt.cues }).catch(() => {}); }
         else {
           entry.error = yt.error || 'لا توجد ترجمة';
           if (/^(لا توجد|ترجمة فارغة)/.test(entry.error)) state.counts.withoutSubs++; else state.counts.failed++;

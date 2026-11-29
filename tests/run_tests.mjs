@@ -611,3 +611,30 @@ test('لوحة النص: صفوف عادية وملتصقة بتسمية الو�
   const cues = ypn.rowsToCues(['0:00\nأ', '0:09\nب', '0:16\nج']);
   if (cues.length !== 3 || cues[0].end !== 9 || cues[2].end !== 21) throw new Error(JSON.stringify(cues));
 });
+
+import * as lib from '../core/library.js';
+import * as sset from '../core/settings.js';
+test('مكتبة: توحيد عربي وبحث بكل الكلمات وروابط الزمن', () => {
+  eq(lib.normalizeText('المُضَارِعُ التّامّ، إلى مدرسة'), 'المضارع التام، الي مدرسه');
+  const e1 = lib.makeEntry({ title: 'درس 1', videoId: 'AAAAAAAAAAA', cues: [{ start: 0, text: 'بسم الله' }, { start: 65, text: 'المضارع التام البسيط' }, { start: 70, text: 'ريرايت' }] });
+  const e2 = lib.makeEntry({ title: 'Unit 2', url: 'https://x/y', cues: [{ start: 10, text: 'present perfect المضارع' }] });
+  eq(lib.makeEntry({ title: 'x', cues: [{ start: 0, text: '  ' }] }), null);
+  const hits = lib.searchEntries([e1, e2], 'المضارع التام');
+  eq(hits.length, 1);
+  eq(hits[0].start, 65);
+  eq(lib.hitUrl(hits[0]), 'https://www.youtube.com/watch?v=AAAAAAAAAAA&t=65s');
+  eq(lib.searchEntries([e1, e2], 'مضارع').length, 2);
+  eq(lib.searchEntries([e1, e2], '   ').length, 0);
+  eq(lib.stampLabel(3725), '1:02:05');
+});
+test('إعدادات لكل موقع: تنظيف + دمج + مطابقة النطاق', () => {
+  eq(sset.siteKeyForHost('www.youtube.com'), 'youtube.com');
+  eq(sset.siteKeyForHost('a.mrmohamedatef.com'), 'mrmohamedatef.com');
+  eq(sset.siteKeyForHost('evil-mrmohamedatef.com'), null);
+  const clean = sset.sanitizeSites({ 'youtube.com': { panelAuto: false, defaultFormat: 'md', langHint: 'zz', evil: 1 }, 'bad.com': { panelAuto: false } });
+  eq(JSON.stringify(clean), JSON.stringify({ 'youtube.com': { panelAuto: false, defaultFormat: 'md' } }));
+  const eff = sset.effectiveSettings({ panelAuto: true, defaultFormat: 'srt', langHint: 'ar', sites: clean }, 'www.youtube.com');
+  if (eff.panelAuto !== false || eff.defaultFormat !== 'md' || eff.langHint !== 'ar' || 'sites' in eff) throw new Error(JSON.stringify(eff));
+  const other = sset.effectiveSettings({ defaultFormat: 'srt', sites: clean }, 'ibnalazhar.com');
+  eq(other.defaultFormat, 'srt');
+});

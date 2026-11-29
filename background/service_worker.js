@@ -17,6 +17,8 @@ import { setPanelPusher, runExtraction, buildHandoff, downloadTextFile, buildSub
 import { coursesForTab, runBatch, cancelBatch } from './batch.js';
 import { runYtBatch, cancelYtBatch, fetchYtCaptions } from './yt_batch.js';
 import { getProfileForUrl } from '../core/profiles.js';
+import { effectiveSettings } from '../core/settings.js';
+import { libPut } from '../core/library.js';
 
 /* ============ التهيئة ============ */
 
@@ -174,7 +176,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             candidates: store.getCandidates(tabId),
             eme: store.getEme(tabId),
             job: latestJobForTab(tabId) || null,
-            settings: { ...DEFAULT_SETTINGS, ...(o[STORE.SETTINGS] || {}) },
+            settings: effectiveSettings({ ...DEFAULT_SETTINGS, ...(o[STORE.SETTINGS] || {}) }, safeHost(context && context.url)),
             history: (o[STORE.HISTORY] || []).slice(0, 10),
           });
         });
@@ -229,6 +231,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             const base = sanitize(msg.baseName || 'subtitles');
             const name = base + '.' + (msg.format || 'srt');
             await downloadTextFile(name, text, 'text/plain');
+            try {
+              const tr = msg.tracks[Math.min(msg.trackIndex || 0, msg.tracks.length - 1)];
+              await libPut({ title: msg.baseName || 'subtitles', url: typeof msg.pageUrl === 'string' ? msg.pageUrl : '', source: tr.label || '', cues: tr.cues });
+            } catch { /* المكتبة اختيارية */ }
             sendResponse({ ok: true, name });
           } catch (e) {
             sendResponse({ error: e && e.message ? e.message : String(e) });

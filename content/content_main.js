@@ -388,8 +388,16 @@
   // صفحة قائمة تشغيل YouTube: زر ثابت يفتح اللوحة (دفعة القائمة)
   if (isTop && location.hostname === 'www.youtube.com' && location.pathname === '/playlist') {
     const go = () => showBubble(0, 'playlist');
-    if (document.body) go();
-    else document.addEventListener('DOMContentLoaded', go, { once: true });
+    const start = () => {
+      try {
+        chrome.storage.local.get(['settings'], ({ settings = {} } = {}) => {
+          const off = settings && (settings.panelAuto === false || (settings.sites && settings.sites['youtube.com'] && settings.sites['youtube.com'].panelAuto === false));
+          if (!off) go();
+        });
+      } catch { go(); }
+    };
+    if (document.body) start();
+    else document.addEventListener('DOMContentLoaded', start, { once: true });
   }
 
   function hideBubble() {
@@ -409,6 +417,12 @@
     try {
       chrome.storage.local.get(['panelDismissed', 'settings'], ({ panelDismissed = {}, settings = {} } = {}) => {
         if (settings && settings.panelAuto === false) return;
+        try {
+          const h = location.hostname.toLowerCase().replace(/^www\./, '');
+          const sites = (settings && settings.sites) || {};
+          const k = Object.keys(sites).find((d) => h === d || h.endsWith('.' + d));
+          if (k && sites[k] && sites[k].panelAuto === false) return;
+        } catch { /* لا شيء */ }
         const host = location.hostname;
         const ts = panelDismissed[host] || 0;
         if (ts && Date.now() - ts < DISMISS_TTL_DAYS * 86400000) return;

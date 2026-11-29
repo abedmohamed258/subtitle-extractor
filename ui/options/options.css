@@ -37,3 +37,7 @@ body { padding: 24px 16px 48px; }
   font-size: 12.5px;
 }
 .perm-item code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+mark { background: #fde68a; color: inherit; border-radius: 3px; padding: 0 2px; }
+:root[data-theme="dark"] mark { background: #854d0e; }
+.lib-hit { border-bottom: 1px solid var(--border, #e5e7eb); padding: 8px 0; width: 100%; }
+#site-rows .opt-row { flex-wrap: wrap; gap: 6px; }
