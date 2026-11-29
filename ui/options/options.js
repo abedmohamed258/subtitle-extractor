@@ -191,7 +191,23 @@ async function runSearch() {
   const entries = await libAll();
   const hits = searchEntries(entries, q, { limit: 100 });
   $('#lib-stat').textContent = hits.length ? hits.length + ' نتيجة من ' + entries.length + ' درس' : 'لا نتائج من ' + entries.length + ' درس';
-  for (const h of hits) {
+  const PAGE = 20;
+  let shown = 0;
+  const more = document.createElement('button');
+  more.className = 'btn btn-ghost btn-sm';
+  more.style.margin = '8px 0';
+  const renderMore = () => {
+    for (const h of hits.slice(shown, shown + PAGE)) out.insertBefore(renderHit(h), more);
+    shown = Math.min(hits.length, shown + PAGE);
+    more.textContent = 'عرض المزيد (' + (hits.length - shown) + ')';
+    more.classList.toggle('hidden', shown >= hits.length);
+  };
+  more.addEventListener('click', renderMore);
+  out.appendChild(more);
+  renderMore();
+}
+function renderHit(h) {
+  {
     const item = document.createElement('div');
     item.className = 'perm-item lib-hit';
     item.style.cssText = 'flex-direction:column;align-items:flex-start;gap:2px';
@@ -208,7 +224,7 @@ async function runSearch() {
       a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.className = 'tiny'; a.textContent = 'فتح';
       item.appendChild(a);
     }
-    out.appendChild(item);
+    return item;
   }
 }
 $('#lib-go').addEventListener('click', runSearch);

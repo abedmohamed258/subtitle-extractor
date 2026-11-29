@@ -1,0 +1,23 @@
+import puppeteer from 'puppeteer-core';
+import fs from 'node:fs';
+const tr = JSON.parse(fs.readFileSync('/tmp/pt/real_tr.json', 'utf8'));
+const items = Object.values(tr).map((v) => ({ title: v.title, course: 'ثالثة ثانوي', videoId: v.id, url: 'https://www.youtube.com/watch?v=' + v.id, cues: v.segs.map((s, i) => { const [m, sec] = s.ts.split(':').map(Number); return { start: m * 60 + sec, end: m * 60 + sec + 5, text: s.text }; }) }));
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', pipe: true, enableExtensions: [process.env.EXT], args: ['--no-sandbox'] });
+const swt = await b.waitForTarget((t) => t.type() === 'service_worker' && t.url().includes('chrome-extension'));
+const id = new URL(swt.url()).host;
+const pg = await b.newPage(); await pg.setViewport({ width: 800, height: 1000 });
+const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
+await pg.goto(`chrome-extension://${id}/ui/options/options.html`);
+const t0 = Date.now();
+const n = await pg.evaluate(async (items) => { const L = await import('../../core/library.js'); for (const it of items) await L.libPut(it); return L.libCount(); }, items);
+console.log('seeded', n, Date.now() - t0, 'ms');
+await pg.reload(); await new Promise((r) => setTimeout(r, 1500));
+const inp = await pg.$('#lib-q, input[type=search]');
+console.log('has input', !!inp);
+if (inp) { await inp.type('المنهج'); await pg.keyboard.press('Enter'); await new Promise((r) => setTimeout(r, 1500)); }
+const t1 = Date.now();
+console.log('result text', (await pg.evaluate(() => document.querySelector('#lib-results, .lib-results')?.innerText.slice(0, 400))) || 'none');
+const sec = await pg.$('#lib-card, #library, section:has(#lib-q)');
+await (await pg.$('#lib-card')).screenshot({ path: '/tmp/pt/s_lib.png' });
+console.log('errs', JSON.stringify(errs));
+await b.close();
