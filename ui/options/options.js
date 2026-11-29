@@ -226,3 +226,12 @@ renderSites();
 refreshLibStat();
 renderPermissions();
 if (!IS_EXT) console.info('[SubExtract] معاينة خارج بيئة الامتداد');
+
+
+// رقم الإصدار من manifest بدل نص ثابت يتقادم
+try {
+  const v = document.getElementById('app-ver');
+  if (v) v.textContent = chrome.runtime.getManifest().version;
+} catch {
+  /* لا شيء */
+}

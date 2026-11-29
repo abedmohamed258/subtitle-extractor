@@ -853,3 +853,12 @@ async function init() {
 }
 
 init().catch((e) => console.warn('[SubExtract panel]', e));
+
+
+// رقم الإصدار من manifest بدل نص ثابت يتقادم
+try {
+  const v = document.getElementById('app-ver');
+  if (v) v.textContent = chrome.runtime.getManifest().version;
+} catch {
+  /* لا شيء */
+}
