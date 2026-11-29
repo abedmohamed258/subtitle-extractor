@@ -496,6 +496,7 @@ async function downloadVideo(candidate, btn) {
 }
 
 function renderYtDlp(cmd) {
+  return; // captions only: no video-download guidance
   if (!cmd) return;
   $('#ytdlp-box').classList.remove('hidden');
   const box = $('#ytdlp-cmd');
@@ -526,6 +527,8 @@ function renderHandoffNote(text, danger) {
 }
 
 function renderHandoff() {
+  return; // captions only: Colab/Whisper handoff UI removed
+  // eslint-disable-next-line no-unreachable
   const h = state.handoff;
   if (!h) return;
   const m = h.model || suggestModel('ar');
@@ -538,24 +541,6 @@ function renderHandoff() {
   if (h.ytDlpCmd && h.videoPlan && h.videoPlan.mode === 'ytdlp') renderYtDlp(h.ytDlpCmd);
 }
 
-$('#btn-download-notebook').addEventListener('click', async () => {
-  const res = await swSend({ type: MSG.DOWNLOAD_NOTEBOOK });
-  if (res && res.ok) toast('نُزّل دفتر Colab — ارفعه في colab.research.google.com');
-  else toast((res && res.error) || 'تعذّر التنزيل', 'err');
-});
-
-$('#btn-download-jobjson').addEventListener('click', async () => {
-  let h = state.handoff;
-  if (!h) {
-    h = await swSend({ type: MSG.COLAB_HANDOFF });
-    if (!h || h.error) return toast('تعذّر بناء الحزمة', 'err');
-    state.handoff = h;
-    renderHandoff();
-  }
-  const res = await swSend({ type: 'download-job-json', jobJson: h.jobJson });
-  if (res && res.ok) toast('نُزّل job.json — ارفعه بجانب الفيديو في Colab');
-  else toast((res && res.error) || 'تعذّر التنزيل', 'err');
-});
 
 /* ============ السجل ============ */
 function renderHistory(list) {

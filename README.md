@@ -73,4 +73,5 @@ Use this only on courses you pay for, for your own study. Respect each teacher's
 
 ## Live test in real Chromium (v1.6.0)
 `tests/live/mock_youtube.mjs` loads the extension in Chrome (puppeteer-core, `enableExtensions`) and serves a mocked YouTube watch page with and without caption tracks. Run: `node tests/live/mock_youtube.mjs caps` or `none`. Real YouTube blocks datacenter IPs (LOGIN_REQUIRED), so a mock is used.
+Also in 1.6.1: the Colab/Whisper and yt-dlp video-download guidance was removed from the panel (captions only).
 Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service worker (extraction always failed), job updates never reached the panel, the panel could not load on youtube.com, junk YouTube UI files were listed as candidates, the video download button is removed, and a clear message now shows when a video has no captions.

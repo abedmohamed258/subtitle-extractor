@@ -150,49 +150,6 @@
       </div>
     </section>
 
-    <!-- مسار Colab -->
-    <section class="card" id="colab-card">
-      <div class="card-title">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
-        مسار <bdi>Whisper</bdi> المجاني (<bdi>Colab T4</bdi>)
-        <span class="chip" style="margin-inline-start:auto">دقة عالية</span>
-      </div>
-      <p class="small muted">عندما لا توجد ترجمة جاهزة في المنصة: نزّل الفيديو ثم ارفعه إلى <bdi>Google Colab</bdi> مجانًا لتحويله إلى ترجمة نصية بأعلى دقة، دون أي مفتاح <bdi>API</bdi> مدفوع وبدون أي <bdi>ASR</bdi> محلي.</p>
-
-      <div class="model-card" id="model-card">
-        <div class="row-between">
-          <b class="small" id="model-name">—</b>
-          <span class="chip chip-accent" id="model-lang">—</span>
-        </div>
-        <div class="tiny muted" id="model-why" style="margin-top:4px"></div>
-      </div>
-
-      <details class="accordion" id="colab-steps">
-        <summary>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
-          خطوات التنفيذ (4 خطوات)
-          <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>
-        </summary>
-        <div class="acc-body">
-          <ol class="steps">
-            <li><b>نزّل الفيديو</b> من قسم «الفيديوهات المكتشفة» بالأعلى (زر التنزيل)، أو استخدم أمر yt-dlp الظاهر عند الحاجة.</li>
-            <li><b>نزّل ملفات المسار</b>: دفتر Colab + ملف job.json (يحمل إعدادات النموذج تلقائيًا).</li>
-            <li>افتح <a href="https://colab.research.google.com" target="_blank" rel="noopener">colab.research.google.com</a> ← رفع دفتر ← اختر Whisper_T4_Subtitles.ipynb ← ارفع الفيديو وملف job.json وفقًا للتعليمات داخل الدفتر.</li>
-            <li>من قائمة «Environment hardware» اختر <b>T4 GPU</b> ثم شغّل الخلايا بالترتيب — ستحصل على SRT/TXT/VTT جاهزة للتنزيل.</li>
-          </ol>
-          <div class="row wrap" style="gap:8px;margin-top:10px">
-            <button class="btn btn-primary btn-sm" id="btn-download-notebook">تحميل دفتر Colab</button>
-            <button class="btn btn-ghost btn-sm" id="btn-download-jobjson">تحميل job.json</button>
-          </div>
-        </div>
-      </details>
-
-      <div id="ytdlp-box" class="hidden">
-        <div class="small muted" style="margin-top:8px">أمر تنزيل الفيديو خارج المتصفح (yt-dlp) — بترويسات متوافقة مع متطلبات المنصة:</div>
-        <div class="cmd-box" id="ytdlp-cmd"></div>
-      </div>
-    </section>
-
     <!-- السجل -->
     <details class="accordion" id="history-acc" style="margin-top:2px">
       <summary>
@@ -204,7 +161,7 @@
     </details>
 
     <div class="tiny faint center" style="padding:2px 0 6px">
-      يعمل حصريًا على المحتوى المشترك به · لا يرسل أي بيانات لأي خادم · v1.6.0
+      يعمل حصريًا على المحتوى المشترك به · لا يرسل أي بيانات لأي خادم · v1.6.1
     </div>
   </main>
 
