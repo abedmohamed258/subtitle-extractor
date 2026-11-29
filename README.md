@@ -6,7 +6,22 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Version 1.4.0
+## Current version: 1.8.15
+
+Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
+
+**What it does now**
+- Single lesson: floating bubble, side panel, formats SRT / VTT / TXT / Markdown, copy for AI.
+- YouTube: transcripts through the transcript panel (YouTube's caption file returns empty), playlists, embeds inside course pages, Arabic picked automatically on multi-track videos when possible.
+- Ibn Al-Azhar: paste a course link, it opens each lesson in a background tab inside your own signed-in browser and writes one Markdown file. Bunny lessons are reported as having no readable captions.
+- Library: every extraction is saved locally; Arabic search ignoring diacritics, with jump-to-time links. Per-site settings. Resume after stop. Settings and library survive browser restarts and upgrades.
+
+**Verified (real Chrome, scripted)**: batch flows, stop/resume, error paths, persistence, in-place upgrade from 1.8.3, export formats on 71 real transcripts, UI screenshots. The Ibn Al-Azhar lesson discovery was also run unchanged on the real site.
+**Not verified without the real sites**: the extension itself on real youtube.com / course pages (tests use local mock servers shaped like them), the real YouTube language menu, 100-lesson runs.
+
+Tests: `node tests/run_tests.mjs` (unit) and the real-Chrome scripts in `tests/live/` (need puppeteer-core and Chrome).
+
+## Older notes (1.4.0)
 
 - Captions from the player itself: `<track>`, captured VTT/SRT/HLS subtitle files, TTML/DFXP.
 - **YouTube embeds** (`youtube.com/embed`, `youtube-nocookie.com/embed`): reads the caption tracks the embedded player announces. Verified by simulation only, not on a live video with captions.
@@ -152,3 +167,6 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 
 ## v1.8.14
 - بطاقة ترحيب لأول استخدام في النافذة المنبثقة (3 خطوات) تُغلق بزر «فهمت» ولا تعود.
+
+## v1.8.15
+- حالة المكتبة الفارغة: رسالة توضح بدل "لا نتائج من 0 درس". اختبار ترقية في المكان من 1.8.3 (mock_upgrade): الإعدادات والمكتبة والبحث تعمل. README محدّث.

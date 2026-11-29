@@ -190,7 +190,7 @@ async function runSearch() {
   if (!q.trim()) return;
   const entries = await libAll();
   const hits = searchEntries(entries, q, { limit: 100 });
-  $('#lib-stat').textContent = hits.length ? hits.length + ' نتيجة من ' + entries.length + ' درس' : 'لا نتائج من ' + entries.length + ' درس';
+  $('#lib-stat').textContent = !entries.length ? 'المكتبة فارغة بعد. كل درس أو قائمة تستخرجها يُحفظ هنا تلقائيًا للبحث.' : hits.length ? hits.length + ' نتيجة من ' + entries.length + ' درس' : 'لا نتائج من ' + entries.length + ' درس. جرّب كلمة أقصر أو بلا تشكيل.';
   const PAGE = 20;
   let shown = 0;
   const more = document.createElement('button');

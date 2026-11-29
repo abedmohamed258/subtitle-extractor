@@ -1,0 +1,30 @@
+import puppeteer from 'puppeteer-core';
+import fs from 'node:fs';
+import { execSync } from 'node:child_process';
+const UD = '/tmp/pt/udu_' + Date.now(); const EXT = '/tmp/ext_up';
+const launch = () => puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', pipe: true, userDataDir: UD, enableExtensions: [EXT], args: ['--no-sandbox'] });
+let fail = 0; const chk = (n, c, d) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (d ? ' ' + d : '')); if (!c) fail++; };
+const open = async (b) => { const t = await b.waitForTarget((t) => t.type() === 'service_worker' && t.url().includes('chrome-extension')); const id = new URL(t.url()).host; const p = await b.newPage(); await p.goto(`chrome-extension://${id}/ui/options/options.html`); return [p, id]; };
+let b = await launch(); let [p, id1] = await open(b);
+const v1 = await p.evaluate(() => chrome.runtime.getManifest().version);
+await p.evaluate(async () => {
+  await chrome.storage.local.set({ settings: { theme: 'light', shim: true, defaultFormat: 'txt', langHint: 'en', panelAuto: false, compatMode: true, sites: { 'youtube.com': { panelAuto: false } } } });
+  const L = await import('../../core/library.js');
+  for (let i = 0; i < 5; i++) await L.libPut({ title: 'درس ' + i, course: 'ك', videoId: 'AAAAAAAAAA' + i, url: 'https://www.youtube.com/watch?v=AAAAAAAAAA' + i, cues: [{ start: 1, end: 3, text: 'كلام عن المنهج رقم ' + i }] });
+});
+await b.close();
+// ترقية في المكان: نفس المسار ونفس الملف الشخصي، ملفات الإضافة تُستبدل بالبناء الجديد
+execSync('rm -rf /tmp/ext_up/* && cd /tmp/se/subtitle-extractor && git archive HEAD | tar -x -C /tmp/ext_up');
+b = await launch(); let [p2, id2] = await open(b);
+await new Promise((r) => setTimeout(r, 1500));
+const v2 = await p2.evaluate(() => chrome.runtime.getManifest().version);
+console.log('versions', v1, '->', v2, 'same id', id1 === id2);
+chk('upgraded to a newer version with the same extension id', v1 !== v2 && id1 === id2);
+const st = await p2.evaluate(async () => { const o = await chrome.storage.local.get('settings'); const L = await import('../../core/library.js'); return { s: o.settings, n: await L.libCount(), hits: (await L.libAll()).length }; });
+chk('settings kept (format/lang/compat/per-site)', st.s.defaultFormat === 'txt' && st.s.langHint === 'en' && st.s.compatMode === true && st.s.sites['youtube.com'].panelAuto === false, JSON.stringify(st.s));
+chk('library of 5 kept and searchable', st.n === 5);
+await p2.reload(); await new Promise((r) => setTimeout(r, 1200));
+await p2.type('#lib-q', 'المنهج'); await p2.keyboard.press('Enter'); await new Promise((r) => setTimeout(r, 1000));
+chk('search works after upgrade', await p2.evaluate(() => document.querySelectorAll('.lib-hit').length) === 5);
+await b.close(); fs.rmSync(UD, { recursive: true, force: true });
+process.exit(fail ? 1 : 0);
