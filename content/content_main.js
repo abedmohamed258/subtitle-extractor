@@ -362,7 +362,7 @@
     bubbleEl.className = 'subex-bubble';
     bubbleEl.type = 'button';
     bubbleEl.innerHTML =
-      '<span class="subex-dot" aria-hidden="true"></span><span>' + (noCaps === 'playlist' ? 'قائمة YouTube: اسحب ترجماتها' : noCaps ? 'لا توجد ترجمة لهذا الفيديو' : 'ترجمات الفيديو متاحة') + '</span>' + (noCaps ? '' : '<span class="subex-count">' + lastBubbleCount + '</span>');
+      '<span class="subex-dot" aria-hidden="true"></span><span>' + (noCaps === 'playlist' ? 'اسحب ترجمات قائمة YouTube' : noCaps ? 'لا توجد ترجمة لهذا الفيديو' : 'ترجمات الفيديو متاحة') + '</span>' + (noCaps ? '' : '<span class="subex-count">' + lastBubbleCount + '</span>');
     bubbleEl.addEventListener('click', () => {
       injectPanel(true);
     });
