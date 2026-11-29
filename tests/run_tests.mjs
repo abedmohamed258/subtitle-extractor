@@ -350,7 +350,7 @@ test('MV3 وصلاحيات دنيا', () => {
 });
 
 test('host_permissions تطابق أنماط المنصات الستة تمامًا', () => {
-  const YT = ['*://www.youtube.com/embed/*', '*://www.youtube-nocookie.com/embed/*', '*://player.vimeo.com/*'];
+  const YT = ['*://www.youtube.com/embed/*', '*://www.youtube-nocookie.com/embed/*', '*://player.vimeo.com/*', '*://iframe.mediadelivery.net/*', '*://player.mediadelivery.net/*'];
   eq(JSON.stringify(manifest.host_permissions), JSON.stringify([...MATCH_PATTERNS, ...YT]));
 });
 
