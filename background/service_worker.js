@@ -15,6 +15,8 @@ import * as store from './sniffer_store.js';
 import { syncSessionRules, addTempDomainRule, clearTempDomainRules } from './rules_engine.js';
 import { setPanelPusher, runExtraction, buildHandoff, downloadTextFile, buildSubtitleText, latestJobForTab, pruneTabJobs } from './jobs.js';
 import { coursesForTab, runBatch, cancelBatch } from './batch.js';
+import { runIbnBatch, cancelIbnBatch } from './ibn_batch.js';
+import { parseIbnCourseUrl } from '../core/ibn.js';
 import { helperTabs } from './yt_panel.js';
 import { runYtBatch, cancelYtBatch, fetchYtCaptions } from './yt_batch.js';
 import { getProfileForUrl } from '../core/profiles.js';
@@ -361,7 +363,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case MSG.YT_BATCH_START: {
         if (tabId == null) { sendResponse({ error: 'no-tab' }); return false; }
         const broadcast = (batch) => pushToPanel(tabId, { type: 'panel-push', msg: { type: MSG.BATCH_UPDATE, batch } });
-        runYtBatch(String(msg.url || ''), broadcast, msg.fast ? { politenessMs: 0 } : undefined)
+        (parseIbnCourseUrl(msg.url) ? runIbnBatch : runYtBatch)(String(msg.url || ''), broadcast, msg.fast ? { politenessMs: 0 } : undefined)
           .then((state) => { if (msg.awaitResult) sendResponse({ batch: state }); })
           .catch((e) => { if (msg.awaitResult) sendResponse({ error: String((e && e.message) || e) }); });
         if (msg.awaitResult) return true;
@@ -370,7 +372,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
 
       case MSG.YT_BATCH_STOP: {
-        sendResponse({ ok: cancelYtBatch(msg.batchId) });
+        sendResponse({ ok: cancelYtBatch(msg.batchId) && cancelIbnBatch(msg.batchId) });
         return false;
       }
 

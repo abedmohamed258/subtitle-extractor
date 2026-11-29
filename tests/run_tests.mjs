@@ -627,6 +627,16 @@ test('مكتبة: توحيد عربي وبحث بكل الكلمات ورواب�
   eq(lib.searchEntries([e1, e2], '   ').length, 0);
   eq(lib.stampLabel(3725), '1:02:05');
 });
+const ibn = await import(path.join(ROOT, 'core/ibn.js'));
+test('ابن الأزهر: روابط الكورس ومشغّل الدرس', () => {
+  eq(ibn.parseIbnCourseUrl('https://ibnalazhar.com/userprofile/courses/course/30/sections/33/video/2470').id, '30');
+  eq(ibn.parseIbnCourseUrl('https://ibnalazhar.com/userprofile/course/80').url, 'https://ibnalazhar.com/userprofile/courses/course/80');
+  eq(ibn.parseIbnCourseUrl('https://evil-ibnalazhar.com/userprofile/course/80'), null);
+  eq(ibn.parseIbnCourseUrl('https://www.youtube.com/playlist?list=PL1'), null);
+  eq(ibn.classifyIbnPlayer('https://www.youtube.com/embed/SRkJGOcHLEM?autoplay=1').videoId, 'SRkJGOcHLEM');
+  eq(ibn.classifyIbnPlayer('https://iframe.mediadelivery.net/embed/1/x').kind, 'bunny');
+  eq(ibn.classifyIbnPlayer('https://evil.com/embed/SRkJGOcHLEM').kind, 'other');
+});
 test('إعدادات لكل موقع: تنظيف + دمج + مطابقة النطاق', () => {
   eq(sset.siteKeyForHost('www.youtube.com'), 'youtube.com');
   eq(sset.siteKeyForHost('a.mrmohamedatef.com'), 'mrmohamedatef.com');
