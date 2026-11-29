@@ -1,0 +1,819 @@
+/**
+ * ui/panel/panel.js — اللوحة الكاملة داخل الصفحة.
+ *
+ * بنية المراسلة (بعد مراجعة محكمة الأمن):
+ *  - كل الطلبات إلى الخلفية عبر chrome.runtime مباشرة (اللوحة صفحة إضافة)
+ *    مع تمرير tabId من معامل الرابط — لا مُرحّل عبر نافذة الصفحة، فلا يمكن
+ *    لأي سكربت في المنصة تزوير الرسائل أو قراءة نصوص الترجمات.
+ *  - التحديثات اللحظية عبر منفذ chrome.runtime.connect('panel:<tabId>').
+ *  - القناة الوحيدة عبر الأصل هي أوامر الواجهة (سحب/طي/إغلاق) فقط.
+ *
+ * وضع المعاينة: عند فتح panel.html مباشرة (بلا chrome.runtime) تُعرض بيانات
+ * تجريبية — للمراجعة البصرية للتصميم (UI Review Loop).
+ */
+
+import { MSG } from '../../core/constants.js';
+import { formatDuration } from '../../core/format.js';
+import { suggestModel, MODEL_MATRIX } from '../../core/models.js';
+import { GRADE_LABEL } from '../../core/learndash.js';
+
+const $ = (s) => document.querySelector(s);
+
+const IS_EXT = typeof chrome !== 'undefined' && !!(chrome.runtime && chrome.runtime.id);
+const TAB_ID = Number(new URLSearchParams(location.search).get('tab') || 0) || null;
+
+const KIND_LABEL = { hls: 'بث HLS', dash: 'DASH', media: 'فيديو', subtitle: 'ترجمة', json: 'JSON', other: 'أخرى' };
+const LEVEL_LABEL = {
+  'dom-tracks': 'مسارات المشغّل المضمنة',
+  'sniffed-subs': 'ترجمات ملتقطة من الشبكة',
+  'hls-subs': 'مسارات ترجمة HLS',
+  'platform-api': 'نقاط نهاية المنصة',
+};
+
+const MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024 * 1024; // سقف تنزيل في الذاكرة: 2GB
+
+const state = {
+  status: null,
+  candidates: [],
+  job: null,
+  trackIndex: 0,
+  format: 'srt',
+  theme: 'auto',
+  handoff: null,
+  downloadBusy: false,
+  batch: { loaded: false, courses: [], gradeFilter: 'sec3', format: 'txt', running: false },
+};
+
+/* ============ الاتصال المباشر بالخلفية ============ */
+function swSend(msg) {
+  if (!IS_EXT) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage(TAB_ID != null ? { ...msg, tabId: TAB_ID } : msg, (res) => {
+        void chrome.runtime.lastError;
+        resolve(res || null);
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function connectPort() {
+  if (!IS_EXT || TAB_ID == null) return;
+  try {
+    const port = chrome.runtime.connect({ name: 'panel:' + TAB_ID });
+    port.onMessage.addListener((m) => {
+      if (m && m.type === 'panel-push' && m.msg) onPush(m.msg);
+    });
+    // نبظ دوري يبقي المنفذ والخدمة نشطة أثناء عمل اللوحة
+    setInterval(() => {
+      try {
+        port.postMessage({ t: Date.now() });
+      } catch {
+        /* المنفذ مات */
+      }
+    }, 25000);
+  } catch {
+    /* لا شيء */
+  }
+}
+
+function onPush(msg) {
+  if (msg.type === MSG.JOB_UPDATE && msg.job) {
+    state.job = msg.job;
+    if (msg.job.handoff) state.handoff = msg.job.handoff;
+    renderJob();
+  } else if (msg.type === MSG.CANDIDATES) {
+    state.candidates = msg.candidates || [];
+    renderCandidates();
+  } else if (msg.type === MSG.BATCH_UPDATE && msg.batch) {
+    renderBatchUpdate(msg.batch);
+  }
+}
+
+/* ============ توست ============ */
+function toast(text, cls = 'ok') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + cls;
+  el.textContent = text;
+  $('#toast-root').appendChild(el);
+  setTimeout(() => el.remove(), 3400);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('تم النسخ');
+  } catch {
+    toast('تعذّر النسخ — انسخ يدويًا', 'err');
+  }
+}
+
+/* ============ المظهر ============ */
+function applyTheme() {
+  const mode = state.theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : state.theme;
+  document.documentElement.dataset.theme = mode;
+}
+
+// إعادة التطبيق لحظيًا عند تغيّر مظهر النظام واللوحة مفتوحة
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+  if (state.theme === 'auto') applyTheme();
+});
+
+$('#btn-theme').addEventListener('click', async () => {
+  const order = ['auto', 'light', 'dark'];
+  state.theme = order[(order.indexOf(state.theme) + 1) % order.length];
+  applyTheme();
+  if (IS_EXT) {
+    const { settings } = await chrome.storage.local.get(['settings']);
+    chrome.storage.local.set({ settings: { ...(settings || {}), theme: state.theme } });
+  }
+});
+
+/* ============ السحب والطي والإغلاق ============ */
+(function bindDrag() {
+  const handle = $('#drag-handle');
+  let last = null;
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.btn-icon')) return;
+    last = { x: e.clientX, y: e.clientY };
+    handle.setPointerCapture(e.pointerId);
+  });
+  handle.addEventListener('pointermove', (e) => {
+    if (!last) return;
+    const dx = e.clientX - last.x;
+    const dy = e.clientY - last.y;
+    last = { x: e.clientX, y: e.clientY };
+    parent.postMessage({ type: 'panel-drag', dx, dy }, '*');
+  });
+  handle.addEventListener('pointerup', () => (last = null));
+  handle.addEventListener('pointercancel', () => (last = null));
+})();
+
+$('#btn-collapse').addEventListener('click', () => parent.postMessage({ type: 'panel-collapse' }, '*'));
+$('#btn-close').addEventListener('click', () => parent.postMessage({ type: 'panel-close' }, '*'));
+
+/* ============ العرض ============ */
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/** قصّ ذكي للرابط: يحافظ على البداية (المضيف) والنهاية (اسم الملف/الرمز). */
+function displayUrl(url, max = 64) {
+  const u = String(url || '');
+  if (u.length <= max) return u;
+  const head = Math.ceil(max * 0.55);
+  const tail = Math.floor(max * 0.38);
+  return u.slice(0, head) + '…' + u.slice(-tail);
+}
+
+function renderStats() {
+  const n = state.candidates.length;
+  const candsEl = document.getElementById('stat-cands-n');
+  if (candsEl) candsEl.textContent = String(n);
+  const emeEl = document.getElementById('stat-eme');
+  if (emeEl) emeEl.classList.toggle('hidden', !(state.status && state.status.eme && state.status.eme.length));
+  const readyEl = document.getElementById('stat-ready');
+  if (readyEl) readyEl.classList.toggle('hidden', !state.candidates.some((c) => c.kind === 'subtitle' || c.source === 'track'));
+}
+
+function renderStatus(st) {
+  if (!st || !st.context) {
+    $('#page-title').textContent = 'غير متاح';
+    $('#platform-name').textContent = 'هذه الصفحة خارج المنصات المدعومة';
+    $('#platform-dot').style.background = 'var(--danger)';
+    return;
+  }
+  $('#page-title').textContent = st.context.title || st.context.url;
+  if (st.platform) {
+    $('#platform-name').textContent = st.platform.name;
+    $('#platform-dot').style.background = st.platform.color;
+    $('#platform-note').textContent = st.platform.verified
+      ? 'ملف تعريف مُتحقق ميدانيًا'
+      : 'ملف تعريف عام (وضع الالتقاط الشبكي يعمل بغض النظر عنه)';
+  }
+  const lang = (st.settings && st.settings.langHint) || 'ar';
+  $('#lang-chip').lastChild.textContent = lang === 'ar' ? 'عربي' : lang === 'en' ? 'English' : 'تلقائي';
+  if (st.settings && st.settings.defaultFormat && ['srt', 'vtt', 'txt', 'md'].includes(st.settings.defaultFormat)) {
+    state.format = st.settings.defaultFormat;
+    for (const p of $('#format-pills').children) {
+      p.classList.toggle('active', p.dataset.format === state.format);
+      p.setAttribute('aria-checked', p.dataset.format === state.format ? 'true' : 'false');
+    }
+  }
+  state.candidates = st.candidates || [];
+  state.job = st.job || null;
+  if (st.job && st.job.handoff) state.handoff = st.job.handoff;
+  renderStats();
+  renderCandidates();
+  renderJob();
+  renderHandoff();
+  renderHistory(st.history || []);
+  maybeShowBatchCard(st);
+}
+
+/** إظهار بطاقة الدفعة للمنصات التي بُني لها محول تحقق ميدانيًا (محمد عاطف/LearnDash). */
+function maybeShowBatchCard(st) {
+  const isLearnDash = !!(st.platform && st.platform.id === 'mrmohamedatef');
+  $('#batch-card').classList.toggle('hidden', !isLearnDash);
+  if (isLearnDash) {
+    loadBatchCourses();
+  }
+}
+
+function renderCandidates() {
+  const list = $('#candidate-list');
+  list.innerHTML = '';
+  $('#cand-count').textContent = String(state.candidates.length);
+  $('#sniff-hint').classList.toggle('hidden', state.candidates.length > 0);
+  renderStats();
+
+  if (!state.candidates.length) {
+    list.innerHTML = '<div class="empty"><div class="big">⏳</div><div>لم يُرصد شيء بعد</div><div class="tiny faint">شغّل الفيديو بضع ثوانٍ</div></div>';
+    return;
+  }
+
+  for (const c of state.candidates.slice(0, 12)) {
+    const el = document.createElement('div');
+    el.className = 'cand';
+    const w = Number(c.meta && c.meta.width) || 0;
+    const h = Number(c.meta && c.meta.height) || 0;
+    const badges = [
+      `<span class="badge-kind k-${escapeHtml(c.kind)}">${KIND_LABEL[c.kind] ? escapeHtml(KIND_LABEL[c.kind]) : escapeHtml(c.kind)}</span>`,
+    ];
+    if (c.drmSuspected) badges.push('<span class="chip chip-danger"><bdi>DRM</bdi></span>');
+    if (c.source === 'track') badges.push('<span class="chip">مسار مضمّن</span>');
+    if (c.source === 'dom') badges.push('<span class="chip"><bdi>DOM</bdi></span>');
+    if (w && h) badges.push(`<span class="chip"><bdi dir="ltr">${w}×${h}</bdi></span>`);
+    if (c.meta && c.meta.lang) badges.push(`<span class="chip"><bdi>${escapeHtml(c.meta.lang)}</bdi></span>`);
+    if (c.hasBody) badges.push('<span class="chip chip-ok">مضمّن</span>');
+    el.innerHTML = `
+      <div class="meta-row">${badges.join('')}</div>
+      <span class="cand-url" title="${escapeHtml(c.url)}">${escapeHtml(displayUrl(c.url))}</span>
+      <div class="row-actions">
+        <button class="btn btn-primary btn-sm grow" data-act="extract" ${c.drmSuspected ? 'disabled title="محتوى محمي DRM"' : ''}>استخراج الترجمات</button>
+        <button class="btn btn-ghost btn-sm" data-act="dl">تنزيل الفيديو</button>
+        <button class="btn-icon" data-act="copy" title="نسخ الرابط" aria-label="نسخ الرابط">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+      </div>`;
+    el.querySelector('[data-act="extract"]').addEventListener('click', async () => {
+      const res = await swSend({ type: MSG.EXTRACT, candidateId: c.id });
+      if (res && res.error) toast(res.error, 'err');
+      else {
+        state.job = { status: 'running', trace: [] };
+        renderJob();
+        toast('بدأ الاستخراج…');
+      }
+    });
+    const dlBtn = el.querySelector('[data-act="dl"]');
+    dlBtn.addEventListener('click', (e) => downloadVideo(c, e.currentTarget));
+    el.querySelector('[data-act="copy"]').addEventListener('click', () => copyText(c.url));
+    list.appendChild(el);
+  }
+}
+
+function renderJob() {
+  const job = state.job;
+  const card = $('#result-card');
+  if (!job) {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+  $('#busy-bar').classList.toggle('hidden', job.status !== 'running');
+
+  const traceList = $('#trace-list');
+  traceList.innerHTML = '';
+  const seen = new Set();
+  for (const t of job.trace || []) {
+    if (seen.has(t.id)) continue;
+    seen.add(t.id);
+    const li = document.createElement('li');
+    const st = t.ok ? 'st-ok' : t.error ? 'st-fail' : 'st-skip';
+    const icon = t.ok ? '✓' : t.error ? '×' : '–';
+    const label = LEVEL_LABEL[t.id] || t.label || t.id;
+    const err = t.error ? `<div class="tiny" style="color:var(--danger)">${escapeHtml(t.error)}</div>` : '';
+    li.innerHTML = `<span class="st ${st}">${icon}</span><div class="grow">${escapeHtml(label)}${err}</div>`;
+    traceList.appendChild(li);
+  }
+  if (job.status === 'running' && !(job.trace || []).length) {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="st st-run">…</span><div>جارٍ الفحص عبر المستويات…</div>';
+    traceList.appendChild(li);
+  }
+
+  const tracks = job.tracks || [];
+  const tracksBox = $('#tracks-box');
+  if (job.status === 'done' && tracks.length) {
+    tracksBox.classList.remove('hidden');
+    $('#result-source').textContent = 'من: ' + (LEVEL_LABEL[job.source] || job.source || '—');
+    renderTrackPills(tracks);
+    const track = tracks[Math.min(state.trackIndex, tracks.length - 1)];
+    $('#cue-count').textContent = track.cues.length + ' مقطع ترجمة';
+    const last = track.cues[track.cues.length - 1];
+    $('#cue-duration').textContent = 'حتى ' + formatDuration(last ? last.end : 0);
+    const warn = $('#result-warning');
+    if (job.warning) {
+      warn.textContent = job.warning;
+      warn.classList.remove('hidden');
+    } else {
+      warn.classList.add('hidden');
+    }
+  } else {
+    tracksBox.classList.add('hidden');
+    $('#result-warning').classList.add('hidden');
+    $('#result-source').textContent =
+      job.status === 'needs-input' ? 'لا ترجمة جاهزة' : job.status === 'failed' ? 'فشل' : 'جارٍ…';
+  }
+
+  if (job.handoff) {
+    state.handoff = job.handoff;
+    renderHandoff();
+  }
+}
+
+function renderTrackPills(tracks) {
+  const box = $('#track-pills');
+  box.innerHTML = '';
+  tracks.forEach((t, i) => {
+    const b = document.createElement('button');
+    b.className = 'track-pill' + (i === state.trackIndex ? ' active' : '');
+    b.type = 'button';
+    b.textContent = (t.label || t.lang || 'مسار ' + (i + 1)).slice(0, 24) + ' (' + t.cues.length + ')';
+    b.addEventListener('click', () => {
+      state.trackIndex = i;
+      renderTrackPills(tracks);
+      const track = tracks[i];
+      $('#cue-count').textContent = track.cues.length + ' مقطع ترجمة';
+      const last = track.cues[track.cues.length - 1];
+      $('#cue-duration').textContent = 'حتى ' + formatDuration(last ? last.end : 0);
+    });
+    box.appendChild(b);
+  });
+}
+
+$('#format-pills').addEventListener('click', (e) => {
+  const pill = e.target.closest('.format-pill');
+  if (!pill) return;
+  state.format = pill.dataset.format;
+  for (const p of $('#format-pills').children) {
+    p.classList.toggle('active', p === pill);
+    p.setAttribute('aria-checked', p === pill ? 'true' : 'false');
+  }
+});
+
+$('#btn-download-subs').addEventListener('click', async () => {
+  const job = state.job;
+  if (!job || !job.tracks || !job.tracks.length) return;
+  const res = await swSend({
+    type: 'download-subs',
+    tracks: job.tracks,
+    format: state.format,
+    trackIndex: state.trackIndex,
+    baseName: baseNameFromJob(job),
+  });
+  if (res && res.ok) toast('نُزّل: ' + res.name);
+  else toast((res && res.error) || 'تعذّر التنزيل', 'err');
+});
+
+function baseNameFromJob(job) {
+  let t = (job.title || '').trim();
+  if (!t || t === '…') {
+    try {
+      t = decodeURIComponent(new URL(job.pageUrl || '').pathname.split('/').filter(Boolean).pop() || '');
+    } catch {
+      t = '';
+    }
+  }
+  t = String(t).replace(/[\\/:*?"<>|#%&{}$!'@+`=]/g, ' ').replace(/\s+/g, ' ').trim();
+  return (t || 'subtitles').slice(0, 60);
+}
+
+/* ============ تنزيل الفيديو (بث مباشر عبر الإضافة) ============ */
+async function downloadVideo(candidate, btn) {
+  return toast('تنزيل الفيديو غير مدعوم في v1.1 — الأداة لاستخراج الترجمات فقط', 'err');
+  // eslint-disable-next-line no-unreachable
+  if (state.downloadBusy) return toast('تنزيل جارٍ بالفعل…', 'err');
+  const plan = await swSend({ type: MSG.VIDEO_PLAN, url: candidate.url, candidateId: candidate.id });
+  if (!plan) return toast('تعذّر الاتصال بالخلفية', 'err');
+
+  if (plan.mode === 'blocked') {
+    renderHandoffNote(plan.reason, true);
+    $('#colab-steps').open = false;
+    return toast(plan.reason || 'محتوى محمي — لا يمكن تنزيله', 'err');
+  }
+  if (plan.mode === 'none') {
+    renderHandoffNote(plan.reason, false);
+    return toast(plan.reason || 'لا يوجد مصدر فيديو قابل للتنزيل', 'err');
+  }
+  if (plan.mode === 'ytdlp') {
+    renderYtDlp(plan.ytDlpCmd);
+    $('#colab-steps').open = true;
+    toast('بث HLS — استخدم أمر yt-dlp الجاهز بالأسفل');
+    return;
+  }
+
+  // mode === 'fetch' — بث عبر الإضافة مع تقدم لحظي وسقف حجم وإلغاء
+  const origin = plan.originPattern;
+  let cdnDomain = null;
+  if (origin) {
+    const has = await chrome.permissions.contains({ origins: [origin] }).catch(() => true);
+    if (!has) {
+      const granted = await chrome.permissions.request({ origins: [origin] }).catch(() => false);
+      if (!granted) {
+        renderYtDlp(plan.ytDlpCmd);
+        return toast('بدون صلاحية النطاق لن نقرأ من CDN — استخدم أمر yt-dlp');
+      }
+    }
+    try {
+      cdnDomain = new URL(plan.url).hostname;
+    } catch {
+      cdnDomain = null;
+    }
+  }
+
+  state.downloadBusy = true;
+  const card = btn ? btn.closest('.cand') : null;
+  const old = btn ? btn.textContent : '';
+  const prog = document.createElement('div');
+  prog.className = 'progress';
+  prog.innerHTML = '<div style="width:0%"></div>';
+  const info = document.createElement('div');
+  info.className = 'tiny muted';
+  info.style.marginTop = '4px';
+  if (card) {
+    card.appendChild(prog);
+    card.appendChild(info);
+  }
+  if (cdnDomain) await swSend({ type: 'cdn-rule', action: 'add', domain: cdnDomain });
+
+  const ctrl = new AbortController();
+  try {
+    const res = await fetch(plan.url, { credentials: 'include', signal: ctrl.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const total = Number(res.headers.get('content-length') || 0);
+    if (total > MAX_DOWNLOAD_BYTES) throw new Error('الملف أكبر من 2GB — استخدم yt-dlp');
+    const reader = res.body.getReader();
+    const chunks = [];
+    let received = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.length;
+      if (received > MAX_DOWNLOAD_BYTES) {
+        ctrl.abort();
+        throw new Error('تجاوز الحد 2GB — استخدم yt-dlp');
+      }
+      const pct = total ? Math.round((received / total) * 100) : 0;
+      prog.firstChild.style.width = (pct || 3) + '%';
+      info.textContent =
+        (total ? pct + '% — ' : '') +
+        (received / 1048576).toFixed(1) +
+        ' MB' +
+        (total ? ' / ' + (total / 1048576).toFixed(1) + ' MB' : '');
+    }
+    const blob = new Blob(chunks);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = plan.filename || 'video.mp4';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    const href = a.href;
+    setTimeout(() => URL.revokeObjectURL(href), 30000);
+    prog.firstChild.style.width = '100%';
+    toast('نُزّل الفيديو: ' + a.download);
+  } catch (e) {
+    toast('فشل التنزيل: ' + (e.message || e) + ' — جرّب أمر yt-dlp', 'err');
+    if (plan.ytDlpCmd) renderYtDlp(plan.ytDlpCmd);
+  } finally {
+    state.downloadBusy = false;
+    if (btn) btn.textContent = old;
+    prog.remove();
+    info.remove();
+    if (cdnDomain) await swSend({ type: 'cdn-rule', action: 'clear' });
+  }
+}
+
+function renderYtDlp(cmd) {
+  if (!cmd) return;
+  $('#ytdlp-box').classList.remove('hidden');
+  const box = $('#ytdlp-cmd');
+  box.textContent = cmd;
+  if (!box.querySelector('.btn-copy')) {
+    const b = document.createElement('button');
+    b.className = 'btn btn-ghost btn-sm btn-copy';
+    b.textContent = 'نسخ';
+    b.addEventListener('click', () => copyText(box.textContent));
+    box.appendChild(b);
+  }
+}
+
+/* ============ مسار Colab ============ */
+function renderHandoffNote(text, danger) {
+  let note = $('#handoff-note');
+  if (!note) {
+    note = document.createElement('div');
+    note.id = 'handoff-note';
+    note.className = 'small';
+    note.style.cssText = 'border-radius:10px;padding:10px 12px;margin:8px 0';
+    $('#colab-card').insertBefore(note, $('#colab-card').querySelector('.model-card'));
+  }
+  note.textContent = text || '';
+  note.style.background = danger ? 'var(--danger-soft)' : 'var(--warn-soft)';
+  note.style.color = danger ? 'var(--danger)' : 'var(--warn)';
+  note.classList.remove('hidden');
+}
+
+function renderHandoff() {
+  const h = state.handoff;
+  if (!h) return;
+  const m = h.model || suggestModel('ar');
+  $('#model-name').textContent = 'faster-whisper — ' + m.model;
+  $('#model-lang').textContent = m.lang === 'ar' ? 'عربي (لهجات)' : m.lang === 'en' ? 'English' : 'تلقائي';
+  $('#model-why').textContent = m.rationale || MODEL_MATRIX[m.lang]?.note || '';
+  if (h.videoPlan && (h.videoPlan.mode === 'blocked' || h.videoPlan.mode === 'none') && h.videoPlan.reason) {
+    renderHandoffNote(h.videoPlan.reason, h.videoPlan.mode === 'blocked');
+  }
+  if (h.ytDlpCmd && h.videoPlan && h.videoPlan.mode === 'ytdlp') renderYtDlp(h.ytDlpCmd);
+}
+
+$('#btn-download-notebook').addEventListener('click', async () => {
+  const res = await swSend({ type: MSG.DOWNLOAD_NOTEBOOK });
+  if (res && res.ok) toast('نُزّل دفتر Colab — ارفعه في colab.research.google.com');
+  else toast((res && res.error) || 'تعذّر التنزيل', 'err');
+});
+
+$('#btn-download-jobjson').addEventListener('click', async () => {
+  let h = state.handoff;
+  if (!h) {
+    h = await swSend({ type: MSG.COLAB_HANDOFF });
+    if (!h || h.error) return toast('تعذّر بناء الحزمة', 'err');
+    state.handoff = h;
+    renderHandoff();
+  }
+  const res = await swSend({ type: 'download-job-json', jobJson: h.jobJson });
+  if (res && res.ok) toast('نُزّل job.json — ارفعه بجانب الفيديو في Colab');
+  else toast((res && res.error) || 'تعذّر التنزيل', 'err');
+});
+
+/* ============ السجل ============ */
+function renderHistory(list) {
+  const box = $('#history-list');
+  box.innerHTML = '';
+  if (!list.length) {
+    box.innerHTML = '<div class="tiny faint center" style="padding:8px">لا سجل بعد</div>';
+    return;
+  }
+  for (const item of list.slice(0, 8)) {
+    const el = document.createElement('div');
+    el.className = 'hist-item';
+    const st = item.source ? 'done' : 'needs';
+    const when = new Date(item.ts).toLocaleString('ar', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric' });
+    el.innerHTML = `<span class="hist-st ${st}"></span><div class="grow ellipsis">${escapeHtml(item.title || item.platform || '—')}</div><span class="tiny faint">${when}</span>`;
+    box.appendChild(el);
+  }
+}
+
+$('#btn-refresh').addEventListener('click', async () => {
+  const st = await swSend({ type: MSG.GET_STATUS });
+  if (st) renderStatus(st);
+});
+
+/* ============ وضع الدفعة: سحب سابتايتل الدورة كاملة (محمد عاطف — LearnDash) ============ */
+
+const GRADE_ORDER = ['sec3', 'sec2', 'sec1', 'prep3', 'prep2', 'prep1'];
+
+async function loadBatchCourses() {
+  if (state.batch.loaded || state.batch.loading) return;
+  state.batch.loading = true;
+  $('#batch-hint').textContent = 'جاري جلب قائمة الدورات من المنصة…';
+  const res = await swSend({ type: MSG.BATCH_COURSES });
+  state.batch.loading = false;
+  if (!res || res.error) {
+    $('#batch-hint').textContent =
+      res && res.error === 'not-learndash'
+        ? 'وضع الدفعة مدعوم حاليًا لمنصة محمد عاطف (LearnDash) فقط.'
+        : 'تعذر جلب قائمة الدورات — تأكد أنك داخل صفحة المنصة في هذا التبويب ثم اضغط تحديث. ' + ((res && res.error) || '');
+    return;
+  }
+  state.batch.loaded = true;
+  state.batch.courses = res.courses || [];
+  const grades = [...new Set(state.batch.courses.map((c) => c.grade).filter(Boolean))];
+  state.batch.grades = grades.sort((a, b) => GRADE_ORDER.indexOf(a) - GRADE_ORDER.indexOf(b));
+  if (state.batch.grades.includes('sec3')) state.batch.gradeFilter = 'sec3';
+  $('#batch-hint').textContent =
+    'جاهز: ' + state.batch.courses.length + ' دورة ظاهرة لكل المنصة. اختر الصف ثم الدورات — السحب يتم بصلاحيات حسابك فقط.';
+  renderGradePills();
+  renderCourseList();
+}
+
+function renderGradePills() {
+  const box = $('#grade-pills');
+  box.innerHTML = '';
+  const pills = [
+    { id: 'all', label: 'الكل' },
+    ...(state.batch.grades || []).map((g) => ({ id: g, label: GRADE_LABEL[g] || g })),
+  ];
+  for (const p of pills) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'grade-pill' + (state.batch.gradeFilter === p.id ? ' active' : '');
+    b.textContent = p.label;
+    b.addEventListener('click', () => {
+      state.batch.gradeFilter = p.id;
+      renderGradePills();
+      renderCourseList();
+    });
+    box.appendChild(b);
+  }
+}
+
+function renderCourseList() {
+  const list = $('#course-list');
+  list.innerHTML = '';
+  const f = state.batch.gradeFilter;
+  const shown = state.batch.courses.filter((c) => f === 'all' || c.grade === f);
+  if (!shown.length) {
+    const e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = 'لا دورات بهذا التصنيف — جرّب «الكل»';
+    list.appendChild(e);
+    return;
+  }
+  for (const c of shown) {
+    const row = document.createElement('label');
+    row.className = 'course-row';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.dataset.courseId = String(c.id);
+    cb.checked = true;
+    const t = document.createElement('span');
+    t.className = 'c-title ellipsis';
+    t.textContent = c.title;
+    row.append(cb, t);
+    if (c.grade) {
+      const g = document.createElement('span');
+      g.className = 'c-grade';
+      g.textContent = GRADE_LABEL[c.grade] || c.grade;
+      row.appendChild(g);
+    }
+    list.appendChild(row);
+  }
+}
+
+async function startBatch() {
+  if (state.batch.running) return;
+  const ids = [...document.querySelectorAll('#course-list input[type=checkbox]:checked')]
+    .map((i) => Number(i.dataset.courseId))
+    .filter(Boolean);
+  if (!ids.length) {
+    toast('حدّد دورة واحدة على الأقل', 'warn');
+    return;
+  }
+  state.batch.running = true;
+  state.batch.batchId = null;
+  $('#batch-controls').classList.add('hidden');
+  $('#batch-result').classList.add('hidden');
+  $('#batch-progress').classList.remove('hidden');
+  $('#batch-phase').textContent = 'بدء الدفعة…';
+  $('#batch-bar').style.width = '0%';
+  $('#batch-lesson').textContent = '';
+  const res = await swSend({ type: MSG.BATCH_START, courseIds: ids, format: state.batch.format, perLessonSrt: $('#batch-perlesson').checked });
+  if (!res || res.error) {
+    state.batch.running = false;
+    $('#batch-progress').classList.add('hidden');
+    $('#batch-controls').classList.remove('hidden');
+    toast((res && res.error) || 'تعذر بدء الدفعة', 'err');
+  } else if (res.started) {
+    toast('بدأت الدفعة — استمر بالتصفح، التنزيلات ستظهر تدريجيًا', 'ok');
+  }
+}
+
+function renderBatchUpdate(b) {
+  state.batch.batchId = b.id || state.batch.batchId;
+  const progress = $('#batch-progress');
+  if (b.phase === 'done' || b.phase === 'error' || b.phase === 'cancelled') {
+    progress.classList.add('hidden');
+    state.batch.running = false;
+    const box = $('#batch-result');
+    box.classList.remove('hidden');
+    if (b.phase === 'error') {
+      $('#batch-summary').textContent = 'فشل: ' + (b.error || 'سبب غير معروف');
+    } else {
+      const c = b.counts || {};
+      $('#batch-summary').innerHTML =
+        (b.phase === 'cancelled' ? 'أُوقفت الدفعة — نتيجة جزئية: ' : 'اكتملت الدفعة: ') +
+        '<b>' + (b.lessonsDone || 0) + '/' + (b.lessonsTotal || 0) + '</b> درساً · ' +
+        '<b>' + (c.withSubs || 0) + '</b> بسابتايتل · ' +
+        (c.withoutSubs || 0) + ' فيديو بلا ترجمة (مسار Whisper) · ' +
+        (c.blocked || 0) + ' غير متاح · ' + (c.failed || 0) + ' فشل';
+      const files = (b.files || []).map((f) => 'SubExtract/' + f);
+      $('#batch-files').innerHTML = files.length
+        ? 'نزّلت: <b>' + files.length + '</b> ملفاً: <div>' + files.map((f) => '· ' + escapeHtml(f)).join('<br>') + '</div>'
+        : 'لم تُنشأ ملفات — لا ترجمات جاهزة في الدورات المحددة (جرّب مسار Whisper عبر بيان الأفيديوهات).';
+    }
+    return;
+  }
+  progress.classList.remove('hidden');
+  const total = b.lessonsTotal || 0;
+  const done = b.lessonsDone || 0;
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  $('#batch-phase').textContent =
+    b.phase === 'courses'
+      ? 'جلب قائمة الدورات…'
+      : b.phase === 'lessons'
+        ? 'تعداد دروس الدورات…'
+        : b.phase === 'export'
+          ? 'تصدير الملفات…'
+          : 'سحب سابتايتل الدروس';
+  $('#batch-count-chip').textContent = done + '/' + total;
+  $('#batch-bar').style.width = pct + '%';
+  $('#batch-lesson').textContent =
+    (b.current && b.current.lessonTitle ? (b.current.index || '') + '. ' + b.current.lessonTitle : '') ||
+    (b.current && b.current.courseTitle ? 'دورة: ' + b.current.courseTitle : '');
+}
+
+$('#btn-batch-start').addEventListener('click', startBatch);
+$('#btn-batch-stop').addEventListener('click', async () => {
+  const r = await swSend({ type: MSG.BATCH_STOP, batchId: state.batch.batchId });
+  toast(r && r.ok ? 'سيتم الإيقاف بعد الدرس الحالي' : 'لا دفعة نشطة', 'warn');
+});
+$('#btn-batch-again').addEventListener('click', () => {
+  $('#batch-result').classList.add('hidden');
+  $('#batch-controls').classList.remove('hidden');
+});
+$('#batch-controls').addEventListener('click', (e) => {
+  const pill = e.target.closest('[data-bformat]');
+  if (!pill) return;
+  state.batch.format = pill.dataset.bformat;
+  for (const p of document.querySelectorAll('#batch-controls [data-bformat]')) {
+    p.classList.toggle('active', p === pill);
+    p.setAttribute('aria-checked', p === pill ? 'true' : 'false');
+  }
+});
+
+/* ============ وضع المعاينة (UI Review Loop) ============ */
+function loadDemo() {
+  state.theme = 'auto';
+  applyTheme();
+  $('#page-title').textContent = 'الدرس 3: أساسيات المحادثة المصرية';
+  $('#platform-name').textContent = 'Ibn Al-Azhar — ابن الأزهر';
+  $('#platform-dot').style.background = '#0e7490';
+  state.candidates = [
+    { id: 'd1', url: 'https://cdn.ibnalazhar.com/lessons/03/master.m3u8', kind: 'hls', source: 'net', hasBody: true, meta: { width: 1920, height: 1080 } },
+    { id: 'd2', url: 'https://cdn.ibnalazhar.com/lessons/03/sub-ar.vtt', kind: 'subtitle', source: 'net', hasBody: true },
+    { id: 'd3', url: 'https://cdn.ibnalazhar.com/lessons/03/video-720p.mp4', kind: 'media', source: 'dom', meta: { width: 1280, height: 720 } },
+  ];
+  state.status = { eme: [] };
+  state.job = {
+    id: 'demo',
+    status: 'done',
+    source: 'hls-subs',
+    title: 'الدرس 3: أساسيات المحادثة المصرية',
+    trace: [
+      { id: 'dom-tracks', ok: false },
+      { id: 'sniffed-subs', ok: false },
+      { id: 'hls-subs', ok: true },
+    ],
+    tracks: [{ lang: 'ar', label: 'عربي', cues: Array.from({ length: 240 }, (_, i) => ({ start: i * 4, end: i * 4 + 3.5, text: 'نص تجريبي للمعاينة ' + (i + 1) })) }],
+  };
+  state.trackIndex = 0;
+  state.handoff = null;
+  state.batch.courses = [
+    { id: 34935, title: '3 ثانوي – شهر 8', grade: 'sec3' },
+    { id: 35470, title: '3 ثانوي – شهر 9', grade: 'sec3' },
+    { id: 35687, title: '3 ثانوي – شهر 10', grade: 'sec3' },
+    { id: 35878, title: '3 ثانوي – شهر 11', grade: 'sec3' },
+  ];
+  state.batch.grades = ['sec3', 'sec2', 'sec1'];
+  state.batch.loaded = true;
+  $('#batch-card').classList.remove('hidden');
+  $('#batch-controls').classList.remove('hidden');
+  $('#batch-verified').classList.remove('hidden');
+  $('#batch-hint').textContent = 'بيانات تجريبية للمعاينة: دورات تالتة ثانوي الحقيقية على منصة محمد عاطف.';
+  renderGradePills();
+  renderCourseList();
+  renderCandidates();
+  renderJob();
+  renderHistory([]);
+}
+
+/* ============ الإقلاع ============ */
+async function init() {
+  if (!IS_EXT) {
+    loadDemo();
+    return;
+  }
+  const { settings } = await chrome.storage.local.get(['settings']).catch(() => ({ settings: null }));
+  state.theme = settings?.theme || 'auto';
+  applyTheme();
+  connectPort();
+  const st = await swSend({ type: MSG.GET_STATUS });
+  renderStatus(st);
+}
+
+init().catch((e) => console.warn('[SubExtract panel]', e));

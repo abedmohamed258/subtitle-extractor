@@ -1,0 +1,39 @@
+/* ui/options/options.css */
+
+body { padding: 24px 16px 48px; }
+.wrap { max-width: 640px; margin: 0 auto; }
+
+.opt-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+
+.opt-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 0;
+  border-bottom: 1px dashed var(--border);
+}
+.opt-row:last-child { border-bottom: 0; }
+
+.select {
+  font: 600 13px var(--font);
+  color: var(--text);
+  background: var(--card-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 12px;
+  cursor: pointer;
+  min-width: 130px;
+}
+.select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.perm-list { display: flex; flex-direction: column; gap: 6px; }
+.perm-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--card-2);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+.perm-item code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

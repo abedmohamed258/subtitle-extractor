@@ -1,0 +1,68 @@
+# Subtitle Extractor (مستخرج الترجمات)
+
+A Chrome (MV3) extension that extracts **captions and transcripts from courses you are subscribed to**, so you can study them, search them, or paste them into an AI chat. Exports SRT, VTT, TXT and Markdown (for Obsidian or AI).
+
+> **Scope, on purpose:** captions and transcripts only. It does not download videos, does not break DRM or any content protection, and does not open content your account cannot already open. It only reads what your own logged-in session is allowed to see.
+
+امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
+
+## Version 1.4.0
+
+- Captions from the player itself: `<track>`, captured VTT/SRT/HLS subtitle files, TTML/DFXP.
+- **YouTube embeds** (`youtube.com/embed`, `youtube-nocookie.com/embed`): reads the caption tracks the embedded player announces. Verified by simulation only, not on a live video with captions.
+- **Whole-course batch mode** for mrmohamedatef.com (WordPress + LearnDash), using your own session, with a polite request rate. Lessons your account cannot open are listed as unavailable.
+- **Markdown export** with 2-minute section headers.
+- Optional **Linux compatibility mode** (off by default): presents a Windows platform string on the supported platform domains so your own subscribed lessons play on Linux. Not DRM circumvention.
+- Free **Whisper on Google Colab (T4)** fallback for videos with no captions, using audio you supply.
+- Generic Vimeo player support (`video.textTracks`). **Not tested on a live Vimeo player.**
+
+## Supported platforms
+
+| Platform | Domain | Login tested | Player seen |
+|---|---|---|---|
+| Mohamed Atef | mrmohamedatef.com | yes | YouTube embed |
+| Ibn Al-Azhar | ibnalazhar.com | yes | YouTube embed |
+| Selah Al-Azhary | selahelazharybooks.com | yes | YouTube (nocookie) embed |
+| Abdelmaaboud | abdelmaaboud.com | yes | not confirmed (lecture page failed to load) |
+| Roshdy Lab | roshdylab.com | yes | not confirmed |
+| Fares Amer | faresaamer.com | yes | not confirmed |
+| Ahmed El-Gohary | ahmed-elgohary.com | no (Telegram-only login) | not tested |
+
+"Login tested" means the sign-in worked in a cloud browser. It does not mean the extension was run live on that platform. Live runs of the extension itself are still pending.
+
+## Install
+
+1. Download or clone this repo.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. **Load unpacked** and pick the `subtitle-extractor` folder (the one with `manifest.json`).
+4. Pin the icon. Chrome 116 or newer.
+
+## Use
+
+1. Sign in to your platform and open a lesson you are subscribed to.
+2. Play the video for 5 to 10 seconds. A bubble says captions are available.
+3. Open the panel, press **Extract**, pick the track and format (SRT, VTT, TXT, MD), download.
+4. No captions found: use the Whisper/Colab section (see `docs/WORKED_EXAMPLES.md`).
+
+Extraction tries four levels in order: player tracks, captured network captions, HLS subtitle playlists, platform API hints (disabled until verified).
+
+## Privacy
+
+Everything runs in your browser. Nothing is sent to a server we run. Captured text stays in memory per tab. See `docs/SECURITY_PRIVACY.md`.
+
+## Known limits
+
+See `docs/KNOWN_LIMITATIONS.md`. Short version: platform API endpoints start disabled until verified, DASH subtitle tracks go to the Colab path, and Linux compatibility mode can be detected by a determined fingerprinting script.
+
+## Tests
+
+```
+node tests/run_tests.mjs
+node tests/yt_embed_sim.mjs
+```
+
+49 tests pass at v1.4.0.
+
+## Responsible use
+
+Use this only on courses you pay for, for your own study. Respect each teacher's terms. Do not redistribute transcripts.

@@ -1,0 +1,383 @@
+/**
+ * background/service_worker.js — نقطة الدخول وموجّه الرسائل.
+ *
+ * مبدأ التصميم: الخلفية خفيفة، بلا حالة دائمة (المهام في الذاكرة، والسجل في التخزين).
+ * كل المستمعين يُسجَّلون في المستوى الأعلى (شرط MV3).
+ *
+ * قناتان للواجهات:
+ *  - الرسائل (chrome.runtime.onMessage): طلب/رد.
+ *  - منافذ (chrome.runtime.connect باسم panel:<tabId>): دفع تحديثات لحظية إلى اللوحة
+ *    داخل الصفحة. المنافذ حصرية لأصل الامتداد فلا يمكن لأي سكربت في الصفحة تزويرها.
+ */
+
+import { MSG, DEFAULT_SETTINGS, STORE, PLATFORM_MATCH_RE } from '../core/constants.js';
+import * as store from './sniffer_store.js';
+import { syncSessionRules } from './rules_engine.js';
+import { runExtraction, buildHandoff, downloadTextFile, buildSubtitleText, latestJobForTab, pruneTabJobs } from './jobs.js';
+import { coursesForTab, runBatch, cancelBatch } from './batch.js';
+import { getProfileForUrl } from '../core/profiles.js';
+
+/* ============ التهيئة ============ */
+
+chrome.runtime.onInstalled.addListener((details) => {
+  chrome.storage.local.get([STORE.SETTINGS], (o = {}) => {
+    if (!o[STORE.SETTINGS]) chrome.storage.local.set({ [STORE.SETTINGS]: DEFAULT_SETTINGS });
+  });
+  syncSessionRules().catch((e) => console.warn('[SubExtract] فشل مزامنة قواعد الجلسة:', e));
+  if (details.reason === 'install') {
+    console.info('[SubExtract] تم التثبيت. صلاحيات المضيف مقتصرة على المنصات الست.');
+  }
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  syncSessionRules().catch((e) => console.warn('[SubExtract] فشل مزامنة قواعد الجلسة:', e));
+});
+
+chrome.storage.onChanged.addListener((ch, area) => {
+  if (area === 'local' && ch.settings) syncSessionRules().catch(() => {});
+});
+
+// يُنفَّذ عند كل إقلاع بارد للخدمة (إقلاع المتصفح أو الاستيقاظ).
+syncSessionRules().catch((e) => console.warn('[SubExtract] فشل مزامنة قواعد الجلسة:', e));
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  store.pruneTab(tabId);
+  pruneTabJobs(tabId);
+  panelPorts.delete(tabId);
+});
+
+/* ============ منافذ اللوحة (دفع لحظي موثوق) ============ */
+
+const panelPorts = new Map(); // tabId → Set<Port>
+
+chrome.runtime.onConnect.addListener((port) => {
+  const m = /^panel:(\d+)$/.exec(port.name || '');
+  if (!m) return;
+  const tabId = Number(m[1]);
+  if (!panelPorts.has(tabId)) panelPorts.set(tabId, new Set());
+  panelPorts.get(tabId).add(port);
+  port.onDisconnect.addListener(() => {
+    const set = panelPorts.get(tabId);
+    if (!set) return;
+    set.delete(port);
+    if (!set.size) panelPorts.delete(tabId);
+  });
+});
+
+function pushToPanel(tabId, msg) {
+  const set = panelPorts.get(tabId);
+  if (!set) return;
+  for (const port of set) {
+    try {
+      port.postMessage(msg);
+    } catch {
+      /* منفذ ميت */
+    }
+  }
+}
+
+/* ============ بث التحديثات ============ */
+
+const pushTimers = new Map();
+
+function scheduleCandidatesPush(tabId) {
+  if (pushTimers.has(tabId)) return;
+  const t = setTimeout(() => {
+    pushTimers.delete(tabId);
+    const candidates = store.getCandidates(tabId);
+    const msg = { type: MSG.CANDIDATES, count: candidates.length, candidates };
+    try {
+      chrome.tabs.sendMessage(tabId, msg, () => void chrome.runtime.lastError);
+    } catch {
+      /* التبويب مغلق */
+    }
+    pushToPanel(tabId, { type: 'panel-push', msg });
+  }, 1500);
+  pushTimers.set(tabId, t);
+}
+
+/* ============ موجّه الرسائل ============ */
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return false;
+
+  // الرسائل من صفحات الإضافة (popup/panel/options) لا تحمل sender.tab — تقبل tabId صريحًا.
+  const tabId = sender && sender.tab && sender.tab.id != null ? sender.tab.id : typeof msg.tabId === 'number' ? msg.tabId : null;
+
+  try {
+    switch (msg.type) {
+      case 'whoami': {
+        if (tabId == null) {
+          sendResponse({ tabId: null });
+          return false;
+        }
+        sendResponse({ tabId });
+        return false;
+      }
+
+      case MSG.PAGE_CONTEXT: {
+        if (tabId == null) return false;
+        // إصلاح محكمة المنطق #1: سياق الإطار الأعلى فقط هو المرجع — سياق الإطار
+        // الفرعي (مشغّل داخل iframe) لا يمسح المخزن ولا يستبدل العنوان/العنوان.
+        if (msg.isTop) {
+          store.setContext(tabId, { url: msg.url, title: msg.title || '', isTop: true, ts: Date.now() });
+          scheduleCandidatesPush(tabId);
+        }
+        return false;
+      }
+
+      case MSG.NET: {
+        if (tabId == null) return false;
+        store.addNet(tabId, msg.entries);
+        scheduleCandidatesPush(tabId);
+        return false;
+      }
+
+      case MSG.DOM: {
+        if (tabId == null) return false;
+        store.setDom(tabId, msg.report);
+        scheduleCandidatesPush(tabId);
+        return false;
+      }
+
+      case MSG.EME: {
+        if (tabId == null) return false;
+        store.setEme(tabId, msg.ks);
+        scheduleCandidatesPush(tabId);
+        return false;
+      }
+
+      case MSG.GET_STATUS: {
+        if (tabId == null) {
+          sendResponse({ error: 'no-tab' });
+          return false;
+        }
+        const context = store.getContext(tabId);
+        const profile = context ? getProfileForUrl(context.url) : null;
+        chrome.storage.local.get([STORE.SETTINGS, STORE.HISTORY], (o = {}) => {
+          sendResponse({
+            context,
+            platform: profile ? { id: profile.id, name: profile.name, color: profile.color, verified: profile.verified } : null,
+            onSupportedSite: !!(context && PLATFORM_MATCH_RE.test(safeHost(context.url))),
+            candidates: store.getCandidates(tabId),
+            eme: store.getEme(tabId),
+            job: latestJobForTab(tabId) || null,
+            settings: { ...DEFAULT_SETTINGS, ...(o[STORE.SETTINGS] || {}) },
+            history: (o[STORE.HISTORY] || []).slice(0, 10),
+          });
+        });
+        return true;
+      }
+
+      case MSG.EXTRACT: {
+        if (tabId == null) {
+          sendResponse({ error: 'no-tab' });
+          return false;
+        }
+        runExtraction(tabId, { candidateId: msg.candidateId }).catch((e) =>
+          console.warn('[SubExtract] فشل الاستخراج:', e)
+        );
+        sendResponse({ started: true });
+        return false;
+      }
+
+      case MSG.VIDEO_PLAN: {
+        if (tabId == null) return false;
+        buildHandoff(tabId, { candidateId: msg.candidateId })
+          .then((h) => {
+            const planUrl = h.videoPlan.url || msg.url || '';
+            sendResponse({
+              mode: h.videoPlan.mode,
+              url: planUrl,
+              filename: h.videoPlan.filename || 'video.mp4',
+              reason: h.videoPlan.reason || '',
+              originPattern: originPatternOf(planUrl),
+              ytDlpCmd: h.ytDlpCmd,
+              langHint: h.langHint,
+              model: h.model,
+            });
+          })
+          .catch((e) => sendResponse({ error: String(e) }));
+        return true;
+      }
+
+      case MSG.COLAB_HANDOFF: {
+        if (tabId == null) return false;
+        buildHandoff(tabId, { candidateId: msg.candidateId })
+          .then((h) => sendResponse(h))
+          .catch((e) => sendResponse({ error: String(e) }));
+        return true;
+      }
+
+      case 'download-subs': {
+        // عديم الحالة: اللوحة ترسل المسارات والصيغة والفهرس عبر قناة الامتداد المباشرة.
+        (async () => {
+          try {
+            const text = buildSubtitleText(msg.tracks, { format: msg.format, trackIndex: msg.trackIndex || 0 });
+            const base = sanitize(msg.baseName || 'subtitles');
+            const name = base + '.' + (msg.format || 'srt');
+            await downloadTextFile(name, text, 'text/plain');
+            sendResponse({ ok: true, name });
+          } catch (e) {
+            sendResponse({ error: e && e.message ? e.message : String(e) });
+          }
+        })();
+        return true;
+      }
+
+      case MSG.DOWNLOAD_NOTEBOOK: {
+        (async () => {
+          try {
+            const res = await fetch(chrome.runtime.getURL('colab/Whisper_T4_Subtitles.ipynb'));
+            const text = await res.text();
+            await downloadTextFile('Whisper_T4_Subtitles.ipynb', text, 'application/json');
+            sendResponse({ ok: true });
+          } catch (e) {
+            sendResponse({ error: String(e) });
+          }
+        })();
+        return true;
+      }
+
+      case 'download-job-json': {
+        (async () => {
+          try {
+            await downloadTextFile('subextract_job.json', JSON.stringify(msg.jobJson || {}, null, 2), 'application/json');
+            sendResponse({ ok: true });
+          } catch (e) {
+            sendResponse({ error: String(e) });
+          }
+        })();
+        return true;
+      }
+
+      case 'cdn-rule': {
+        // قاعدة UA مؤقتة لنطاق CDN أثناء تنزيل مباشر من اللوحة (تُزال فورًا بعد الانتهاء).
+        (async () => {
+          try {
+            if (msg.action === 'add' && typeof msg.domain === 'string' && /^[a-z0-9.-]+$/i.test(msg.domain)) {
+              const { addTempDomainRule } = await import('./rules_engine.js');
+              await addTempDomainRule(msg.domain);
+              sendResponse({ ok: true });
+            } else if (msg.action === 'clear') {
+              const { clearTempDomainRules } = await import('./rules_engine.js');
+              await clearTempDomainRules();
+              sendResponse({ ok: true });
+            } else {
+              sendResponse({ error: 'طلب قاعدة غير صالح' });
+            }
+          } catch (e) {
+            sendResponse({ error: String(e) });
+          }
+        })();
+        return true;
+      }
+
+      case MSG.BATCH_COURSES: {
+        if (tabId == null) {
+          sendResponse({ error: 'no-tab' });
+          return false;
+        }
+        coursesForTab(tabId)
+          .then((r) => sendResponse(r))
+          .catch((e) => sendResponse({ error: String(e && e.message || e) }));
+        return true;
+      }
+
+      case MSG.BATCH_START: {
+        if (tabId == null) {
+          sendResponse({ error: 'no-tab' });
+          return false;
+        }
+        const courseIds = Array.isArray(msg.courseIds)
+          ? msg.courseIds.filter((n) => typeof n === 'number' && Number.isFinite(n)).slice(0, 12)
+          : [];
+        if (!courseIds.length) {
+          sendResponse({ error: 'لم تُحدد أي دورة' });
+          return false;
+        }
+        // بث التقدم للوحة + للتبويب في كل دفعة تحديث
+        const broadcastBatch = (batch) => {
+          const m = { type: MSG.BATCH_UPDATE, batch };
+          try {
+            chrome.tabs.sendMessage(tabId, m, () => void chrome.runtime.lastError);
+          } catch {
+            /* تبويب مغلق */
+          }
+          pushToPanel(tabId, { type: 'panel-push', msg: m });
+        };
+        runBatch(tabId, { courseIds, format: msg.format === 'srt' ? 'srt' : 'txt', perLessonSrt: !!msg.perLessonSrt }, broadcastBatch)
+          .then((state) => {
+            if (msg.awaitResult) sendResponse({ batch: state });
+          })
+          .catch((e) => {
+            if (msg.awaitResult) sendResponse({ error: String(e && e.message || e) });
+          });
+        if (msg.awaitResult) return true; // رد واحد عند الانتهاء (تُستخدمه نافذة الاختبار)
+        sendResponse({ started: true });
+        return false;
+      }
+
+      case MSG.BATCH_STOP: {
+        sendResponse({ ok: cancelBatch(msg.batchId) });
+        return false;
+      }
+
+      case MSG.EXPORT_DIAGNOSTICS: {
+        (async () => {
+          try {
+            const data = store.exportAll();
+            await downloadTextFile('subextract-diagnostics.json', JSON.stringify(data, null, 2), 'application/json');
+            sendResponse({ ok: true });
+          } catch (e) {
+            sendResponse({ error: String(e) });
+          }
+        })();
+        return true;
+      }
+
+      case MSG.CLEAR_HISTORY: {
+        chrome.storage.local.set({ [STORE.HISTORY]: [] }, () => sendResponse({ ok: true }));
+        return true;
+      }
+
+      default:
+        return false;
+    }
+  } catch (err) {
+    console.warn('[SubExtract] خطأ في المعالجة:', err);
+    try {
+      sendResponse({ error: String(err) });
+    } catch {
+      /* لا شيء */
+    }
+    return false;
+  }
+});
+
+function safeHost(url) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+function sanitize(name) {
+  return (
+    String(name || '')
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+      .replace(/\.(mp4|m3u8|mpd|webm|vtt|srt)$/i, '')
+      .slice(0, 70)
+      .trim() || 'lesson'
+  );
+}
+
+function originPatternOf(url) {
+  try {
+    const u = new URL(url);
+    return u.origin + '/*';
+  } catch {
+    return null;
+  }
+}

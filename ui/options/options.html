@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>إعدادات — مستخرج الترجمات</title>
+  <link rel="stylesheet" href="../shared/base.css" />
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body data-page="options">
+  <main class="wrap">
+    <header class="opt-header">
+      <h1>الإعدادات</h1>
+      <span class="chip">SubExtract v1.0.0</span>
+    </header>
+
+    <section class="card">
+      <div class="card-title">التفضيلات</div>
+
+      <div class="opt-row">
+        <div class="grow">
+          <b class="small">مظهر الواجهة</b>
+          <div class="tiny muted">تلقائي يتبع مظهر النظام</div>
+        </div>
+        <select id="opt-theme" class="select">
+          <option value="auto">تلقائي</option>
+          <option value="light">فاتح</option>
+          <option value="dark">داكن</option>
+        </select>
+      </div>
+
+      <div class="opt-row">
+        <div class="grow">
+          <b class="small">التقاط الشبكة داخل الصفحة</b>
+          <div class="tiny muted">يلت manifests والترجمات وملفات JSON الوسائطية فقط (حتى 2MB للنص، مع استبعاد عناوين الدخول والدفع). عند التعطيل تمر الاستدعاءات كما هي دون أي معالجة.</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="opt-shim" /><span class="track" aria-hidden="true"></span></label>
+      </div>
+
+      <div class="opt-row">
+        <div class="grow">
+          <b class="small">وضع التوافق مع Linux (اختياري)</b>
+          <div class="tiny muted">يُظهر نظام Windows للمنصات المدعومة فقط ليعمل تشغيل كورساتك المشترك بها على Linux. لا يتجاوز أي حماية ولا يفتح محتوى غير مشترك به. معطّل افتراضيًا؛ أعد تحميل الصفحة بعد التغيير.</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="opt-compat" /><span class="track" aria-hidden="true"></span></label>
+      </div>
+
+      <div class="opt-row">
+        <div class="grow">
+          <b class="small">إظهار فقاعة التنبيه تلقائيًا</b>
+          <div class="tiny muted">فقاعة صغيرة أسفل الصفحة عند اكتشاف فيديو قابل للاستخراج</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="opt-panelauto" /><span class="track" aria-hidden="true"></span></label>
+      </div>
+
+      <div class="opt-row">
+        <div class="grow">
+          <b class="small">لغة المحاضرات الافتراضية</b>
+          <div class="tiny muted">تُستخدم لتلميح اللغة واقتراح نموذج Whisper المناسب</div>
+        </div>
+        <select id="opt-lang" class="select">
+          <option value="ar">العربية (فصحى ولهجات)</option>
+          <option value="en">English</option>
+          <option value="auto">كشف تلقائي</option>
+        </select>
+      </div>
+
+      <div class="opt-row">
+        <div class="grow">
+          <b class="small">الصيغة الافتراضية للتنزيل</b>
+        </div>
+        <select id="opt-format" class="select">
+          <option value="srt">SRT</option>
+          <option value="vtt">VTT</option>
+          <option value="txt">TXT</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">الأذونات والخصوصية</div>
+      <p class="small muted">الامتداد لا يقرأ قيم ملفات تعريف الارتباط ولا يرسل أي بيانات إلى أي خادم. صلاحيات المضيف الإضافية تُمنح لكل نطاق CDN عند طلب تنزيل فيديو منه فقط، ويمكنك سحبها في أي وقت:</p>
+      <div id="perm-list" class="perm-list"></div>
+      <div class="tiny faint" style="margin-top:6px">لا تظهر هنا صلاحيات المنصات الست الأساسية — ثابتة ولا تُمنح لغيرها.</div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">التشخيص والتطوير</div>
+      <p class="small muted">صدّر خريطة الشبكة الملتقطة (عناوين وأنواع فقط — بلا محتوى حساس) لتحسين ملفات تعريف المنصات. راجع دليل المحوّلات داخل المشروع.</p>
+      <div class="row wrap" style="gap:8px">
+        <button class="btn btn-ghost btn-sm" id="btn-export-diag">تصدير بيانات التشخيص (JSON)</button>
+        <button class="btn btn-danger btn-sm" id="btn-clear-history">حذف سجل الاستخراج</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">حول</div>
+      <p class="small muted">يعمل هذا الامتداد حصريًا على المحتوى الذي اشتركت به في المنصات الست المدعومة. استخدامه للوصول إلى محتوى غير مصرح به غير ممكن ومرفوض تصميميًا. مسار التفريغ الصوتي يعتمد Google Colab مجانًا (T4) دون أي مفاتيح API.</p>
+    </section>
+  </main>
+
+  <div id="toast-root"></div>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

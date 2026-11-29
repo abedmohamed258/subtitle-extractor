@@ -1,0 +1,216 @@
+/**
+ * ui/popup/popup.js — نافذة الأداة: حالة الصفحة الحالية + استخراج سريع.
+ * كل الاتصال بالخلفية يتم عبر الرسائل (لا صلاحيات إضافية).
+ */
+
+import { MSG } from '../../core/constants.js';
+
+const $ = (s) => document.querySelector(s);
+
+const KIND_LABEL = {
+  hls: 'بث HLS',
+  dash: 'DASH',
+  media: 'فيديو',
+  subtitle: 'ترجمة',
+  json: 'JSON',
+  other: 'أخرى',
+};
+
+const state = { status: null, tabId: null, candidates: [] };
+
+function toast(text, cls = 'ok') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + cls;
+  el.textContent = text;
+  $('#toast-root').appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+function send(msg) {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage(msg, (res) => {
+        void chrome.runtime.lastError;
+        resolve(res || null);
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+/* ============ المظهر ============ */
+function applyTheme(theme) {
+  const mode = theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme;
+  document.documentElement.dataset.theme = mode;
+}
+
+async function loadTheme() {
+  const { settings } = await chrome.storage.local.get(['settings']).catch(() => ({ settings: null }));
+  state.theme = settings?.theme || 'auto';
+  applyTheme(state.theme);
+}
+
+$('#btn-theme').addEventListener('click', async () => {
+  const order = ['auto', 'light', 'dark'];
+  const next = order[(order.indexOf(state.theme || 'auto') + 1) % order.length];
+  state.theme = next;
+  applyTheme(next);
+  const { settings } = await chrome.storage.local.get(['settings']);
+  chrome.storage.local.set({ settings: { ...(settings || {}), theme: next } });
+  toast(next === 'auto' ? 'المظهر: تلقائي' : next === 'dark' ? 'المظهر: داكن' : 'المظهر: فاتح');
+});
+
+$('#btn-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
+
+/* ============ الحالة ============ */
+async function init() {
+  await loadTheme();
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+  if (!tab || tab.id == null) return renderEmpty('تعذّر تحديد التبويب الحالي', '');
+  state.tabId = tab.id;
+  const st = await send({ type: MSG.GET_STATUS, tabId: state.tabId });
+  state.status = st;
+  render(st);
+  // انعكاس التحديثات اللحظية (مرشّحون جدد أثناء بقاء النافذة مفتوحة)
+  chrome.tabs.onUpdated.addListener((tabId, info) => {
+    if (tabId === state.tabId && info.status === 'complete') refresh();
+  });
+}
+
+async function refresh() {
+  const st = await send({ type: MSG.GET_STATUS, tabId: state.tabId });
+  state.status = st;
+  render(st);
+}
+
+function render(st) {
+  if (!st || st.error === 'no-tab' || !st.context) {
+    return renderEmpty('افتح صفحة درس في إحدى المنصات المدعومة', 'الامتداد يعمل فقط داخل مواقع المنصات الست');
+  }
+  if (!st.onSupportedSite) {
+    return renderEmpty('هذا الموقع غير مدعوم', 'الصفحات المدعومة هي مواقع المنصات الست فقط');
+  }
+  $('#empty-card').classList.add('hidden');
+  $('#page-card').classList.remove('hidden');
+  $('#candidates-card').classList.remove('hidden');
+
+  $('#page-title').textContent = st.context.title || st.context.url || '—';
+  $('#page-url').textContent = st.context.url || '';
+  $('#platform-dot').style.background = st.platform ? st.platform.color : 'var(--faint)';
+  $('#status-line').textContent = st.platform ? st.platform.name : 'مدعوم';
+
+  state.candidates = st.candidates || [];
+  renderCandidates(st);
+  renderJob(st.job);
+}
+
+function renderEmpty(title, sub) {
+  $('#page-card').classList.add('hidden');
+  $('#candidates-card').classList.add('hidden');
+  $('#empty-card').classList.remove('hidden');
+  $('#empty-title').textContent = title;
+  $('#empty-sub').textContent = sub;
+  $('#status-line').textContent = 'غير مدعوم';
+  $('#platform-chips').innerHTML = '';
+  const chips = [
+    ['mrmohamedatef.com', 'محمد عاطف'],
+    ['ibnalazhar.com', 'ابن الأزهر'],
+    ['ahmed-elgohary.com', 'أحمد الجوهري'],
+    ['roshdylab.com', 'رشدي لاب'],
+    ['abdelmaaboud.com', 'عبد المعبود'],
+    ['selahelazharybooks.com', 'كتب صلاح الأزهري'],
+    ['faresaamer.com', 'فارس عامر'],
+  ];
+  for (const [host, name] of chips) {
+    const a = document.createElement('a');
+    a.className = 'chip';
+    a.href = 'https://' + host + '/';
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = name;
+    $('#platform-chips').appendChild(a);
+  }
+}
+
+function renderCandidates(st) {
+  const list = $('#candidate-list');
+  list.innerHTML = '';
+  $('#cand-count').textContent = String(state.candidates.length);
+
+  if (!state.candidates.length) {
+    const d = document.createElement('div');
+    d.className = 'empty';
+    d.innerHTML = '<div class="big">⏳</div><div>لم يُرصد فيديو بعد</div><div class="tiny faint">شغّل الفيديو في الصفحة 5-10 ثوانٍ ثم حدّث هذه النافذة</div>';
+    list.appendChild(d);
+    return;
+  }
+
+  for (const c of state.candidates.slice(0, 5)) {
+    const el = document.createElement('div');
+    el.className = 'cand';
+    const badges = [`<span class="badge-kind k-${escapeHtml(c.kind)}">${escapeHtml(KIND_LABEL[c.kind] || c.kind)}</span>`];
+    if (c.drmSuspected) badges.push('<span class="chip chip-danger"><bdi>DRM</bdi></span>');
+    if (c.source === 'track') badges.push('<span class="chip">مسار مضمّن</span>');
+    if (c.source === 'dom') badges.push('<span class="chip"><bdi>DOM</bdi></span>');
+    if (c.meta && c.meta.width) badges.push(`<span class="chip"><bdi dir="ltr">${Number(c.meta.width)}×${Number(c.meta.height)}</bdi></span>`);
+    if (c.hasBody) badges.push('<span class="chip chip-ok">جسم ملتقط</span>');
+    el.innerHTML = `
+      <div class="row wrap" style="gap:5px">${badges.join('')}</div>
+      <span class="cand-url">${escapeHtml(c.url)}</span>
+      <div class="row-actions">
+        <button class="btn btn-primary btn-sm grow" data-act="extract" ${c.drmSuspected ? 'disabled' : ''}>استخراج الترجمات</button>
+        <button class="btn-icon" data-act="copy" title="نسخ الرابط" aria-label="نسخ الرابط">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+      </div>`;
+    el.querySelector('[data-act="extract"]').addEventListener('click', () => {
+      send({ type: MSG.EXTRACT, candidateId: c.id, tabId: state.tabId });
+      toast('بدأ الاستخراج… تابع النتيجة في اللوحة');
+      // افتح اللوحة قبل إغلاق النافذة — المؤقتات تُلغى عند إغلاق popup
+      if (state.tabId != null) {
+        chrome.tabs.sendMessage(state.tabId, { type: MSG.OPEN_PANEL }, () => void chrome.runtime.lastError);
+      }
+      window.close();
+    });
+    el.querySelector('[data-act="copy"]').addEventListener('click', async () => {
+      await navigator.clipboard.writeText(c.url).catch(() => {});
+      toast('نُسخ الرابط');
+    });
+    list.appendChild(el);
+  }
+}
+
+function renderJob(job) {
+  const box = $('#quick-result');
+  box.innerHTML = '';
+  if (!job) return;
+  const el = document.createElement('div');
+  if (job.status === 'done') {
+    el.className = 'chip chip-ok';
+    el.textContent = 'آخر نتيجة: ' + (job.tracks || []).length + ' مسار ترجمة — افتح اللوحة للتنزيل';
+  } else if (job.status === 'needs-input') {
+    el.className = 'chip chip-warn';
+    el.textContent = 'لا ترجمة جاهزة — مسار Whisper/Colab جاهز في اللوحة';
+  } else if (job.status === 'failed') {
+    el.className = 'chip chip-danger';
+    el.textContent = 'فشل الاستخراج: ' + (job.error || '');
+  } else {
+    el.className = 'chip chip-accent';
+    el.textContent = 'جارٍ الاستخراج…';
+  }
+  box.appendChild(el);
+}
+
+$('#btn-open-panel').addEventListener('click', async () => {
+  if (state.tabId != null) {
+    chrome.tabs.sendMessage(state.tabId, { type: MSG.OPEN_PANEL }, () => void chrome.runtime.lastError);
+  }
+  window.close();
+});
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+init().catch((e) => console.warn('[SubExtract popup]', e));

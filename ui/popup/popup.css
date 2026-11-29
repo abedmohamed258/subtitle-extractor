@@ -1,0 +1,41 @@
+/* ui/popup/popup.css — نافذة الأداة المدمجة بالشريط */
+
+body {
+  width: 372px;
+  min-height: 420px;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px 10px;
+}
+
+.logo { display: flex; align-items: center; gap: 10px; }
+.app-name { font-weight: 800; font-size: 14.5px; }
+.header-actions { display: flex; gap: 6px; }
+
+main { flex: 1; padding: 0 14px; overflow-y: auto; }
+footer { padding: 12px 14px 14px; }
+
+.platform-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--faint);
+  flex: none;
+  box-shadow: 0 0 0 3px var(--card-2);
+}
+
+.platform-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 12px; }
+.platform-chips .chip { font-size: 10.5px; }
+
+#quick-result { margin-top: 10px; }
+
+.hidden { display: none !important; }
+
+.cand .row-actions { display: flex; gap: 6px; margin-top: 8px; }

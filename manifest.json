@@ -1,0 +1,176 @@
+{
+  "manifest_version": 3,
+  "name": "مستخرج الترجمات — Subtitle Extractor",
+  "short_name": "SubExtract",
+  "version": "1.4.0",
+  "description": "استخرج ترجمات كورساتك المشترك فيها فقط (SRT/VTT/TXT/Markdown) من منصات تعليمية عربية، بما فيها الدروس المضمّنة من YouTube، مع مسار Whisper مجاني على Google Colab.",
+  "minimum_chrome_version": "116",
+  "author": "SubExtract Project",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "downloads",
+    "declarativeNetRequest"
+  ],
+  "host_permissions": [
+    "*://mrmohamedatef.com/*",
+    "*://*.mrmohamedatef.com/*",
+    "*://ibnalazhar.com/*",
+    "*://*.ibnalazhar.com/*",
+    "*://ahmed-elgohary.com/*",
+    "*://*.ahmed-elgohary.com/*",
+    "*://roshdylab.com/*",
+    "*://*.roshdylab.com/*",
+    "*://abdelmaaboud.com/*",
+    "*://*.abdelmaaboud.com/*",
+    "*://selahelazharybooks.com/*",
+    "*://*.selahelazharybooks.com/*",
+    "*://faresaamer.com/*",
+    "*://*.faresaamer.com/*",
+    "*://www.youtube.com/embed/*",
+    "*://www.youtube-nocookie.com/embed/*",
+    "*://player.vimeo.com/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background/service_worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "مستخرج الترجمات",
+    "default_popup": "ui/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "options_page": "ui/options/options.html",
+  "content_scripts": [
+    {
+      "matches": [
+        "*://mrmohamedatef.com/*",
+        "*://*.mrmohamedatef.com/*",
+        "*://ibnalazhar.com/*",
+        "*://*.ibnalazhar.com/*",
+        "*://ahmed-elgohary.com/*",
+        "*://*.ahmed-elgohary.com/*",
+        "*://roshdylab.com/*",
+        "*://*.roshdylab.com/*",
+        "*://abdelmaaboud.com/*",
+        "*://*.abdelmaaboud.com/*",
+        "*://selahelazharybooks.com/*",
+        "*://*.selahelazharybooks.com/*",
+        "*://faresaamer.com/*",
+        "*://*.faresaamer.com/*"
+      ],
+      "js": [
+        "content/main_world.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "*://mrmohamedatef.com/*",
+        "*://*.mrmohamedatef.com/*",
+        "*://ibnalazhar.com/*",
+        "*://*.ibnalazhar.com/*",
+        "*://ahmed-elgohary.com/*",
+        "*://*.ahmed-elgohary.com/*",
+        "*://roshdylab.com/*",
+        "*://*.roshdylab.com/*",
+        "*://abdelmaaboud.com/*",
+        "*://*.abdelmaaboud.com/*",
+        "*://selahelazharybooks.com/*",
+        "*://*.selahelazharybooks.com/*",
+        "*://faresaamer.com/*",
+        "*://*.faresaamer.com/*"
+      ],
+      "js": [
+        "content/content_main.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "*://www.youtube.com/embed/*",
+        "*://www.youtube-nocookie.com/embed/*"
+      ],
+      "js": [
+        "content/yt_embed.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "*://www.youtube.com/embed/*",
+        "*://www.youtube-nocookie.com/embed/*"
+      ],
+      "js": [
+        "content/content_main.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "*://player.vimeo.com/*"
+      ],
+      "js": [
+        "content/embed_tracks.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "*://player.vimeo.com/*"
+      ],
+      "js": [
+        "content/content_main.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "ui/panel/*",
+        "ui/shared/*",
+        "icons/*"
+      ],
+      "matches": [
+        "*://mrmohamedatef.com/*",
+        "*://*.mrmohamedatef.com/*",
+        "*://ibnalazhar.com/*",
+        "*://*.ibnalazhar.com/*",
+        "*://ahmed-elgohary.com/*",
+        "*://*.ahmed-elgohary.com/*",
+        "*://roshdylab.com/*",
+        "*://*.roshdylab.com/*",
+        "*://abdelmaaboud.com/*",
+        "*://*.abdelmaaboud.com/*",
+        "*://selahelazharybooks.com/*",
+        "*://*.selahelazharybooks.com/*",
+        "*://faresaamer.com/*",
+        "*://*.faresaamer.com/*"
+      ]
+    }
+  ]
+}

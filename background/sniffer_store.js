@@ -1,0 +1,244 @@
+/**
+ * background/sniffer_store.js — مخزن حالة الالتقاط لكل تبويب (في الذاكرة فقط).
+ *
+ * يدمج ثلاثة مصادر:
+ *  1) أحداث عالم MAIN (fetch/XHR + أجسام manifests/ترجمات محدودة).
+ *  2) تقارير DOM (فيديو/مسارات ترجمة/إطارات).
+ *  3) مؤشرات EME (Widevine...) لتوسيم المحتوى المحمي.
+ *
+ * الأجسام النصية تُخزَّن في خزان منفصل بحد أقصى 4MB لكل تبويب (إخلاء الأقدم)
+ * حتى لا تنفجر ذاكرة الخدمة، ولا تُرسَل الأجسام إلى الواجهات — علم hasBody فقط.
+ */
+
+import { LIMITS } from '../core/constants.js';
+import { urlKind, isSensitiveUrl } from '../core/classify.js';
+
+const MAX_BODY_BYTES_PER_TAB = 4 * 1024 * 1024;
+
+const tabs = new Map();
+
+function touch(tabId) {
+  let t = tabs.get(tabId);
+  if (!t) {
+    t = { context: null, net: new Map(), bodies: new Map(), bodyBytes: 0, dom: null, domVideos: [], eme: [], lastPush: 0 };
+    tabs.set(tabId, t);
+  }
+  return t;
+}
+
+function hash32(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+export function setContext(tabId, ctx) {
+  const t = touch(tabId);
+  if (t.context && ctx && t.context.url !== ctx.url) {
+    // تنقّل فعلي: نبدأ صفحة جديدة نظيفة.
+    t.net.clear();
+    t.bodies.clear();
+    t.bodyBytes = 0;
+    t.dom = null;
+    t.domVideos = [];
+    t.eme = [];
+  }
+  t.context = ctx || null;
+}
+
+export function getContext(tabId) {
+  return tabs.get(tabId)?.context || null;
+}
+
+function putBody(t, id, body) {
+  if (typeof body !== 'string' || !body || body.length > LIMITS.MAX_SHIM_BODY_BYTES) return false;
+  const size = body.length;
+  if (t.bodies.has(id)) {
+    t.bodyBytes -= t.bodies.get(id).length;
+    t.bodies.delete(id); // احذف فورًا لمنع الطرح المزدوج عند الإخلاء
+  }
+  while (t.bodyBytes + size > MAX_BODY_BYTES_PER_TAB && t.bodies.size > 0) {
+    const oldest = t.bodies.keys().next().value;
+    t.bodyBytes -= t.bodies.get(oldest).length;
+    t.bodies.delete(oldest);
+  }
+  if (t.bodyBytes + size > MAX_BODY_BYTES_PER_TAB) return false;
+  t.bodies.set(id, body);
+  t.bodyBytes += size;
+  return true;
+}
+
+export function getBody(tabId, id) {
+  return tabs.get(tabId)?.bodies.get(id) || null;
+}
+
+export function addNet(tabId, entries) {
+  const t = touch(tabId);
+  let changed = false;
+  for (const e of entries || []) {
+    if (!e || typeof e.url !== 'string' || !e.url) continue;
+    const kind = urlKind(e.url, e.ct);
+    if (kind === 'sensitive' || kind === 'other') continue;
+    const id = hash32(kind + '|' + e.url);
+    const exists = t.net.get(id);
+    if (!exists) {
+      const entry = { id, url: e.url, kind, ct: e.ct || '', status: e.status || 0, source: e.kind === 'resource' ? 'resource' : 'net', ts: Date.now(), size: e.size || 0, hasBody: false };
+      t.net.set(id, entry);
+      if (typeof e.body === 'string' && e.body) {
+        entry.hasBody = putBody(t, id, e.body); // علم الجسم يتبع نجاح التخزين فعليًا
+      }
+      changed = true;
+    } else if (!exists.hasBody && typeof e.body === 'string' && e.body) {
+      exists.hasBody = putBody(t, id, e.body);
+      if (exists.hasBody) changed = true;
+    }
+  }
+  // إخلاء قديم عند تجاوز الحد
+  if (t.net.size > LIMITS.MAX_NET_ENTRIES_PER_TAB) {
+    const excess = t.net.size - LIMITS.MAX_NET_ENTRIES_PER_TAB;
+    let i = 0;
+    for (const key of t.net.keys()) {
+      if (i >= excess) break;
+      const e = t.net.get(key);
+      if (e.hasBody) {
+        t.bodyBytes -= (t.bodies.get(key) || '').length;
+        t.bodies.delete(key);
+      }
+      t.net.delete(key);
+      i++;
+    }
+  }
+  return changed;
+}
+
+/**
+ * تقارير DOM واعية بالإطارات (إصلاح محكمة المنطق #1):
+ * تقرير الإطار الأعلى يستبدل، وتقارير الإطارات الفرعية (مشغّلات داخل iframes)
+ * تُدمج في قائمة موحدة مع إزالة التكرار بالرابط.
+ */
+export function setDom(tabId, report) {
+  const t = touch(tabId);
+  if (!report) return true;
+  if (report.isTop !== false) {
+    t.dom = report;
+  }
+  t.domVideos = t.domVideos || [];
+  for (const v of report.videos || []) {
+    if (!v.src) continue;
+    if (!t.domVideos.some((x) => x.src === v.src)) {
+      t.domVideos.push({ ...v, frameUrl: report.url || '' });
+    }
+  }
+  return true;
+}
+
+export function setEme(tabId, ks) {
+  const t = touch(tabId);
+  if (typeof ks === 'string' && ks && !t.eme.includes(ks)) t.eme.push(ks);
+}
+
+export function getEme(tabId) {
+  return (tabs.get(tabId)?.eme || []).slice();
+}
+
+export function pruneTab(tabId) {
+  tabs.delete(tabId);
+}
+
+const KIND_RANK = { subtitle: 0, hls: 1, dash: 2, media: 3, json: 4 };
+
+/** قائمة المرشّحين المصنّفة والم rankة — بلا أجسام (للعرض في الواجهة). */
+export function getCandidates(tabId) {
+  const t = tabs.get(tabId);
+  if (!t) return [];
+  const out = [];
+  const seen = new Set();
+
+  for (const e of t.net.values()) {
+    if (seen.has(e.id)) continue;
+    seen.add(e.id);
+    out.push({ id: e.id, url: e.url, kind: e.kind, ct: e.ct, status: e.status, source: e.source, ts: e.ts, hasBody: e.hasBody, size: e.size });
+  }
+
+  // فيديوهات DOM من كل الإطارات (مدمجة في setDom)
+  for (const v of t.domVideos || []) {
+    if (!v.src) continue;
+    const kind = urlKind(v.src);
+    if (kind === 'sensitive' || kind === 'other') continue;
+    const id = hash32('dom|' + kind + '|' + v.src);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, url: v.src, kind, ct: '', status: 0, source: 'dom', ts: t.context ? t.context.ts || Date.now() : Date.now(), hasBody: false, meta: { duration: v.duration, width: v.width, height: v.height, frameUrl: v.frameUrl || '' } });
+  }
+  // مسارات <track> من كل الإطارات
+  for (const v of t.domVideos || []) {
+    for (const tr of v.tracks || []) {
+      if (!tr.src) continue;
+      const kind = urlKind(tr.src);
+      if (kind === 'sensitive') continue;
+      const id = hash32('track|' + tr.src);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        id,
+        url: tr.src,
+        kind: kind === 'other' || kind === 'json' ? 'subtitle' : kind,
+        ct: '',
+        status: 0,
+        source: 'track',
+        ts: Date.now(),
+        hasBody: false,
+        meta: { lang: tr.lang, label: tr.label, trackKind: tr.kind, frameUrl: v.frameUrl || '' },
+      });
+    }
+  }
+
+  const eme = t.eme.length > 0;
+  for (const c of out) {
+    if (eme && (c.kind === 'media' || c.kind === 'hls' || c.kind === 'dash')) c.drmSuspected = true;
+  }
+
+  const domainOf = (u) => {
+    try {
+      return new URL(u).hostname;
+    } catch {
+      return '';
+    }
+  };
+  const pageHost = domainOf(t.context?.url || '');
+
+  out.sort((a, b) => {
+    const ra = KIND_RANK[a.kind] ?? 9;
+    const rb = KIND_RANK[b.kind] ?? 9;
+    if (ra !== rb) return ra - rb;
+    const sa = pageHost && domainOf(a.url) === pageHost ? 0 : 1;
+    const sb = pageHost && domainOf(b.url) === pageHost ? 0 : 1;
+    if (sa !== sb) return sa - sb;
+    return b.ts - a.ts;
+  });
+
+  return out.slice(0, 40);
+}
+
+/** تصدير تشخيصي كامل (لتطوير ملفات تعريف المنصات) — بفلترة حساسة لروابط الإطارات. */
+export function exportAll() {
+  const tabsOut = [];
+  for (const [tabId, t] of tabs) {
+    const dom = t.dom
+      ? {
+          ...t.dom,
+          iframes: (t.dom.iframes || []).filter((u) => !isSensitiveUrl(u)),
+        }
+      : null;
+    tabsOut.push({
+      tabId,
+      context: t.context,
+      eme: t.eme,
+      dom,
+      domVideos: t.domVideos || [],
+      net: [...t.net.values()].map((e) => ({ ...e, hasBody: t.bodies.has(e.id) })),
+      bodyBytes: t.bodyBytes,
+    });
+  }
+  return { generatedAt: new Date().toISOString(), tabs: tabsOut };
+}
