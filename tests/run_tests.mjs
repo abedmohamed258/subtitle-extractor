@@ -350,7 +350,7 @@ test('MV3 وصلاحيات دنيا', () => {
 });
 
 test('host_permissions تطابق أنماط المنصات الستة تمامًا', () => {
-  const YT = ['*://www.youtube.com/embed/*', '*://www.youtube-nocookie.com/embed/*', '*://player.vimeo.com/*', '*://iframe.mediadelivery.net/*', '*://player.mediadelivery.net/*'];
+  const YT = ['*://www.youtube.com/embed/*', '*://www.youtube.com/watch*', '*://www.youtube-nocookie.com/embed/*', '*://player.vimeo.com/*', '*://iframe.mediadelivery.net/*', '*://player.mediadelivery.net/*'];
   eq(JSON.stringify(manifest.host_permissions), JSON.stringify([...MATCH_PATTERNS, ...YT]));
 });
 
@@ -358,7 +358,7 @@ test('content_scripts: نمطان مطابقان + MAIN + document_start + all_f
   eq(manifest.content_scripts.length, 6);
   const ytm = manifest.content_scripts.filter((c) => c.matches.some((m) => m.includes('youtube')));
   eq(ytm.length, 2);
-  ok(ytm.every((c) => c.matches.every((m) => m.endsWith('/embed/*'))), 'YouTube: embed فقط');
+  ok(ytm.every((c) => c.matches.every((m) => (m.endsWith('/embed/*') || m.endsWith('/watch*')))), 'YouTube: embed و watch فقط');
   const [mainW, isolated] = manifest.content_scripts;
   eq(mainW.world, 'MAIN');
   eq(mainW.run_at, 'document_start');

@@ -10,6 +10,10 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 - Captions from the player itself: `<track>`, captured VTT/SRT/HLS subtitle files, TTML/DFXP.
 - **YouTube embeds** (`youtube.com/embed`, `youtube-nocookie.com/embed`): reads the caption tracks the embedded player announces. Verified by simulation only, not on a live video with captions.
+- **YouTube watch pages** (`youtube.com/watch`, v1.5.0): same caption-track reader. Gohary opens lessons this way. Simulation only.
+- **Bunny Stream** (`mediadelivery.net`, v1.4.1): roshdylab uses it. Host support added, caption availability not verified live.
+
+Live-checked platform players (login + lesson page, extension not loaded): ibnalazhar, mrmohamedatef, selahelazharybooks, faresaamer (YouTube embed); ahmed-elgohary (YouTube watch page); roshdylab (Bunny); abdelmaaboud (lecture page failed to load).
 - **Whole-course batch mode** for mrmohamedatef.com (WordPress + LearnDash), using your own session, with a polite request rate. Lessons your account cannot open are listed as unavailable.
 - **Markdown export** with 2-minute section headers.
 - Optional **Linux compatibility mode** (off by default): presents a Windows platform string on the supported platform domains so your own subscribed lessons play on Linux. Not DRM circumvention.
