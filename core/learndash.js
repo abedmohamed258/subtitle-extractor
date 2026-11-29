@@ -386,3 +386,55 @@ export function safeFileName(s, fallback = 'lesson') {
     .slice(0, 72);
   return n || fallback;
 }
+
+/* ============ مسار احتياطي بلا REST: صفحة حساب الطالب وصفحات الدورات ============ */
+
+/** الدورات المفعّلة من صفحة البروفايل (روابط «شوف الكورس»). تُرجع [{id,title,url,grade}] بمعرفات ثابتة بالترتيب. */
+export function parseProfileCourses(html, origin) {
+  const text = String(html || '');
+  const out = [];
+  const seen = new Set();
+  const re = /<a\b[^>]*href=["']([^"']*\/courses\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m;
+  while ((m = re.exec(text))) {
+    if (!/شوف الكورس|عرض الكورس|ادخل الكورس/.test(m[2].replace(/<[^>]+>/g, ' '))) continue;
+    let url;
+    try {
+      url = new URL(m[1], origin).href;
+    } catch {
+      continue;
+    }
+    if (seen.has(url)) continue;
+    seen.add(url);
+    let title = '';
+    try {
+      title = decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() || '').replace(/-/g, ' ');
+    } catch {
+      /* لا شيء */
+    }
+    out.push({ id: out.length + 1, title: title || 'دورة ' + (out.length + 1), url, grade: 'sec3' });
+  }
+  return out;
+}
+
+/** دروس دورة من صفحة الدورة: روابط /lessons/ فريدة بالترتيب. */
+export function parseCourseLessons(html, courseUrl) {
+  const out = [];
+  const seen = new Set();
+  const re = /<a\b[^>]*href=["']([^"']*\/lessons\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m;
+  while ((m = re.exec(String(html || '')))) {
+    let url;
+    try {
+      url = new URL(m[1], courseUrl).href;
+    } catch {
+      continue;
+    }
+    url = url.split('#')[0];
+    if (seen.has(url) || /\/topics?\//.test(url)) continue;
+    seen.add(url);
+    const title = m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() || decodeURIComponent(url.split('/lessons/')[1] || '').replace(/[/-]+/g, ' ').trim();
+    out.push({ id: out.length + 1, title, url });
+  }
+  return out;
+}

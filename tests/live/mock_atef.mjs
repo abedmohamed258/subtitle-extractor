@@ -1,0 +1,36 @@
+import puppeteer from 'puppeteer-core';
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',pipe:true,enableExtensions:['/tmp/se/subtitle-extractor'],args:['--no-sandbox'],defaultViewport:{width:1400,height:900}});
+const p=await b.newPage();
+await p.setRequestInterception(true);
+const O='https://mrmohamedatef.com';
+const vtt='WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n[موسيقى]\n\n00:00:03.000 --> 00:00:06.000\n>> مرحبا بكم\n\n00:02:10.000 --> 00:02:12.000\nدرس جديد\n';
+const les=(id)=>`<html><body><h1>درس</h1><div class="custom-youtube-player" data-video-id="${id}" data-autoplay="false"></div></body></html>`;
+const watch=(id)=>{const pr=id==='AAAAAAAAAAA'?{playabilityStatus:{status:'OK'},videoDetails:{title:'v1'},captions:{playerCaptionsTracklistRenderer:{captionTracks:[{baseUrl:'https://www.youtube.com/api/timedtext?v='+id+'&lang=ar&kind=asr',languageCode:'ar',kind:'asr'}]}}}:{playabilityStatus:{status:'OK'},videoDetails:{title:'v2'}};return `<html><script>var ytInitialPlayerResponse = ${JSON.stringify(pr)};</script></html>`};
+const body=(u)=>{const x=new URL(u);
+ if(x.host==='mrmohamedatef.com'){
+  if(x.pathname==='/user-profile2/')return[`<html><body><a href="${O}/courses/3-test/"><span>شوف الكورس</span></a></body></html>`,'text/html'];
+  if(x.pathname==='/courses/3-test/')return[`<html><body><a href="${O}/courses/3-test/lessons/l1/">درس 1</a><a href="${O}/courses/3-test/lessons/l2/">درس 2</a></body></html>`,'text/html'];
+  if(x.pathname.endsWith('/l1/'))return[les('AAAAAAAAAAA'),'text/html'];
+  if(x.pathname.endsWith('/l2/'))return[les('BBBBBBBBBBB'),'text/html'];
+  if(x.pathname.startsWith('/wp-json'))return['{"code":"rest_not_logged_in"}','application/json',401];
+  return['<html><body><video controls width=300><track kind=subtitles srclang=ar label=عربي src="/s.vtt" default></video></body></html>','text/html'];}
+ if(x.pathname==='/watch')return[watch(x.searchParams.get('v')),'text/html'];
+ if(x.pathname.startsWith('/api/timedtext'))return[vtt,'text/vtt'];
+ return['','text/plain']};
+const respond=(r,[bd,ct,st])=>r.respond({status:st||200,contentType:ct,body:bd});
+p.on('request',r=>{const u=r.url();if(/^https:\/\/(mrmohamedatef\.com|www\.youtube\.com)\//.test(u)){return respond(r,body(u))}r.continue()});
+const swt=await b.waitForTarget(t=>t.type()==='service_worker'&&t.url().includes('chrome-extension'));
+const cdp=await swt.createCDPSession();await cdp.send('Fetch.enable',{patterns:[{urlPattern:'https://mrmohamedatef.com/*'},{urlPattern:'https://www.youtube.com/*'}]});
+cdp.on('Fetch.requestPaused',async e=>{const[bd,ct,st]=body(e.request.url);
+ await cdp.send('Fetch.fulfillRequest',{requestId:e.requestId,responseCode:st||200,responseHeaders:[{name:'content-type',value:ct},{name:'access-control-allow-origin',value:'*'}],body:Buffer.from(bd).toString('base64')})});
+await p.goto(O+'/lesson-x/',{waitUntil:'domcontentloaded'});
+await new Promise(r=>setTimeout(r,4000));
+const bt=await p.$('.subex-bubble');console.log('bubble',!!bt);if(bt)await bt.click();
+await new Promise(r=>setTimeout(r,4000));
+const fr=p.frames().find(f=>f.url().includes('panel.html'));
+console.log('courses', await fr.evaluate(()=>document.querySelector('#course-list')?.innerText));
+const tabId=new URL(fr.url()).searchParams.get('tabId')||new URL(fr.url()).searchParams.get('tab');
+console.log('frameurl',fr.url().slice(-60));
+const res=await fr.evaluate((tabId)=>new Promise(r=>chrome.runtime.sendMessage({type:'batch-start',courseIds:[1],format:'md',awaitResult:true,tabId:+tabId},r)),tabId);
+console.log('BATCH',JSON.stringify({phase:res.batch&&res.batch.phase,err:res.batch&&res.batch.error||res.error,counts:res.batch&&res.batch.counts,files:res.batch&&res.batch.files,total:res.batch&&res.batch.lessonsTotal}));
+await b.close();

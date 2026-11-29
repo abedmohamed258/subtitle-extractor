@@ -16,18 +16,21 @@
  */
 
 import { LIMITS, MSG } from '../core/constants.js';
-import { parseSubtitle, cuesToSrt, cuesToTxt } from '../core/format.js';
+import { parseSubtitle, cuesToSrt, cuesToTxt, cuesToMarkdown, cleanCues } from '../core/format.js';
 import { getProfileForUrl } from '../core/profiles.js';
 import { suggestModel } from '../core/models.js';
 import {
   listCourses,
   listLessons,
   listLessonsViaSearch,
+  parseProfileCourses,
+  parseCourseLessons,
   parseLessonDoc,
   lessonNeedsAsr,
   lessonVideoUrls,
   safeFileName,
 } from '../core/learndash.js';
+import { fetchYtCaptions } from './yt_batch.js';
 import { getContext } from './sniffer_store.js';
 import { fetchText, downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 
@@ -64,11 +67,31 @@ export async function coursesForTab(tabId) {
   if (profile.lms !== 'learndash') return { error: 'not-learndash' };
   const origin = new URL(context.url).origin;
   try {
-    const courses = await listCourses(origin, fetchJsonWithSession);
+    const courses = await getCatalog(origin);
     return { origin, courses };
   } catch (e) {
     return { origin, error: String((e && e.message) || e) };
   }
+}
+
+/** كتالوج الدورات: REST أولًا، وعند الفشل (401 شائع) صفحة حساب الطالب = الدورات المفعّلة له فقط. */
+async function getCatalog(origin) {
+  try {
+    const c = await listCourses(origin, fetchJsonWithSession);
+    if (c && c.length) return c;
+  } catch {
+    /* ننتقل لصفحة الحساب */
+  }
+  for (const path of ['/user-profile2/', '/user-profile/', '/']) {
+    try {
+      const r = await fetchText(origin + path, { timeout: LIMITS.FETCH_TIMEOUT_MS });
+      const c = parseProfileCourses(r.text, origin);
+      if (c.length) return c;
+    } catch {
+      /* التالي */
+    }
+  }
+  throw new Error('تعذر جلب دوراتك — سجّل الدخول في تبويب المنصة ثم أعد المحاولة');
 }
 
 /* ============ تشغيل الدفعة ============ */
@@ -110,7 +133,7 @@ export async function runBatch(tabId, { courseIds, format = 'txt', perLessonSrt 
     // 1) الكتالوج والتحقق من الدورات المطلوبة
     state.phase = 'courses';
     push();
-    const courses = await listCourses(origin, fetchJsonWithSession);
+    const courses = await getCatalog(origin);
     const wanted = courses.filter((c) => courseIds.includes(c.id));
     if (!wanted.length) throw new Error('لم يُعثر على الدورات المطلوبة — حدّث القائمة وأعد المحاولة');
     state.courses = wanted.map((c) => ({ id: c.id, title: c.title, url: c.url }));
@@ -121,7 +144,16 @@ export async function runBatch(tabId, { courseIds, format = 'txt', perLessonSrt 
       if (cancelled.has(batchId)) break;
       let lessons = [];
       let authRequired = false;
-      const r = await listLessons(origin, course.id, fetchJsonWithSession);
+      if (course.url && !course.rest) {
+        // دورات من صفحة الحساب: صفحة الدورة نفسها تسرد دروسها
+        try {
+          const cp = await fetchText(course.url, { timeout: LIMITS.FETCH_TIMEOUT_MS });
+          lessons = parseCourseLessons(cp.text, course.url);
+        } catch {
+          /* ننتقل للمسارات الأخرى */
+        }
+      }
+      const r = lessons.length ? { lessons } : await listLessons(origin, course.id, fetchJsonWithSession);
       lessons = r.lessons || [];
       if (r.authRequired || !lessons.length) {
         // مسار احتياطي عام (عناوين الدروس عامة)
@@ -190,6 +222,29 @@ export async function runBatch(tabId, { courseIds, format = 'txt', perLessonSrt 
             }
           }
 
+          // مشغّل YouTube المغلّف (data-video-id): نقرأ ترجمة الفيديو المعلنة بجلسة المستخدم
+          if (!best) {
+            const ytIds = [...new Set([...pageRes.text.matchAll(/data-video-id="([\w-]{11})"/g)].map((m) => m[1]))].slice(0, 4);
+            const parts = [];
+            let ytSource = null;
+            for (const vid of ytIds) {
+              const yt = await fetchYtCaptions(vid);
+              if (yt.cues) { parts.push(yt.cues); ytSource = yt.source; }
+              await new Promise((r) => setTimeout(r, POLITENESS_MS));
+            }
+            if (parts.length) {
+              const merged = parts.length === 1 ? parts[0] : parts.flat();
+              best = { cues: merged, label: 'YouTube ' + ytSource };
+            } else if (ytIds.length) {
+              entry.error = 'فيديو YouTube بلا ترجمة متاحة';
+              state.counts.withoutSubs++;
+              state.results.push(entry);
+              state.lessonsDone = i + 1;
+              push();
+              continue;
+            }
+          }
+
           if (best && best.cues.length) {
             entry.cues = best.cues;
             entry.cuesCount = best.cues.length;
@@ -253,9 +308,9 @@ async function exportResults(state, { format, perLessonSrt, lang }) {
   for (const [courseTitle, entries] of byCourse) {
     // 1) ملف TXT/SRT مجمّع لكل دورة (المخرج الأساسي المطلوب)
     const combined = buildCombined(entries, format);
-    const ext = format === 'srt' ? 'srt' : 'txt';
+    const ext = format === 'srt' ? 'srt' : format === 'md' ? 'md' : 'txt';
     const base = safeFileName(courseTitle, 'course') + ' — سابتايتل كل الدروس';
-    await downloadTextFile(base + '.' + ext, combined, ext === 'srt' ? 'application/x-subrip' : 'text/plain');
+    await downloadTextFile(base + '.' + ext, combined, ext === 'srt' ? 'application/x-subrip' : ext === 'md' ? 'text/markdown' : 'text/plain');
     state.files.push(base + '.' + ext);
 
     // 2) SRT لكل درس (اختياري — قد يكون كثيرًا للدورات الضخمة)
@@ -309,6 +364,11 @@ async function exportResults(state, { format, perLessonSrt, lang }) {
 
 /** بناء الملف المجمّع: TXT بفواصل دروس أو SRT بترقيم متصل. */
 export function buildCombined(entries, format) {
+  if (format === 'md') {
+    const parts = ['# ' + (entries[0] ? entries[0].courseTitle : 'Course'), ''];
+    entries.forEach((e, i) => parts.push(cuesToMarkdown(cleanCues(e.cues), (i + 1) + '. ' + e.lessonTitle, { level: 2, source: e.lessonUrl })));
+    return parts.join('\n');
+  }
   if (format === 'srt') {
     let idx = 0;
     const parts = [];

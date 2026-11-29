@@ -9,6 +9,32 @@ import {
 import { safeFileName } from '../core/learndash.js';
 import { fetchText, downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 
+/** يجلب ترجمة فيديو YouTube واحد بجلسة المتصفح: {title, cues, source, error}. */
+export async function fetchYtCaptions(videoId) {
+  const out = { title: '', cues: null, source: null, error: null };
+  try {
+    const w = await fetchText(watchUrl(videoId));
+    const pr = extractPlayerResponse(w.text);
+    if (!pr) throw new Error('تعذر قراءة صفحة الفيديو');
+    if (pr.videoDetails && pr.videoDetails.title) out.title = pr.videoDetails.title;
+    const status = pr.playabilityStatus && pr.playabilityStatus.status;
+    if (status && status !== 'OK') throw new Error('غير متاح: ' + status);
+    const tracks = pr.captions && pr.captions.playerCaptionsTracklistRenderer && pr.captions.playerCaptionsTracklistRenderer.captionTracks;
+    const t = pickCaptionTrack(tracks);
+    if (!t) { out.error = 'لا توجد ترجمة'; return out; }
+    if (!isTimedtextUrl(t.baseUrl)) throw new Error('مسار ترجمة غير متوقع');
+    const u = new URL(t.baseUrl);
+    u.searchParams.set('fmt', 'vtt');
+    const sub = await fetchText(u.toString(), { timeout: 15000 });
+    const cues = parseVtt(sub.text);
+    if (cues.length) { out.cues = cues; out.source = (t.kind === 'asr' ? 'تلقائي ' : '') + (t.languageCode || ''); }
+    else out.error = 'ترجمة فارغة';
+  } catch (e) {
+    out.error = (e && e.message) || String(e);
+  }
+  return out;
+}
+
 const cancelled = new Set();
 export function cancelYtBatch(id) {
   if (!id) return false;

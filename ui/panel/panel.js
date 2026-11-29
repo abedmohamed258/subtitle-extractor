@@ -41,7 +41,7 @@ const state = {
   theme: 'auto',
   handoff: null,
   downloadBusy: false,
-  batch: { loaded: false, courses: [], gradeFilter: 'sec3', format: 'txt', running: false },
+  batch: { loaded: false, courses: [], gradeFilter: 'sec3', format: 'md', running: false },
 };
 
 /* ============ الاتصال المباشر بالخلفية ============ */

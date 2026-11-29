@@ -10,6 +10,7 @@
 export const PROFILES = [
   {
     id: 'mrmohamedatef',
+    lms: 'learndash',
     name: 'Mr Mohamed Atef — محمد عاطف',
     domains: ['mrmohamedatef.com'],
     color: '#4f46e5',

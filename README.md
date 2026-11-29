@@ -93,3 +93,7 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 - زر نوتبوك Whisper لتسجيلاتك الشخصية أو ملفات مسموحة لك.
 - إصلاح: تنزيل النوتبوك كان يُحفظ بامتداد .json.
 - Personal study only. No DRM circumvention, no video download, no sharing or publishing. Tests: tests/live/mock_ytplaylist.mjs and mock_aicopy.mjs (real Chrome, mock pages; run with LANG=C.UTF-8).
+
+## v1.8.1
+- إصلاح مهم: وضع الدفعة لم يكن يعمل على mrmohamedatef (الملف التعريفي بلا lms)، وكان لا يفهم مشغّل YouTube المغلّف (data-video-id). الآن يقرأ الدورات المفعّلة من صفحة حسابك، ودروس كل دورة، وترجمة كل فيديو YouTube، ويصدّر Markdown للـ AI (الافتراضي) أو TXT/SRT.
+- اختبار حقيقي في Chrome على موقع محاكى: tests/live/mock_atef.mjs.

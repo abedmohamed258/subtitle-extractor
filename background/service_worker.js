@@ -308,7 +308,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           }
           pushToPanel(tabId, { type: 'panel-push', msg: m });
         };
-        runBatch(tabId, { courseIds, format: msg.format === 'srt' ? 'srt' : 'txt', perLessonSrt: !!msg.perLessonSrt }, broadcastBatch)
+        runBatch(tabId, { courseIds, format: msg.format === 'srt' ? 'srt' : msg.format === 'md' ? 'md' : 'txt', perLessonSrt: !!msg.perLessonSrt }, broadcastBatch)
           .then((state) => {
             if (msg.awaitResult) sendResponse({ batch: state });
           })
