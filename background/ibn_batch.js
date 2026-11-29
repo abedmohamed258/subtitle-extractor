@@ -11,7 +11,12 @@ import { fetchYtCaptions } from './yt_batch.js';
 import { downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 
 const cancelled = new Set();
-export function cancelIbnBatch(id) { cancelled.add(id); return true; }
+const active = new Set();
+export function cancelIbnBatch(id) {
+  if (id) { cancelled.add(id); return true; }
+  for (const a of active) cancelled.add(a); // بلا معرّف: أوقف كل دفعة نشطة
+  return true;
+}
 
 const tabLoaded = (tabId, timeoutMs) => new Promise((resolve) => {
   const t = setTimeout(() => { chrome.tabs.onUpdated.removeListener(fn); resolve(false); }, timeoutMs);
@@ -48,6 +53,7 @@ export async function runIbnBatch(input, onUpdate, { politenessMs = 600 } = {}) 
   const push = () => onUpdate && onUpdate(JSON.parse(JSON.stringify(state)));
   if (!course) { state.phase = 'error'; state.error = 'رابط الكورس غير مفهوم (المتوقع ibnalazhar.com/userprofile/courses/course/رقم)'; push(); return state; }
   try {
+    active.add(id);
     startKeepAlive();
     push();
     const found = await withTab(course.url, async (tabId) => {
@@ -98,7 +104,7 @@ export async function runIbnBatch(input, onUpdate, { politenessMs = 600 } = {}) 
   } catch (e) {
     state.phase = 'error'; state.error = (e && e.message) || String(e);
   } finally {
-    cancelled.delete(id); stopKeepAlive(); push();
+    cancelled.delete(id); active.delete(id); stopKeepAlive(); push();
   }
   return state;
 }

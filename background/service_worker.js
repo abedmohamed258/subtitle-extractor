@@ -372,7 +372,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
 
       case MSG.YT_BATCH_STOP: {
-        sendResponse({ ok: cancelYtBatch(msg.batchId) && cancelIbnBatch(msg.batchId) });
+        const a = cancelYtBatch(msg.batchId);
+        const c = cancelIbnBatch(msg.batchId);
+        sendResponse({ ok: !!(a || c) });
         return false;
       }
 

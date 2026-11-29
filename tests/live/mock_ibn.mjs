@@ -26,6 +26,7 @@ document.getElementById('expand').onclick = () => { const b = document.createEle
 const embed = (id) => `<html><head><title>embed</title></head><body><script>
 window.ytInitialPlayerResponse = ${JSON.stringify({ playabilityStatus: { status: 'OK' }, videoDetails: { title: 'درس ' + id, videoId: id }, captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ baseUrl: 'https://www.youtube.com/api/timedtext?v=' + id + '&lang=ar&kind=asr', languageCode: 'ar', kind: 'asr' }] } } })};
 </script><video></video></body></html>`;
+const EMPTY = '<html><body><h1>تسجيل الدخول</h1></body></html>';
 const COURSE = `<html><body><h1>كورس تجريبي</h1>
 <button id="s1">القسم الأول (0/2)</button><button id="s2">القسم الثاني (0/1)</button><div id="list"></div>
 <script>
@@ -40,7 +41,7 @@ const srv = https.createServer({ key: fs.readFileSync(CERT + '/k.pem'), cert: fs
   if (host === 'ibnalazhar.com') {
     const m = /\/video\/(\d+)/.exec(u.pathname);
     if (m) return ok('<html><body><h1>درس</h1><iframe src="' + LESSON[m[1]] + '"></iframe></body></html>');
-    return ok(COURSE);
+    return ok(u.pathname.includes('/course/99') ? EMPTY : COURSE);
   }
   if (u.pathname.startsWith('/embed/')) return ok(embed(u.pathname.split('/')[2]));
   if (u.pathname === '/watch') return ok(page(u.searchParams.get('v')));
@@ -66,6 +67,16 @@ chk('3 lessons discovered over 2 sections', bt && bt.lessonsTotal === 3);
 chk('2 YouTube lessons got captions via panel route', bt && bt.counts.withSubs === 2);
 chk('bunny lesson reported as gap', bt && bt.counts.withoutSubs === 1);
 chk('combined file written', bt && bt.files.length === 1);
+
+const r2 = await op.evaluate((tabId) => new Promise((res) => chrome.runtime.sendMessage({ type: 'yt-batch-start', tabId, url: 'https://ibnalazhar.com/userprofile/courses/course/99', awaitResult: true, fast: true }, res)), tabId);
+chk('empty course -> clear error, not a crash', r2 && r2.batch && r2.batch.phase === 'error' && /سجّل الدخول/.test(r2.batch.error || ''), JSON.stringify(r2 && r2.batch && r2.batch.error));
+const r3 = await op.evaluate((tabId) => new Promise((res) => chrome.runtime.sendMessage({ type: 'yt-batch-start', tabId, url: 'https://example.com/x', awaitResult: true }, res)), tabId);
+chk('bad url -> error phase', r3 && r3.batch && r3.batch.phase === 'error');
+const p4 = op.evaluate((tabId) => new Promise((res) => chrome.runtime.sendMessage({ type: 'yt-batch-start', tabId, url: 'https://ibnalazhar.com/userprofile/courses/course/30', awaitResult: true, fast: true }, res)), tabId);
+await new Promise((r) => setTimeout(r, 6800));
+await op.evaluate(() => new Promise((res) => chrome.runtime.sendMessage({ type: 'yt-batch-stop' }, res)));
+const r4 = await p4;
+chk('cancel stops the batch (cancelled phase, fewer than 3 done)', r4 && r4.batch && r4.batch.phase === 'cancelled' && r4.batch.lessonsDone < 3, JSON.stringify(r4 && r4.batch && [r4.batch.phase, r4.batch.lessonsDone]));
 const pg = (await b.pages()).map((t) => t.url()); chk('helper tabs closed', pg.filter((u) => /\/watch|video\/|course\//.test(u)).length === 1, JSON.stringify(pg));
 await b.close(); srv.close();
 process.exit(fail ? 1 : 0);
