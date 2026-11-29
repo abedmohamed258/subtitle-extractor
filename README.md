@@ -97,3 +97,9 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 ## v1.8.1
 - إصلاح مهم: وضع الدفعة لم يكن يعمل على mrmohamedatef (الملف التعريفي بلا lms)، وكان لا يفهم مشغّل YouTube المغلّف (data-video-id). الآن يقرأ الدورات المفعّلة من صفحة حسابك، ودروس كل دورة، وترجمة كل فيديو YouTube، ويصدّر Markdown للـ AI (الافتراضي) أو TXT/SRT.
 - اختبار حقيقي في Chrome على موقع محاكى: tests/live/mock_atef.mjs.
+
+## v1.8.2
+- YouTube لم يعد يعطي ملف الترجمة لطلب مباشر (يرجع فارغًا). الآن عند ترجمة فارغة تقرأ الإضافة لوحة "Show transcript" في تبويب خلفي بجلستك، توقف التشغيل فورًا، وتغلق التبويب. يعمل في دفعة القوائم ودفعة المنصات التي تضمّن YouTube.
+- صلاحية جديدة: scripting (لقراءة اللوحة فقط على youtube.com/watch).
+- اختبار Chrome حقيقي: tests/live/mock_ytpanel.mjs (يوجّه www.youtube.com لخادم HTTPS محلي). لم يُختبر على youtube.com الحقيقي من داخل الإضافة نفسها، لكن نفس قراءة اللوحة جُرّبت على 95 فيديو حقيقيًا عبر متصفح سحابي.
+- Personal study only.

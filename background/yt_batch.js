@@ -7,6 +7,7 @@ import {
   pickCaptionTrack, isTimedtextUrl, buildPlaylistMarkdown, MAX_PLAYLIST_VIDEOS,
 } from '../core/ytplaylist.js';
 import { safeFileName } from '../core/learndash.js';
+import { fetchYtTranscriptPanel } from './yt_panel.js';
 import { fetchText, downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 
 /** يجلب ترجمة فيديو YouTube واحد بجلسة المتصفح: {title, cues, source, error}. */
@@ -31,6 +32,12 @@ export async function fetchYtCaptions(videoId) {
     else out.error = 'ترجمة فارغة';
   } catch (e) {
     out.error = (e && e.message) || String(e);
+  }
+  // YouTube يعيد ملف الترجمة فارغًا لطلب مباشر: نقرأ لوحة النص كما يفعل المشاهد
+  if (!out.cues && out.error !== 'لا توجد ترجمة' && !/^غير متاح/.test(out.error || '')) {
+    const pn = await fetchYtTranscriptPanel(videoId);
+    if (pn.cues) { out.cues = pn.cues; out.source = pn.source; out.error = null; out.duration = pn.duration; if (!out.title) out.title = pn.title; }
+    else if (!out.error) out.error = pn.error;
   }
   return out;
 }
@@ -74,23 +81,13 @@ export async function runYtBatch(input, onUpdate, { politenessMs = 400 } = {}) {
       push();
       const entry = { title: v.title, url: watchUrl(v.id), cues: null, error: null };
       try {
-        const w = await fetchText(entry.url);
-        const pr = extractPlayerResponse(w.text);
-        if (!pr) throw new Error('تعذر قراءة صفحة الفيديو');
-        const status = pr.playabilityStatus && pr.playabilityStatus.status;
-        if (pr.videoDetails && pr.videoDetails.title) entry.title = pr.videoDetails.title;
-        if (status && status !== 'OK') throw new Error('غير متاح: ' + status);
-        const tracks = pr.captions && pr.captions.playerCaptionsTracklistRenderer && pr.captions.playerCaptionsTracklistRenderer.captionTracks;
-        const t = pickCaptionTrack(tracks);
-        if (!t) { entry.error = 'لا توجد ترجمة'; state.counts.withoutSubs++; }
-        else if (!isTimedtextUrl(t.baseUrl)) throw new Error('مسار ترجمة غير متوقع');
+        const yt = await fetchYtCaptions(v.id);
+        if (yt.title) entry.title = yt.title;
+        if (yt.duration) entry.duration = yt.duration;
+        if (yt.cues) { entry.cues = yt.cues; entry.source = yt.source; state.counts.withSubs++; }
         else {
-          const u = new URL(t.baseUrl);
-          u.searchParams.set('fmt', 'vtt');
-          const sub = await fetchText(u.toString(), { timeout: 15000 });
-          const cues = parseVtt(sub.text);
-          if (cues.length) { entry.cues = cues; entry.source = (t.kind === 'asr' ? 'تلقائي ' : '') + (t.languageCode || ''); state.counts.withSubs++; }
-          else { entry.error = 'ترجمة فارغة'; state.counts.withoutSubs++; }
+          entry.error = yt.error || 'لا توجد ترجمة';
+          if (/^(لا توجد|ترجمة فارغة)/.test(entry.error)) state.counts.withoutSubs++; else state.counts.failed++;
         }
       } catch (e) {
         entry.error = (e && e.message) || String(e);

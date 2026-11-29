@@ -344,9 +344,9 @@ const manifest = JSON.parse(readFileSync(path.join(ROOT, 'manifest.json'), 'utf8
 
 test('MV3 وصلاحيات دنيا', () => {
   eq(manifest.manifest_version, 3);
-  const allowed = new Set(['storage', 'downloads', 'declarativeNetRequest']);
+  const allowed = new Set(['storage', 'downloads', 'declarativeNetRequest', 'scripting']);
   for (const p of manifest.permissions) ok(allowed.has(p), 'صلاحية غير متوقعة: ' + p);
-  eq(manifest.permissions.length, 3, 'ثلاث صلاحيات فقط — الحد الأدنى الممكن');
+  eq(manifest.permissions.length, 4, 'أربع صلاحيات فقط (scripting لقراءة لوحة النص في تبويب خلفي)');
 });
 
 test('host_permissions تطابق أنماط المنصات الستة تمامًا', () => {
@@ -596,4 +596,18 @@ test('قوائم YouTube: المعرّف، القائمة، playerResponse، ا�
   eq(t.baseUrl, 'u3');
   ok(ytp.isTimedtextUrl('https://www.youtube.com/api/timedtext?v=1'), 'tt');
   ok(!ytp.isTimedtextUrl('https://evil.com/api/timedtext'), 'tt2');
+});
+
+import * as ypn from '../core/ytpanel.js';
+test('لوحة النص: صفوف عادية وملتصقة بتسمية الوصول', () => {
+  eq(ypn.parsePanelRow('0:09\nفي الترم الاول').start, 9);
+  const m = ypn.parsePanelRow('1:05:141 hour, 5 minutes, 14 secondsتسعدنا جميعا');
+  if (m.start !== 3914 || m.text !== 'تسعدنا جميعا') throw new Error(JSON.stringify(m));
+  const m2 = ypn.parsePanelRow('0:099 secondsريفليشن خلصنا');
+  if (m2.start !== 9 || m2.text !== 'ريفليشن خلصنا') throw new Error(JSON.stringify(m2));
+  const m3 = ypn.parsePanelRow('0:16\n16 seconds\nنص بعد التسمية');
+  if (m3.start !== 16 || m3.text !== 'نص بعد التسمية') throw new Error(JSON.stringify(m3));
+  eq(ypn.parsePanelRow('garbage'), null);
+  const cues = ypn.rowsToCues(['0:00\nأ', '0:09\nب', '0:16\nج']);
+  if (cues.length !== 3 || cues[0].end !== 9 || cues[2].end !== 21) throw new Error(JSON.stringify(cues));
 });

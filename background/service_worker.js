@@ -15,7 +15,7 @@ import * as store from './sniffer_store.js';
 import { syncSessionRules, addTempDomainRule, clearTempDomainRules } from './rules_engine.js';
 import { setPanelPusher, runExtraction, buildHandoff, downloadTextFile, buildSubtitleText, latestJobForTab, pruneTabJobs } from './jobs.js';
 import { coursesForTab, runBatch, cancelBatch } from './batch.js';
-import { runYtBatch, cancelYtBatch } from './yt_batch.js';
+import { runYtBatch, cancelYtBatch, fetchYtCaptions } from './yt_batch.js';
 import { getProfileForUrl } from '../core/profiles.js';
 
 /* ============ التهيئة ============ */
@@ -109,6 +109,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   try {
     switch (msg.type) {
+      case 'yt-fetch-one': {
+        // من صفحات الإضافة فقط (لا من content scripts)
+        if (sender.id !== chrome.runtime.id || !String(sender.url || '').startsWith('chrome-extension://' + chrome.runtime.id + '/')) { sendResponse({ error: 'غير مسموح' }); return false; }
+        fetchYtCaptions(String(msg.videoId || ''))
+          .then((r) => sendResponse({ title: r.title, duration: r.duration || null, source: r.source, error: r.error, cues: r.cues || null }))
+          .catch((e) => sendResponse({ error: String((e && e.message) || e) }));
+        return true;
+      }
+
       case 'whoami': {
         if (tabId == null) {
           sendResponse({ tabId: null });
