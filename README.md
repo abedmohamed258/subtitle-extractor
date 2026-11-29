@@ -75,3 +75,8 @@ Use this only on courses you pay for, for your own study. Respect each teacher's
 `tests/live/mock_youtube.mjs` loads the extension in Chrome (puppeteer-core, `enableExtensions`) and serves a mocked YouTube watch page with and without caption tracks. Run: `node tests/live/mock_youtube.mjs caps` or `none`. Real YouTube blocks datacenter IPs (LOGIN_REQUIRED), so a mock is used.
 Also in 1.6.1: the Colab/Whisper and yt-dlp video-download guidance was removed from the panel (captions only).
 Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service worker (extraction always failed), job updates never reached the panel, the panel could not load on youtube.com, junk YouTube UI files were listed as candidates, the video download button is removed, and a clear message now shows when a video has no captions.
+
+## v1.7.0: DRM notice, Linux findings
+- VdoCipher pages (used by ahmed-elgohary.com Biology) now show a clear notice in the panel. The extension does not bypass DRM or download video.
+- Finding: VdoCipher shows "Error 2105 - Linux not supported" on Linux. That is the DRM vendor's own platform policy (Windows/macOS Chrome only), not a site bug. No user-agent spoofing is provided for it. Options: use Windows/macOS Chrome (a VM counts), or ask the platform's support. VdoCipher metadata for the checked video listed no captions.
+- `tests/live/mock_vdocipher.mjs` checks the notice in real Chrome.

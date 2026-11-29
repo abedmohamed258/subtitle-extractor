@@ -548,6 +548,17 @@ test('TTML: تحليل وmarkdown', () => {
   if (!fmt.cuesToMarkdown(c, 'T').includes('## 00:00')) throw new Error('md');
 });
 
+test('DRM vendor: VdoCipher يُعرَّف ويُعلَّم، وضجيج YouTube يُستبعد', () => {
+  const cl = cls;
+  if (cl.drmVendorOf('https://cdn03.vdocipher.com/media/x/track.mp4') !== 'vdocipher') throw new Error('vdocipher');
+  if (cl.drmVendorOf('https://license.vdocipher.com/auth4') !== 'vdocipher') throw new Error('license');
+  if (cl.drmVendorOf('https://example.com/a.mp4') !== null) throw new Error('false positive');
+  if (!cl.isNoiseUrl('https://www.youtube.com/s/search/audio/open.mp3', 'media')) throw new Error('noise');
+  if (cl.isNoiseUrl('https://www.youtube.com/api/timedtext/a.vtt', 'subtitle')) throw new Error('timedtext must stay');
+  if (!cl.isNoiseUrl('https://www.gstatic.com/youtube/img/e.json', 'json')) throw new Error('gstatic');
+  if (cl.isNoiseUrl('https://ibnalazhar.com/s.vtt', 'subtitle')) throw new Error('platform sub');
+});
+
 /* ================================================================
  * النتيجة
  * ================================================================ */

@@ -1,0 +1,14 @@
+import puppeteer from 'puppeteer-core';
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',pipe:true,enableExtensions:[process.env.EXT||'.'],args:['--no-sandbox'],defaultViewport:{width:1400,height:900}});
+const p=await b.newPage();await p.setRequestInterception(true);
+p.on('request',r=>{const u=r.url();
+ if(u==='https://ahmed-elgohary.com/v')return r.respond({status:200,contentType:'text/html',body:`<html><body><video></video><script>fetch('https://meta.vdocipher.com/api/manifest/x.mpd').catch(()=>{});fetch('https://cdn03.vdocipher.com/media/q/track.mp4').catch(()=>{})</script></body></html>`});
+ if(u.includes('vdocipher.com'))return r.respond({status:200,contentType:'application/dash+xml',headers:{'access-control-allow-origin':'*'},body:'<MPD/>'});
+ if(u.startsWith('https://ahmed-elgohary.com/'))return r.respond({status:200,contentType:'text/plain',body:''});
+ r.continue()});
+await p.goto('https://ahmed-elgohary.com/v',{waitUntil:'domcontentloaded'});
+await new Promise(r=>setTimeout(r,5000));
+const bt=await p.$('.subex-bubble');if(bt)await bt.click();await new Promise(r=>setTimeout(r,3000));
+const fr=p.frames().find(f=>f.url().includes('panel.html'));
+console.log('banner',fr&&await fr.evaluate(()=>{const e=document.querySelector('#drm-banner');return e&&!e.classList.contains('hidden')?e.textContent.slice(0,80):'HIDDEN'}));
+await b.close();

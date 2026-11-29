@@ -229,6 +229,12 @@ function renderCandidates() {
   $('#sniff-hint').classList.toggle('hidden', state.candidates.length > 0);
   renderStats();
 
+  const drmBanner = $('#drm-banner');
+  if (drmBanner) {
+    const v = state.candidates.find((c) => c.drmVendor);
+    drmBanner.classList.toggle('hidden', !v);
+    if (v) drmBanner.textContent = 'هذا الفيديو يعمل بمشغّل محمي بـ DRM (' + (v.drmVendor === 'vdocipher' ? 'VdoCipher' : 'DRM') + '). لا توجد ترجمة منشورة يمكن استخراجها منه، والإضافة لا تتجاوز الحماية ولا تنزّل الفيديو. إن لم يعمل على جهازك (مثل لينكس) فهذا شرط من مزوّد الحماية: استخدم ويندوز أو ماك مع Chrome، أو اسأل دعم المنصة.';
+  }
   if (!state.candidates.length) {
     list.innerHTML = '<div class="empty"><div class="big">⏳</div><div>لم تُرصد ترجمة لهذا الفيديو بعد</div><div class="tiny faint">شغّل الفيديو بضع ثوانٍ وفعّل زر CC إن وُجد. إذا بقيت القائمة فارغة فغالبًا لا يوفّر صاحب الفيديو ترجمة، ولا يمكن استخراج شيء منه.</div></div>';
     return;

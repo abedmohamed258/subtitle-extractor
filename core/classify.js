@@ -159,3 +159,18 @@ export function isNoiseUrl(url, kind) {
   }
   return false;
 }
+
+/** مشغّلات DRM تجارية معروفة: لا نستخرج منها شيئًا، ونعرض إشعارًا واضحًا فقط. */
+const DRM_VENDORS = [
+  ['vdocipher', /(^|\.)vdocipher\.com$/i],
+  ['drm-widevine-service', /(^|\.)(widevine\.com|drmtoday\.com|buydrm\.com|keyos\.com|ezdrm\.com)$/i],
+];
+export function drmVendorOf(url) {
+  try {
+    const h = new URL(url).hostname;
+    for (const [name, re] of DRM_VENDORS) if (re.test(h)) return name;
+  } catch {
+    /* لا شيء */
+  }
+  return null;
+}

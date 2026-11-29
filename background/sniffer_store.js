@@ -11,7 +11,7 @@
  */
 
 import { LIMITS } from '../core/constants.js';
-import { urlKind, isSensitiveUrl, isNoiseUrl } from '../core/classify.js';
+import { urlKind, isSensitiveUrl, isNoiseUrl, drmVendorOf } from '../core/classify.js';
 
 const MAX_BODY_BYTES_PER_TAB = 4 * 1024 * 1024;
 
@@ -196,6 +196,11 @@ export function getCandidates(tabId) {
   const eme = t.eme.length > 0;
   for (const c of out) {
     if (eme && (c.kind === 'media' || c.kind === 'hls' || c.kind === 'dash')) c.drmSuspected = true;
+    const vendor = drmVendorOf(c.url);
+    if (vendor) {
+      c.drmVendor = vendor;
+      c.drmSuspected = true;
+    }
   }
 
   const domainOf = (u) => {
