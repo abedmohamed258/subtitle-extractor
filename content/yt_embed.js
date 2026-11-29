@@ -24,7 +24,18 @@
     try {
       const vid = pr && pr.videoDetails && pr.videoDetails.videoId;
       const tracks = pr && pr.captions && pr.captions.playerCaptionsTracklistRenderer && pr.captions.playerCaptionsTracklistRenderer.captionTracks;
-      if (!vid || !Array.isArray(tracks) || !origFetch) return;
+      if (!vid || !origFetch) return;
+      if (!Array.isArray(tracks) || !tracks.length) {
+        if (!seen.has(vid + ':none')) {
+          seen.add(vid + ':none');
+          try {
+            window.dispatchEvent(new CustomEvent('subex-yt-status', { detail: JSON.stringify({ videoId: vid, captions: 0 }) }));
+          } catch {
+            /* لا شيء */
+          }
+        }
+        return;
+      }
       for (const t of tracks) {
         if (!t || typeof t.baseUrl !== 'string') continue;
         let u;
@@ -75,9 +86,28 @@
       return res;
     };
   }
-  try {
-    if (window.ytInitialPlayerResponse) handlePlayerResponse(window.ytInitialPlayerResponse);
-  } catch {
-    /* لا شيء */
-  }
+  const tryInitial = () => {
+    try {
+      if (window.ytInitialPlayerResponse) handlePlayerResponse(window.ytInitialPlayerResponse);
+    } catch {
+      /* لا شيء */
+    }
+  };
+  tryInitial();
+  // في /watch يُعرَّف ytInitialPlayerResponse بعد document_start، ثم يتغير عند التنقل داخل الموقع
+  let n = 0;
+  const iv = setInterval(() => {
+    tryInitial();
+    try {
+      const pr = typeof document.querySelector === 'function' && document.querySelector('#movie_player') && document.querySelector('#movie_player').getPlayerResponse;
+      if (pr) handlePlayerResponse(document.querySelector('#movie_player').getPlayerResponse());
+    } catch {
+      /* لا شيء */
+    }
+    if (++n > 30) clearInterval(iv);
+  }, 1000);
+  window.addEventListener('yt-navigate-finish', () => {
+    n = 0;
+    tryInitial();
+  });
 })();

@@ -143,3 +143,19 @@ export function parseM3u8(text, baseUrl) {
 export function dashIsProtected(text) {
   return /<ContentProtection/i.test(String(text || ''));
 }
+
+/** ضجيج واجهة YouTube/جوجل (أصوات، إيموجي، صور): لا يُعرض كمرشّح. الفيديو نفسه (googlevideo) لا يُعرض أيضًا. */
+const NOISE_HOST = /(^|\.)(gstatic\.com|ggpht\.com|googleusercontent\.com|googlevideo\.com|ytimg\.com|doubleclick\.net|google-analytics\.com)$/i;
+export function isNoiseUrl(url, kind) {
+  try {
+    const u = new URL(url);
+    if (NOISE_HOST.test(u.hostname)) return true;
+    if (/(^|\.)youtube(-nocookie)?\.com$/i.test(u.hostname)) {
+      if (kind === 'subtitle') return false;
+      return true; // على YouTube لا نعرض إلا مسارات الترجمة
+    }
+  } catch {
+    /* لا شيء */
+  }
+  return false;
+}

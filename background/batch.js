@@ -28,6 +28,7 @@ import {
   lessonVideoUrls,
   safeFileName,
 } from '../core/learndash.js';
+import { getContext } from './sniffer_store.js';
 import { fetchText, downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 
 const MAX_BATCH_LESSONS = 500;
@@ -56,7 +57,6 @@ async function fetchJsonWithSession(url, timeoutMs = LIMITS.FETCH_TIMEOUT_MS) {
 
 /** جلب كتالوج الدورات لصفحة المستخدم الحالية (للمنصات LearnDash فقط). */
 export async function coursesForTab(tabId) {
-  const { getContext } = await import('./sniffer_store.js');
   const context = getContext(tabId);
   if (!context || !context.url) return { error: 'no-context' };
   const profile = getProfileForUrl(context.url);
@@ -78,7 +78,6 @@ export async function coursesForTab(tabId) {
  * onUpdate(batchUpdate) تُستدعى بعد كل تقدم (يربطها service worker بالبث للوحة).
  */
 export async function runBatch(tabId, { courseIds, format = 'txt', perLessonSrt = false }, onUpdate) {
-  const { getContext } = await import('./sniffer_store.js');
   const context = getContext(tabId);
   if (!context || !context.url) throw new Error('لا يوجد سياق صفحة — افتح المنصة في التبويب أولًا');
   const profile = getProfileForUrl(context.url);

@@ -17,6 +17,7 @@
 
 import { LIMITS, MSG, STORE, DEFAULT_SETTINGS } from '../core/constants.js';
 import { urlKind, parseM3u8, toWindowsUA, arabicRatio } from '../core/classify.js';
+import { createPipeline } from '../core/pipeline.js';
 import { parseSubtitle, parseTimestampMap, applyTimestampMap, mergeCues, cuesToSrt, cuesToVtt, cuesToTxt, cuesToMarkdown } from '../core/format.js';
 import { getProfileForUrl } from '../core/profiles.js';
 import { suggestModel, INITIAL_PROMPTS, TRANSCRIBE_PARAMS, MODEL_MATRIX } from '../core/models.js';
@@ -164,7 +165,17 @@ async function pushHistory(entry) {
   });
 }
 
+let panelPusher = null;
+export function setPanelPusher(fn) {
+  panelPusher = fn;
+}
+
 function broadcast(tabId, msg) {
+  try {
+    if (panelPusher) panelPusher(tabId, { type: 'panel-push', msg });
+  } catch {
+    /* لا شيء */
+  }
   try {
     chrome.tabs.sendMessage(tabId, msg, () => void chrome.runtime.lastError);
   } catch {
@@ -352,7 +363,7 @@ export async function runExtraction(tabId, { candidateId } = {}) {
   try {
     const ctx = { tabId, candidate, profile, store };
     const levels = buildLevels(ctx);
-    const pipeline = (await import('../core/pipeline.js')).createPipeline(levels);
+    const pipeline = createPipeline(levels);
     const result = await pipeline.run(ctx, {
       onLevel: (entry) => {
         job.trace = [...job.trace.filter((t) => t.id !== entry.id), entry];

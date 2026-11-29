@@ -388,7 +388,7 @@ test('الملفات المُشار إليها موجودة فعلاً', () => {
 test('web_accessible_resources محصورة بأنماط المنصات (لا <all_urls>)', () => {
   for (const war of manifest.web_accessible_resources) {
     for (const m of war.matches) {
-      ok(MATCH_PATTERNS.includes(m) || PLATFORM_DOMAINS.some((d) => m.includes(d)), 'نمط WAR متسع: ' + m);
+      ok(MATCH_PATTERNS.includes(m) || PLATFORM_DOMAINS.some((d) => m.includes(d)) || m === '*://www.youtube.com/*', 'نمط WAR متسع: ' + m);
     }
   }
 });

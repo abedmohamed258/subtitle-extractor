@@ -350,23 +350,39 @@
     }
   }
 
-  function showBubble(count) {
+  function showBubble(count, noCaps) {
     if (!isTop) return;
     injectStyle();
     lastBubbleCount = typeof count === 'number' && count > 0 ? count : lastBubbleCount;
     if (bubbleEl && bubbleEl.isConnected) {
-      bubbleEl.querySelector('.subex-count').textContent = String(lastBubbleCount);
+      if (bubbleEl.querySelector('.subex-count')) bubbleEl.querySelector('.subex-count').textContent = String(lastBubbleCount);
       return;
     }
     bubbleEl = document.createElement('button');
     bubbleEl.className = 'subex-bubble';
     bubbleEl.type = 'button';
     bubbleEl.innerHTML =
-      '<span class="subex-dot" aria-hidden="true"></span><span>ترجمات الفيديو متاحة</span><span class="subex-count">' + lastBubbleCount + '</span>';
+      '<span class="subex-dot" aria-hidden="true"></span><span>' + (noCaps ? 'لا توجد ترجمة لهذا الفيديو' : 'ترجمات الفيديو متاحة') + '</span>' + (noCaps ? '' : '<span class="subex-count">' + lastBubbleCount + '</span>');
     bubbleEl.addEventListener('click', () => {
       injectPanel(true);
     });
     (document.body || document.documentElement).appendChild(bubbleEl);
+  }
+
+  // YouTube watch: المشغّل أعلن أنه لا توجد مسارات ترجمة لهذا الفيديو → رسالة واضحة بدل الصمت
+  if (isTop) {
+    window.addEventListener('subex-yt-status', (ev) => {
+      try {
+        const d = JSON.parse(ev.detail || '{}');
+        if (d.captions === 0 && !bubbleShown && !(panelFrame && panelFrame.isConnected)) {
+          const go = () => showBubble(0, true);
+          if (document.body) go();
+          else document.addEventListener('DOMContentLoaded', go, { once: true });
+        }
+      } catch {
+        /* لا شيء */
+      }
+    });
   }
 
   function hideBubble() {

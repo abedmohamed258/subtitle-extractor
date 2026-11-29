@@ -12,8 +12,8 @@
 
 import { MSG, DEFAULT_SETTINGS, STORE, PLATFORM_MATCH_RE } from '../core/constants.js';
 import * as store from './sniffer_store.js';
-import { syncSessionRules } from './rules_engine.js';
-import { runExtraction, buildHandoff, downloadTextFile, buildSubtitleText, latestJobForTab, pruneTabJobs } from './jobs.js';
+import { syncSessionRules, addTempDomainRule, clearTempDomainRules } from './rules_engine.js';
+import { setPanelPusher, runExtraction, buildHandoff, downloadTextFile, buildSubtitleText, latestJobForTab, pruneTabJobs } from './jobs.js';
 import { coursesForTab, runBatch, cancelBatch } from './batch.js';
 import { getProfileForUrl } from '../core/profiles.js';
 
@@ -75,6 +75,8 @@ function pushToPanel(tabId, msg) {
     }
   }
 }
+
+setPanelPusher(pushToPanel);
 
 /* ============ بث التحديثات ============ */
 
@@ -256,11 +258,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         (async () => {
           try {
             if (msg.action === 'add' && typeof msg.domain === 'string' && /^[a-z0-9.-]+$/i.test(msg.domain)) {
-              const { addTempDomainRule } = await import('./rules_engine.js');
               await addTempDomainRule(msg.domain);
               sendResponse({ ok: true });
             } else if (msg.action === 'clear') {
-              const { clearTempDomainRules } = await import('./rules_engine.js');
               await clearTempDomainRules();
               sendResponse({ ok: true });
             } else {

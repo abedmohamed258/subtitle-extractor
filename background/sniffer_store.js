@@ -11,7 +11,7 @@
  */
 
 import { LIMITS } from '../core/constants.js';
-import { urlKind, isSensitiveUrl } from '../core/classify.js';
+import { urlKind, isSensitiveUrl, isNoiseUrl } from '../core/classify.js';
 
 const MAX_BODY_BYTES_PER_TAB = 4 * 1024 * 1024;
 
@@ -78,7 +78,7 @@ export function addNet(tabId, entries) {
   for (const e of entries || []) {
     if (!e || typeof e.url !== 'string' || !e.url) continue;
     const kind = urlKind(e.url, e.ct);
-    if (kind === 'sensitive' || kind === 'other') continue;
+    if (kind === 'sensitive' || kind === 'other' || isNoiseUrl(e.url, kind)) continue;
     const id = hash32(kind + '|' + e.url);
     const exists = t.net.get(id);
     if (!exists) {
@@ -164,7 +164,7 @@ export function getCandidates(tabId) {
   for (const v of t.domVideos || []) {
     if (!v.src) continue;
     const kind = urlKind(v.src);
-    if (kind === 'sensitive' || kind === 'other') continue;
+    if (kind === 'sensitive' || kind === 'other' || isNoiseUrl(v.src, kind)) continue;
     const id = hash32('dom|' + kind + '|' + v.src);
     if (seen.has(id)) continue;
     seen.add(id);

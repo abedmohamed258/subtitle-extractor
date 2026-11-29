@@ -230,7 +230,7 @@ function renderCandidates() {
   renderStats();
 
   if (!state.candidates.length) {
-    list.innerHTML = '<div class="empty"><div class="big">⏳</div><div>لم يُرصد شيء بعد</div><div class="tiny faint">شغّل الفيديو بضع ثوانٍ</div></div>';
+    list.innerHTML = '<div class="empty"><div class="big">⏳</div><div>لم تُرصد ترجمة لهذا الفيديو بعد</div><div class="tiny faint">شغّل الفيديو بضع ثوانٍ وفعّل زر CC إن وُجد. إذا بقيت القائمة فارغة فغالبًا لا يوفّر صاحب الفيديو ترجمة، ولا يمكن استخراج شيء منه.</div></div>';
     return;
   }
 
@@ -253,7 +253,6 @@ function renderCandidates() {
       <span class="cand-url" title="${escapeHtml(c.url)}">${escapeHtml(displayUrl(c.url))}</span>
       <div class="row-actions">
         <button class="btn btn-primary btn-sm grow" data-act="extract" ${c.drmSuspected ? 'disabled title="محتوى محمي DRM"' : ''}>استخراج الترجمات</button>
-        <button class="btn btn-ghost btn-sm" data-act="dl">تنزيل الفيديو</button>
         <button class="btn-icon" data-act="copy" title="نسخ الرابط" aria-label="نسخ الرابط">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
@@ -267,8 +266,6 @@ function renderCandidates() {
         toast('بدأ الاستخراج…');
       }
     });
-    const dlBtn = el.querySelector('[data-act="dl"]');
-    dlBtn.addEventListener('click', (e) => downloadVideo(c, e.currentTarget));
     el.querySelector('[data-act="copy"]').addEventListener('click', () => copyText(c.url));
     list.appendChild(el);
   }
