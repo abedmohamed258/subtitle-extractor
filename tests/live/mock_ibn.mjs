@@ -72,6 +72,7 @@ const r2 = await op.evaluate((tabId) => new Promise((res) => chrome.runtime.send
 chk('empty course -> clear error, not a crash', r2 && r2.batch && r2.batch.phase === 'error' && /سجّل الدخول/.test(r2.batch.error || ''), JSON.stringify(r2 && r2.batch && r2.batch.error));
 const r3 = await op.evaluate((tabId) => new Promise((res) => chrome.runtime.sendMessage({ type: 'yt-batch-start', tabId, url: 'https://example.com/x', awaitResult: true }, res)), tabId);
 chk('bad url -> error phase', r3 && r3.batch && r3.batch.phase === 'error');
+await op.evaluate(async () => { const L = await import('../../core/library.js'); await L.libClear(); });
 const p4 = op.evaluate((tabId) => new Promise((res) => chrome.runtime.sendMessage({ type: 'yt-batch-start', tabId, url: 'https://ibnalazhar.com/userprofile/courses/course/30', awaitResult: true, fast: true }, res)), tabId);
 await new Promise((r) => setTimeout(r, 6800));
 await op.evaluate(() => new Promise((res) => chrome.runtime.sendMessage({ type: 'yt-batch-stop' }, res)));
