@@ -80,3 +80,6 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 - VdoCipher pages (used by ahmed-elgohary.com Biology) now show a clear notice in the panel. The extension does not bypass DRM or download video.
 - Finding: VdoCipher shows "Error 2105 - Linux not supported" on Linux. That is the DRM vendor's own platform policy (Windows/macOS Chrome only), not a site bug. No user-agent spoofing is provided for it. Options: use Windows/macOS Chrome (a VM counts), or ask the platform's support. VdoCipher metadata for the checked video listed no captions.
 - `tests/live/mock_vdocipher.mjs` checks the notice in real Chrome.
+
+## Local transcription helper (v1.7.1)
+`helper/transcribe.py` transcribes an audio/video file you already have (your own recording, a file the teacher gave you, a non-DRM lecture) offline with faster-whisper into SRT, VTT, TXT and Markdown. It does not touch websites, does not record playback and cannot read protected streams. `pip install faster-whisper`, then `python helper/transcribe.py lecture.mp4 --lang ar --model small --out out`. Verified on a sample file with the tiny model.
