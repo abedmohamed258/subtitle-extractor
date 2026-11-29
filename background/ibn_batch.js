@@ -4,7 +4,7 @@
  * ترجمات فقط: لا تنزيل فيديو ولا تجاوز حماية.
  */
 import { buildPlaylistMarkdown } from '../core/ytplaylist.js';
-import { parseIbnCourseUrl, classifyIbnPlayer, ibnCollectLessonsInPage } from '../core/ibn.js';
+import { parseIbnCourseUrl, classifyIbnPlayer, ibnCollectLessonsInPage, arabicError } from '../core/ibn.js';
 import { safeFileName } from '../core/learndash.js';
 import { libPut, libCuesForVideo } from '../core/library.js';
 import { fetchYtCaptions } from './yt_batch.js';
@@ -88,7 +88,7 @@ export async function runIbnBatch(input, onUpdate, { politenessMs = 600 } = {}) 
           entry.error = 'لم أجد مشغّلًا مدعومًا في الدرس'; state.counts.failed++;
         }
       } catch (e) {
-        entry.error = (e && e.message) || String(e); state.counts.failed++;
+        entry.error = arabicError(e); state.counts.failed++;
       }
       entries.push(entry);
       state.results.push({ lessonTitle: entry.title, cuesCount: entry.cues ? entry.cues.length : 0, source: entry.source || null, error: entry.error, hasCues: !!entry.cues });
@@ -104,7 +104,7 @@ export async function runIbnBatch(input, onUpdate, { politenessMs = 600 } = {}) 
     }
     if (state.phase !== 'cancelled') state.phase = 'done';
   } catch (e) {
-    state.phase = 'error'; state.error = (e && e.message) || String(e);
+    state.phase = 'error'; state.error = arabicError(e);
   } finally {
     cancelled.delete(id); active.delete(id); stopKeepAlive(); push();
   }

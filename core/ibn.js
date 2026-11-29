@@ -50,3 +50,12 @@ export async function ibnCollectLessonsInPage() {
   const h = document.querySelector('h1,h2');
   return { title: norm(h && h.innerText), lessons: [...all].map(([url, title]) => ({ url, title })) };
 }
+
+/** رسالة خطأ مفهومة بالعربية: نص عربي يمر كما هو، وأي نص تقني/إنجليزي يُغلَّف برسالة عامة مع التفصيل مختصرًا. */
+export function arabicError(e) {
+  const m = String((e && e.message) || e || '').trim();
+  if (/[\u0600-\u06FF]/.test(m)) return m;
+  if (/No tab with id|Cannot access|cannot be scripted|frame was removed|Receiving end/i.test(m)) return 'تعذّر الوصول لصفحة الدرس (أُغلقت أو تغيّرت). أعد المحاولة.';
+  if (/timeout|timed out/i.test(m)) return 'انتهت المهلة قبل اكتمال تحميل الصفحة. أعد المحاولة.';
+  return 'خطأ غير متوقع' + (m ? ' (' + m.slice(0, 80) + ')' : '');
+}

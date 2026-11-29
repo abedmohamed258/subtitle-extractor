@@ -637,6 +637,12 @@ test('ابن الأزهر: روابط الكورس ومشغّل الدرس', () 
   eq(ibn.classifyIbnPlayer('https://iframe.mediadelivery.net/embed/1/x').kind, 'bunny');
   eq(ibn.classifyIbnPlayer('https://evil.com/embed/SRkJGOcHLEM').kind, 'other');
 });
+test('رسائل الأخطاء بالعربية', () => {
+  eq(ibn.arabicError(new Error('لا توجد ترجمة')), 'لا توجد ترجمة');
+  ok(/المهلة/.test(ibn.arabicError(new Error('Navigation timeout of 5000 ms'))));
+  ok(/تعذّر الوصول/.test(ibn.arabicError(new Error('No tab with id: 5'))));
+  ok(/^خطأ غير متوقع/.test(ibn.arabicError(new Error('boom'))));
+});
 test('إعدادات لكل موقع: تنظيف + دمج + مطابقة النطاق', () => {
   eq(sset.siteKeyForHost('www.youtube.com'), 'youtube.com');
   eq(sset.siteKeyForHost('a.mrmohamedatef.com'), 'mrmohamedatef.com');

@@ -8,6 +8,7 @@ import {
 } from '../core/ytplaylist.js';
 import { safeFileName } from '../core/learndash.js';
 import { libPut } from '../core/library.js';
+import { arabicError } from '../core/ibn.js';
 import { fetchYtTranscriptPanel } from './yt_panel.js';
 import { fetchText, downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 
@@ -91,7 +92,7 @@ export async function runYtBatch(input, onUpdate, { politenessMs = 400 } = {}) {
           if (/^(لا توجد|ترجمة فارغة)/.test(entry.error)) state.counts.withoutSubs++; else state.counts.failed++;
         }
       } catch (e) {
-        entry.error = (e && e.message) || String(e);
+        entry.error = arabicError(e);
         state.counts.failed++;
       }
       entries.push(entry);
@@ -112,7 +113,7 @@ export async function runYtBatch(input, onUpdate, { politenessMs = 400 } = {}) {
     if (state.phase !== 'cancelled') state.phase = 'done';
   } catch (e) {
     state.phase = 'error';
-    state.error = (e && e.message) || String(e);
+    state.error = arabicError(e);
   } finally {
     cancelled.delete(id);
     stopKeepAlive();

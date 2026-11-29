@@ -111,7 +111,7 @@ export function fetchYtTranscriptPanel(videoId, { timeoutMs = 45000 } = {}) {
       res.duration = r.dur || null;
       if (r.videoId && r.videoId !== videoId) throw new Error('الصفحة لم تحمّل الفيديو المطلوب');
       if (!r.ok) {
-        res.error = r.reason === 'no-transcript-button' || r.reason === 'no-rows' ? 'لا توجد ترجمة' : 'تعذر قراءة اللوحة: ' + r.reason;
+        res.error = r.reason === 'no-transcript-button' || r.reason === 'no-rows' ? 'لا توجد ترجمة' : 'تعذّر قراءة لوحة النص (قد يكون تصميم الصفحة تغيّر). أعد المحاولة';
         return res;
       }
       const cues = rowsToCues(r.rows);

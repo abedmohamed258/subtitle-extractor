@@ -28,7 +28,13 @@ import { cuesToVtt } from '../core/format.js';
 
 chrome.runtime.onInstalled.addListener((details) => {
   chrome.storage.local.get([STORE.SETTINGS], (o = {}) => {
-    if (!o[STORE.SETTINGS]) chrome.storage.local.set({ [STORE.SETTINGS]: DEFAULT_SETTINGS });
+    // تثبيت جديد: الافتراضي. تحديث: نُبقي قيم المستخدم ونُكمل أي مفتاح جديد من الافتراضي (لا نفقد شيئًا).
+    const cur = o[STORE.SETTINGS];
+    if (!cur) chrome.storage.local.set({ [STORE.SETTINGS]: DEFAULT_SETTINGS });
+    else if (typeof cur === 'object') {
+      const merged = { ...DEFAULT_SETTINGS, ...cur };
+      if (Object.keys(merged).length !== Object.keys(cur).length) chrome.storage.local.set({ [STORE.SETTINGS]: merged });
+    }
   });
   syncSessionRules().catch((e) => console.warn('[SubExtract] فشل مزامنة قواعد الجلسة:', e));
   if (details.reason === 'install') {
