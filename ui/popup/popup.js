@@ -64,8 +64,21 @@ $('#btn-theme').addEventListener('click', async () => {
 $('#btn-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
 /* ============ الحالة ============ */
+async function showWelcomeOnce() {
+  try {
+    const o = await chrome.storage.local.get('onboarded');
+    if (o.onboarded) return;
+    $('#welcome-card').classList.remove('hidden');
+    $('#btn-welcome-ok').addEventListener('click', () => {
+      $('#welcome-card').classList.add('hidden');
+      chrome.storage.local.set({ onboarded: true });
+    });
+  } catch { /* لا شيء */ }
+}
+
 async function init() {
   await loadTheme();
+  showWelcomeOnce();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
   if (!tab || tab.id == null) return renderEmpty('تعذّر تحديد التبويب الحالي', '');
   state.tabId = tab.id;
