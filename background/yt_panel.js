@@ -46,6 +46,29 @@ async function panelScraper() {
       last = n;
     }
     out.rows = rowsEl().map((e) => e.innerText);
+    out.picker = 'not-needed';
+    try {
+      // فيديو متعدد المسارات: لو الصفوف الحالية ليست عربية وفيه مسار عربي نحاول اختيار العربية من قائمة لغة اللوحة. أي فشل = نبقي الافتراضي.
+      const isAr = (arr) => { const t = arr.slice(0, 12).join(' '); const ar = (t.match(/[\u0600-\u06FF]/g) || []).length; const la = (t.match(/[A-Za-z]/g) || []).length; return ar > la; };
+      const langs = new Set((out.kinds || []).map((k) => k.split(':')[0].toLowerCase()));
+      if (out.rows.length && langs.size > 1 && [...langs].some((l) => /^ar/.test(l)) && !isAr(out.rows)) {
+        const panel = document.querySelector('ytd-engagement-panel-section-list-renderer[target-id*="transcript"]') || document;
+        const ctrl = [...panel.querySelectorAll('button, [role=button], [aria-haspopup], yt-dropdown-menu tp-yt-paper-button')].find((e) => !/close|إغلاق/i.test(e.getAttribute('aria-label') || '') && /language|اللغة|auto-generated|English|\(.*\)/i.test((e.getAttribute('aria-label') || '') + ' ' + (e.innerText || '')) && e.tagName !== 'MACRO-MARKERS-PANEL-ITEM-VIEW-MODEL' && !e.closest('transcript-segment-view-model'));
+        if (!ctrl) out.picker = 'no-selector';
+        else {
+          ctrl.click(); await sleep(700);
+          const item = [...document.querySelectorAll('[role=menuitem], [role=option], tp-yt-paper-item, a.yt-simple-endpoint')].find((e) => /^\s*(العربية|Arabic)/i.test(e.innerText || ''));
+          if (!item) { out.picker = 'no-arabic'; try { ctrl.click(); } catch { /* لا شيء */ } }
+          else {
+            item.click();
+            let last2 = -1, st2 = 0;
+            for (let i = 0; i < 25; i++) { await sleep(700); const n = rowsEl().length; if (n > 0 && n === last2) { st2++; if (st2 >= 2) break; } else st2 = 0; last2 = n; }
+            const rows2 = rowsEl().map((e) => e.innerText);
+            if (rows2.length && isAr(rows2)) { out.rows = rows2; out.picker = 'selected-ar'; } else out.picker = 'select-failed';
+          }
+        }
+      }
+    } catch { out.picker = 'error'; }
     out.ok = out.rows.length > 0;
     if (!out.ok) out.reason = 'no-rows';
   } catch (e) {
@@ -96,6 +119,8 @@ export function fetchYtTranscriptPanel(videoId, { timeoutMs = 45000 } = {}) {
       res.cues = cues;
       const first = (r.kinds || [])[0] || '';
       res.source = 'لوحة النص' + (first ? ' ' + first.replace(':asr', ' (تلقائي)').replace(':man', '') : '');
+      if (r.picker === 'selected-ar') res.source = 'لوحة النص ar (تلقائي) · اختيرت العربية';
+      else if (r.picker === 'no-selector' || r.picker === 'no-arabic' || r.picker === 'select-failed') res.source += ' · لغة اللوحة الافتراضية (تعذّر اختيار العربية)';
     } catch (e) {
       res.error = (e && e.message) || String(e);
     } finally {

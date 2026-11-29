@@ -110,3 +110,18 @@ export const libAll = () => tx('readonly', (st) => reqP(st.getAll()));
 export const libCount = () => tx('readonly', (st) => reqP(st.count()));
 export const libClear = () => tx('readwrite', (st) => { st.clear(); });
 export const libDelete = (id) => tx('readwrite', (st) => { st.delete(id); });
+
+/** يجلب مدخلًا محفوظًا بمعرّف فيديو YouTube ويعيده كـ cues قابلة للتصدير (لاستئناف دفعة أُوقفت دون إعادة السحب). */
+export async function libCuesForVideo(videoId) {
+  if (!videoId) return null;
+  const all = await libAll();
+  const e = all.find((x) => x.id === 'yt:' + videoId);
+  if (!e || !e.lines || !e.lines.length) return null;
+  const cues = e.lines.map((ln, i, a) => {
+    const [t, ...rest] = ln.split('\t');
+    const start = Number(t) || 0;
+    const next = a[i + 1] ? Number(a[i + 1].split('\t')[0]) : start + 4;
+    return { start, end: Math.max(start + 1, next), text: rest.join('\t') };
+  });
+  return { cues, title: e.title, duration: e.duration || null, source: (e.source || 'المكتبة') };
+}

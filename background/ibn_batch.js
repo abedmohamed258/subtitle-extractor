@@ -6,7 +6,7 @@
 import { buildPlaylistMarkdown } from '../core/ytplaylist.js';
 import { parseIbnCourseUrl, classifyIbnPlayer, ibnCollectLessonsInPage } from '../core/ibn.js';
 import { safeFileName } from '../core/learndash.js';
-import { libPut } from '../core/library.js';
+import { libPut, libCuesForVideo } from '../core/library.js';
 import { fetchYtCaptions } from './yt_batch.js';
 import { downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 
@@ -74,6 +74,8 @@ export async function runIbnBatch(input, onUpdate, { politenessMs = 600 } = {}) 
       try {
         const player = await withTab(l.url, readPlayerSrc);
         if (player.kind === 'youtube') {
+          const saved = await libCuesForVideo(player.videoId).catch(() => null); // استئناف: ما سُحب قبل الإيقاف لا يُعاد سحبه
+          if (saved) { entry.cues = saved.cues; entry.source = 'المكتبة (محفوظ سابقًا)'; entry.duration = saved.duration || undefined; state.counts.withSubs++; state.counts.resumed = (state.counts.resumed || 0) + 1; entries.push(entry); state.results.push({ lessonTitle: entry.title, cuesCount: entry.cues.length, source: entry.source, error: null, hasCues: true }); state.lessonsDone = i + 1; push(); continue; }
           const yt = await fetchYtCaptions(player.videoId);
           if (yt.duration) entry.duration = yt.duration;
           if (yt.cues) {
