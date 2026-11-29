@@ -118,6 +118,33 @@
       </div>
     </section>
 
+    <!-- قوائم تشغيل YouTube -->
+    <section class="card" id="ytb-card">
+      <div class="card-title">قائمة تشغيل YouTube كاملة (ترجماتها فقط)</div>
+      <div class="tiny muted">ألصق رابط قائمة تشغيل من قنوات كورساتك المشترك فيها. يسحب الترجمة المعلنة لكل فيديو بجلسة متصفحك ويصدّر ملف Markdown واحد. حتى 100 فيديو.</div>
+      <div class="row" style="gap:8px;margin-top:8px">
+        <input id="ytb-url" type="url" dir="ltr" placeholder="https://www.youtube.com/playlist?list=…" style="flex:1;min-width:0" />
+        <button class="btn btn-primary btn-sm" id="btn-ytb-start">ابدأ</button>
+      </div>
+      <div id="ytb-progress" class="hidden" style="margin-top:8px">
+        <div class="row-between small"><b id="ytb-phase">…</b><span class="chip" id="ytb-chip">0/0</span></div>
+        <div class="progress-track"><div class="progress-fill" id="ytb-bar"></div></div>
+        <div class="tiny muted ellipsis" id="ytb-current" style="margin-top:6px"></div>
+        <button class="btn btn-ghost btn-sm" id="btn-ytb-stop" style="margin-top:8px">إيقاف</button>
+      </div>
+      <div id="ytb-result" class="small hidden" style="margin-top:8px"></div>
+    </section>
+
+    <!-- تسجيل بصوتك → Colab -->
+    <section class="card" id="audio-card">
+      <div class="card-title">عندك تسجيل صوتي بنفسك؟ فرّغه مجانًا</div>
+      <div class="tiny muted">لتسجيلاتك الشخصية أو ملفات أعطاها لك المدرّس فقط (مثل تسجيل شرح بصوتك أو ملف صوت مسموح). ننزّل لك نوتبوك Whisper جاهزًا للعربية: افتحه في Colab، فعّل GPU، ارفع الملف، ويرجع لك SRT وVTT وTXT وMD.</div>
+      <div class="row wrap" style="gap:8px;margin-top:8px">
+        <button class="btn btn-ghost btn-sm" id="btn-nb-audio">1) نزّل النوتبوك</button>
+        <a class="btn btn-ghost btn-sm" id="btn-open-colab" href="https://colab.research.google.com/" target="_blank" rel="noopener">2) افتح Colab ثم File ← Upload</a>
+      </div>
+    </section>
+
     <!-- نتيجة الاستخراج -->
     <section class="card hidden" id="result-card">
       <div class="card-title">
@@ -144,6 +171,19 @@
           <div class="format-pill" data-format="txt" role="radio" aria-checked="false" tabindex="0">TXT</div>
           <div class="format-pill" data-format="md" role="radio" aria-checked="false" tabindex="0">MD (Obsidian / AI)</div>
         </div>
+        <label class="tiny" style="display:flex;align-items:center;gap:6px;margin-top:10px;cursor:pointer">
+          <input type="checkbox" id="opt-clean" checked />
+          تنظيف ذكي (حذف [موسيقى] وعلامات >> ودمج التكرار)
+        </label>
+        <div class="row wrap" style="gap:8px;margin-top:10px;align-items:center">
+          <select id="ai-prompt" class="tiny" aria-label="تعليمات للـ AI" style="flex:1;min-width:120px">
+            <option value="summary">تعليمات: تلخيص + أسئلة مراجعة</option>
+            <option value="chapters">تعليمات: تقسيم لفصول</option>
+            <option value="translate">تعليمات: ترجمة للعربية</option>
+            <option value="none">بدون تعليمات</option>
+          </select>
+          <button class="btn btn-ghost btn-sm" id="btn-copy-ai">نسخ Markdown للـ AI</button>
+        </div>
         <button class="btn btn-primary btn-block" id="btn-download-subs" style="margin-top:12px">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
           تنزيل الترجمة
@@ -162,7 +202,7 @@
     </details>
 
     <div class="tiny faint center" style="padding:2px 0 6px">
-      يعمل حصريًا على المحتوى المشترك به · لا يرسل أي بيانات لأي خادم · v1.7.1
+      يعمل حصريًا على المحتوى المشترك به · لا يرسل أي بيانات لأي خادم · v1.8.0
     </div>
   </main>
 

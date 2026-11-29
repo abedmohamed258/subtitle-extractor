@@ -40,6 +40,8 @@ export const MSG = {
   BATCH_START: 'batch-start',
   BATCH_STOP: 'batch-stop',
   BATCH_UPDATE: 'batch-update',
+  YT_BATCH_START: 'yt-batch-start',
+  YT_BATCH_STOP: 'yt-batch-stop',
 };
 
 /**

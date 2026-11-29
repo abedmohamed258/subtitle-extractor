@@ -86,3 +86,10 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 
 ### Colab notebook (no strong PC needed)
 `helper/transcribe_colab.ipynb`: open it in Google Colab (File > Upload notebook), pick a T4 GPU runtime, run the cells, upload files you legitimately have, and download a zip with SRT/VTT/TXT/MD. Defaults: large-v3, Arabic. Same scope as the helper: no websites, no protected streams. Regenerate with `python helper/build_notebook.py`. Cell logic tested with stubs on CPU; not yet run inside real Colab.
+
+## v1.8.0
+- نسخ Markdown للـ AI بزر واحد (مع تعليمات: تلخيص/فصول/ترجمة) وتنظيف ذكي للنص.
+- دفعة قوائم تشغيل YouTube (حتى 100 فيديو، ترجماتها المعلنة فقط) إلى ملف Markdown واحد.
+- زر نوتبوك Whisper لتسجيلاتك الشخصية أو ملفات مسموحة لك.
+- إصلاح: تنزيل النوتبوك كان يُحفظ بامتداد .json.
+- Personal study only. No DRM circumvention, no video download, no sharing or publishing. Tests: tests/live/mock_ytplaylist.mjs and mock_aicopy.mjs (real Chrome, mock pages; run with LANG=C.UTF-8).

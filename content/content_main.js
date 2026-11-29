@@ -362,7 +362,7 @@
     bubbleEl.className = 'subex-bubble';
     bubbleEl.type = 'button';
     bubbleEl.innerHTML =
-      '<span class="subex-dot" aria-hidden="true"></span><span>' + (noCaps ? 'لا توجد ترجمة لهذا الفيديو' : 'ترجمات الفيديو متاحة') + '</span>' + (noCaps ? '' : '<span class="subex-count">' + lastBubbleCount + '</span>');
+      '<span class="subex-dot" aria-hidden="true"></span><span>' + (noCaps === 'playlist' ? 'قائمة YouTube: اسحب ترجماتها' : noCaps ? 'لا توجد ترجمة لهذا الفيديو' : 'ترجمات الفيديو متاحة') + '</span>' + (noCaps ? '' : '<span class="subex-count">' + lastBubbleCount + '</span>');
     bubbleEl.addEventListener('click', () => {
       injectPanel(true);
     });
@@ -383,6 +383,13 @@
         /* لا شيء */
       }
     });
+  }
+
+  // صفحة قائمة تشغيل YouTube: زر ثابت يفتح اللوحة (دفعة القائمة)
+  if (isTop && location.hostname === 'www.youtube.com' && location.pathname === '/playlist') {
+    const go = () => showBubble(0, 'playlist');
+    if (document.body) go();
+    else document.addEventListener('DOMContentLoaded', go, { once: true });
   }
 
   function hideBubble() {

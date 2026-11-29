@@ -15,6 +15,7 @@ import * as store from './sniffer_store.js';
 import { syncSessionRules, addTempDomainRule, clearTempDomainRules } from './rules_engine.js';
 import { setPanelPusher, runExtraction, buildHandoff, downloadTextFile, buildSubtitleText, latestJobForTab, pruneTabJobs } from './jobs.js';
 import { coursesForTab, runBatch, cancelBatch } from './batch.js';
+import { runYtBatch, cancelYtBatch } from './yt_batch.js';
 import { getProfileForUrl } from '../core/profiles.js';
 
 /* ============ التهيئة ============ */
@@ -215,7 +216,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // عديم الحالة: اللوحة ترسل المسارات والصيغة والفهرس عبر قناة الامتداد المباشرة.
         (async () => {
           try {
-            const text = buildSubtitleText(msg.tracks, { format: msg.format, trackIndex: msg.trackIndex || 0 });
+            const text = buildSubtitleText(msg.tracks, { format: msg.format, trackIndex: msg.trackIndex || 0, clean: !!msg.clean });
             const base = sanitize(msg.baseName || 'subtitles');
             const name = base + '.' + (msg.format || 'srt');
             await downloadTextFile(name, text, 'text/plain');
@@ -230,9 +231,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case MSG.DOWNLOAD_NOTEBOOK: {
         (async () => {
           try {
-            const res = await fetch(chrome.runtime.getURL('colab/Whisper_T4_Subtitles.ipynb'));
+            const nb = msg.name === 'audio' ? 'Whisper_Audio_To_Subtitles.ipynb' : 'Whisper_T4_Subtitles.ipynb';
+            const res = await fetch(chrome.runtime.getURL('colab/' + nb));
             const text = await res.text();
-            await downloadTextFile('Whisper_T4_Subtitles.ipynb', text, 'application/json');
+            await downloadTextFile(nb, text, 'application/octet-stream');
             sendResponse({ ok: true });
           } catch (e) {
             sendResponse({ error: String(e) });
@@ -315,6 +317,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           });
         if (msg.awaitResult) return true; // رد واحد عند الانتهاء (تُستخدمه نافذة الاختبار)
         sendResponse({ started: true });
+        return false;
+      }
+
+      case MSG.YT_BATCH_START: {
+        if (tabId == null) { sendResponse({ error: 'no-tab' }); return false; }
+        const broadcast = (batch) => pushToPanel(tabId, { type: 'panel-push', msg: { type: MSG.BATCH_UPDATE, batch } });
+        runYtBatch(String(msg.url || ''), broadcast, msg.fast ? { politenessMs: 0 } : undefined)
+          .then((state) => { if (msg.awaitResult) sendResponse({ batch: state }); })
+          .catch((e) => { if (msg.awaitResult) sendResponse({ error: String((e && e.message) || e) }); });
+        if (msg.awaitResult) return true;
+        sendResponse({ started: true });
+        return false;
+      }
+
+      case MSG.YT_BATCH_STOP: {
+        sendResponse({ ok: cancelYtBatch(msg.batchId) });
         return false;
       }
 

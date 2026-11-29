@@ -13,7 +13,7 @@
  */
 
 import { MSG } from '../../core/constants.js';
-import { formatDuration } from '../../core/format.js';
+import { formatDuration, cuesToMarkdown, cleanCues, AI_PROMPTS } from '../../core/format.js';
 import { suggestModel, MODEL_MATRIX } from '../../core/models.js';
 import { GRADE_LABEL } from '../../core/learndash.js';
 
@@ -88,7 +88,8 @@ function onPush(msg) {
     state.candidates = msg.candidates || [];
     renderCandidates();
   } else if (msg.type === MSG.BATCH_UPDATE && msg.batch) {
-    renderBatchUpdate(msg.batch);
+    if (msg.batch.kind === 'yt') renderYtBatch(msg.batch);
+    else renderBatchUpdate(msg.batch);
   }
 }
 
@@ -376,10 +377,57 @@ $('#btn-download-subs').addEventListener('click', async () => {
     format: state.format,
     trackIndex: state.trackIndex,
     baseName: baseNameFromJob(job),
+    clean: $('#opt-clean').checked,
   });
   if (res && res.ok) toast('نُزّل: ' + res.name);
   else toast((res && res.error) || 'تعذّر التنزيل', 'err');
 });
+
+$('#btn-copy-ai').addEventListener('click', async () => {
+  const job = state.job;
+  const track = job && job.tracks && job.tracks[Math.min(state.trackIndex || 0, job.tracks.length - 1)];
+  if (!track || !track.cues || !track.cues.length) return toast('لا توجد ترجمة للنسخ', 'err');
+  const cues = $('#opt-clean').checked ? cleanCues(track.cues) : track.cues;
+  const kind = $('#ai-prompt').value;
+  const md = cuesToMarkdown(cues, baseNameFromJob(job), { source: job.pageUrl });
+  await copyText((AI_PROMPTS[kind] || '') + md);
+});
+
+$('#btn-nb-audio').addEventListener('click', async () => {
+  const r = await swSend({ type: MSG.DOWNLOAD_NOTEBOOK, name: 'audio' });
+  toast(r && r.ok ? 'نُزّل النوتبوك' : 'تعذّر التنزيل', r && r.ok ? 'ok' : 'err');
+});
+
+/* ============ دفعة قائمة YouTube ============ */
+let ytbId = null;
+$('#btn-ytb-start').addEventListener('click', async () => {
+  const url = $('#ytb-url').value.trim();
+  if (!url) return toast('ألصق رابط القائمة', 'err');
+  $('#ytb-result').classList.add('hidden');
+  $('#ytb-progress').classList.remove('hidden');
+  $('#ytb-phase').textContent = 'بدء…';
+  const r = await swSend({ type: MSG.YT_BATCH_START, url });
+  if (!r || r.error) { $('#ytb-progress').classList.add('hidden'); toast((r && r.error) || 'تعذّر البدء', 'err'); }
+});
+$('#btn-ytb-stop').addEventListener('click', () => swSend({ type: MSG.YT_BATCH_STOP, batchId: ytbId }));
+function renderYtBatch(b) {
+  ytbId = b.id;
+  const total = b.lessonsTotal || 0, done = b.lessonsDone || 0;
+  $('#ytb-chip').textContent = done + '/' + total;
+  $('#ytb-bar').style.width = (total ? Math.round((done / total) * 100) : 0) + '%';
+  $('#ytb-current').textContent = b.current ? b.current.lessonTitle : '';
+  const names = { list: 'جلب القائمة', video: 'سحب الترجمات', export: 'التصدير', done: 'اكتمل', cancelled: 'أُوقف', error: 'فشل' };
+  $('#ytb-phase').textContent = names[b.phase] || b.phase;
+  if (['done', 'cancelled', 'error'].includes(b.phase)) {
+    $('#ytb-progress').classList.add('hidden');
+    const box = $('#ytb-result');
+    box.classList.remove('hidden');
+    box.textContent = b.phase === 'error'
+      ? 'فشل: ' + (b.error || 'سبب غير معروف')
+      : 'بترجمة: ' + b.counts.withSubs + ' · بلا ترجمة: ' + b.counts.withoutSubs + ' · تعذّر: ' + b.counts.failed +
+        (b.files && b.files.length ? ' · الملف: ' + b.files.join(', ') : '') + (b.truncated ? ' · أول 100 فيديو فقط' : '');
+  }
+}
 
 function baseNameFromJob(job) {
   let t = (job.title || '').trim();

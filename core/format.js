@@ -146,20 +146,77 @@ export function parseTtml(text) {
   return cues;
 }
 
-/** Markdown لـ Obsidian / للصق في محادثة AI: عنوان + أقسام زمنية كل دقيقتين. */
-export function cuesToMarkdown(cues, title = 'Transcript') {
-  const out = ['# ' + title, ''];
+/** وقت للعنوان: mm:ss أو h:mm:ss عند تجاوز الساعة. */
+export function stampLabel(sec) {
+  const t = Math.max(0, Math.floor(sec));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = t % 60;
+  const p = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+}
+
+/**
+ * Markdown جاهز للصقه في محادثة AI أو Obsidian: عنوان + سطر مصدر/مدة + أقسام كل دقيقتين
+ * بعناوين [mm:ss]، مع إسقاط الأسطر المتكررة المتتالية (شائع في ترجمات Auto).
+ * options.level: مستوى عنوان الدرس (1 افتراضيًا)، options.source: رابط الدرس.
+ */
+export function cuesToMarkdown(cues, title = 'Transcript', options = {}) {
+  const lvl = options.level || 1;
+  const out = ['#'.repeat(lvl) + ' ' + title];
+  const last = cues.length ? cues[cues.length - 1].end : 0;
+  const meta = [];
+  if (options.source) meta.push('المصدر: ' + options.source);
+  if (cues.length) meta.push('المدة: ' + stampLabel(last));
+  if (meta.length) out.push('', '> ' + meta.join(' | '));
   let bucket = -1;
+  let prev = '';
   for (const c of cues) {
     const b = Math.floor(c.start / 120);
     if (b !== bucket) {
       bucket = b;
-      const mm = String(Math.floor((b * 120) / 60)).padStart(2, '0');
-      out.push('', '## ' + mm + ':00', '');
+      out.push('', '#'.repeat(lvl + 1) + ' [' + stampLabel(b * 120) + ']', '');
     }
-    out.push(c.text.replace(/\n+/g, ' '));
+    const line = c.text.replace(/\s*\n+\s*/g, ' ').trim();
+    if (line && line !== prev) out.push(line);
+    prev = line;
   }
   return out.join('\n') + '\n';
+}
+
+/** تعليمات جاهزة تُضاف أعلى النص عند النسخ للـ AI. */
+export const AI_PROMPTS = {
+  summary:
+    'فيما يلي تفريغ محاضرة (بعناوين زمنية). لخّصها في نقاط مرتبة، واستخرج المفاهيم والتعريفات المهمة، ثم اكتب 10 أسئلة مراجعة مع إجاباتها.\n\n',
+  translate:
+    'ترجم التفريغ التالي إلى العربية الفصحى المبسطة مع الحفاظ على العناوين الزمنية والمصطلحات العلمية بالإنجليزية بين قوسين.\n\n',
+  chapters:
+    'قسّم التفريغ التالي إلى فصول بعناوين واضحة (مع وقت بداية كل فصل) واكتب سطرًا يلخص كل فصل.\n\n',
+};
+export const AI_PROMPT_AR = AI_PROMPTS.summary;
+
+/**
+ * تنظيف ذكي لنص الترجمة: يحذف وسوم الصوت [موسيقى]/(تصفيق)/♪ وعلامات المتحدث >> ،
+ * ويدمج المؤقتات المتداخلة في ترجمات Auto (كل مؤقت يبدأ بنهاية سابقه) ويزيل التكرار.
+ */
+export function cleanCues(cues) {
+  const out = [];
+  for (const c of cues) {
+    let t = String(c.text || '')
+      .replace(/\[[^\]]{0,40}\]|\([^)]{0,40}\)|[♪♫]+/g, (m) => (/^[\[(]\s*(?:موسيقى|تصفيق|ضحك|music|applause|laughter|silence|inaudible)/i.test(m) || /[♪♫]/.test(m) ? '' : m))
+      .replace(/^\s*>>+\s*/gm, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!t) continue;
+    const prev = out[out.length - 1];
+    if (prev) {
+      if (prev.text === t) { prev.end = Math.max(prev.end, c.end); continue; }
+      if (t.startsWith(prev.text)) { prev.text = t; prev.end = Math.max(prev.end, c.end); continue; }
+      if (prev.text.endsWith(t)) { prev.end = Math.max(prev.end, c.end); continue; }
+    }
+    out.push({ start: c.start, end: c.end, text: t });
+  }
+  return out;
 }
 
 export function cuesToSrt(cues) {

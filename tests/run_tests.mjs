@@ -350,7 +350,7 @@ test('MV3 وصلاحيات دنيا', () => {
 });
 
 test('host_permissions تطابق أنماط المنصات الستة تمامًا', () => {
-  const YT = ['*://www.youtube.com/embed/*', '*://www.youtube.com/watch*', '*://www.youtube-nocookie.com/embed/*', '*://player.vimeo.com/*', '*://iframe.mediadelivery.net/*', '*://player.mediadelivery.net/*'];
+  const YT = ['*://www.youtube.com/embed/*', '*://www.youtube.com/watch*', '*://www.youtube-nocookie.com/embed/*', '*://player.vimeo.com/*', '*://iframe.mediadelivery.net/*', '*://player.mediadelivery.net/*', '*://www.youtube.com/playlist*', '*://www.youtube.com/api/timedtext*'];
   eq(JSON.stringify(manifest.host_permissions), JSON.stringify([...MATCH_PATTERNS, ...YT]));
 });
 
@@ -358,7 +358,7 @@ test('content_scripts: نمطان مطابقان + MAIN + document_start + all_f
   eq(manifest.content_scripts.length, 6);
   const ytm = manifest.content_scripts.filter((c) => c.matches.some((m) => m.includes('youtube')));
   eq(ytm.length, 2);
-  ok(ytm.every((c) => c.matches.every((m) => (m.endsWith('/embed/*') || m.endsWith('/watch*')))), 'YouTube: embed و watch فقط');
+  ok(ytm.every((c) => c.matches.every((m) => (m.endsWith('/embed/*') || m.endsWith('/watch*') || m.endsWith('/playlist*')))), 'YouTube: embed و watch فقط');
   const [mainW, isolated] = manifest.content_scripts;
   eq(mainW.world, 'MAIN');
   eq(mainW.run_at, 'document_start');
@@ -545,7 +545,7 @@ test('TTML: تحليل وmarkdown', () => {
   const x = '<tt><body><div><p begin="00:00:01.500" end="00:00:03.000">مرحبا<br/>بكم</p><p begin="2.5s" end="4s">Hi</p></div></body></tt>';
   const c = fmt.parseSubtitle(x, 'a.ttml');
   if (c.length !== 2 || c[0].start !== 1.5 || c[1].end !== 4) throw new Error('bad ttml ' + JSON.stringify(c));
-  if (!fmt.cuesToMarkdown(c, 'T').includes('## 00:00')) throw new Error('md');
+  if (!fmt.cuesToMarkdown(c, 'T').includes('## [00:00]')) throw new Error('md');
 });
 
 test('DRM vendor: VdoCipher يُعرَّف ويُعلَّم، وضجيج YouTube يُستبعد', () => {
@@ -569,3 +569,31 @@ if (failures.length) {
 } else {
   console.log(`النتيجة: ${passed}/${passed} — كل الاختبارات ناجحة`);
 }
+
+import * as ytp from '../core/ytplaylist.js';
+test('تنظيف ذكي + markdown جاهز للـ AI', () => {
+  const c = fmt.cleanCues([
+    { start: 0, end: 2, text: '[موسيقى]' },
+    { start: 2, end: 4, text: '>> hello' },
+    { start: 4, end: 6, text: '>> hello world' },
+    { start: 6, end: 8, text: 'hello world' },
+    { start: 130, end: 132, text: 'next (test)' },
+  ]);
+  if (c.length !== 2 || c[0].text !== 'hello world' || c[0].end !== 8 || c[1].text !== 'next (test)') throw new Error(JSON.stringify(c));
+  const md = fmt.cuesToMarkdown(c, 'T', { source: 'https://x/y' });
+  if (!md.includes('> المصدر: https://x/y | المدة: 02:12') || !md.includes('## [02:00]')) throw new Error(md);
+  if (fmt.stampLabel(3725) !== '1:02:05') throw new Error('stamp');
+});
+test('قوائم YouTube: المعرّف، القائمة، playerResponse، اختيار المسار', () => {
+  eq(ytp.parsePlaylistId('https://www.youtube.com/watch?v=abc&list=PLabcdefghijk123'), 'PLabcdefghijk123');
+  eq(ytp.parsePlaylistId('https://evil.com/?list=PLabcdefghijk123'), null);
+  const html = '<title>كورس - YouTube</title>"playlistVideoRenderer":{"videoId":"AAAAAAAAAAA","thumbnail":{},"title":{"runs":[{"text":"درس \\"1\\""}]}}"playlistVideoRenderer":{"videoId":"BBBBBBBBBBB","title":{"runs":[{"text":"two"}]}}"playlistVideoRenderer":{"videoId":"AAAAAAAAAAA"}';
+  const pl = ytp.parsePlaylistHtml(html);
+  if (pl.videos.length !== 2 || pl.title !== 'كورس' || pl.videos[0].title !== 'درس "1"') throw new Error(JSON.stringify(pl));
+  const pr = ytp.extractPlayerResponse('x;var ytInitialPlayerResponse = {"a":"}{","b":{"c":1}};var y=2');
+  if (!pr || pr.b.c !== 1) throw new Error('pr');
+  const t = ytp.pickCaptionTrack([{ baseUrl: 'u1', languageCode: 'en', kind: 'asr' }, { baseUrl: 'u2', languageCode: 'ar', kind: 'asr' }, { baseUrl: 'u3', languageCode: 'en' }]);
+  eq(t.baseUrl, 'u3');
+  ok(ytp.isTimedtextUrl('https://www.youtube.com/api/timedtext?v=1'), 'tt');
+  ok(!ytp.isTimedtextUrl('https://evil.com/api/timedtext'), 'tt2');
+});
