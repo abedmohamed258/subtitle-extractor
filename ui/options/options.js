@@ -4,7 +4,7 @@
 
 import { MSG, STORE, DEFAULT_SETTINGS } from '../../core/constants.js';
 import { SITE_DOMAINS, sanitizeSites } from '../../core/settings.js';
-import { searchEntries, hitUrl, stampLabel, libAll, libCount, libClear } from '../../core/library.js';
+import { searchEntries, hitUrl, stampLabel, libAll, libCount, libClear, libToMarkdown } from '../../core/library.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -251,3 +251,12 @@ try {
 } catch {
   /* لا شيء */
 }
+
+$('#lib-export').addEventListener('click', async () => {
+  const entries = await libAll();
+  if (!entries.length) { $('#lib-stat').textContent = 'المكتبة فارغة، لا شيء للتصدير.'; return; }
+  const url = URL.createObjectURL(new Blob([libToMarkdown(entries)], { type: 'text/markdown;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = 'library.md'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+});

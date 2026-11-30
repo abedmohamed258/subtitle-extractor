@@ -125,3 +125,22 @@ export async function libCuesForVideo(videoId) {
   });
   return { cues, title: e.title, duration: e.duration || null, source: (e.source || 'المكتبة') };
 }
+
+/** يصدّر المكتبة كلها في ملف Markdown واحد مجمّعًا حسب الكورس. */
+export function libToMarkdown(entries) {
+  const sorted = [...entries].sort((a, b) => (a.course || '').localeCompare(b.course || '', 'ar') || (a.addedAt || 0) - (b.addedAt || 0));
+  const out = ['# مكتبة التفريغ', ''];
+  let cur = null;
+  for (const e of sorted) {
+    if ((e.course || '') !== cur) { cur = e.course || ''; out.push('## ' + (cur || 'بدون كورس'), ''); }
+    out.push('### ' + (e.title || 'بدون عنوان'));
+    if (e.url) out.push(e.url);
+    out.push('');
+    for (const l of e.lines || []) {
+      const i = l.indexOf('\t');
+      out.push('[' + stampLabel(Number(l.slice(0, i))) + '] ' + l.slice(i + 1));
+    }
+    out.push('');
+  }
+  return out.join('\n');
+}
