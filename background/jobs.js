@@ -488,7 +488,16 @@ export async function buildHandoff(tabId, { candidateId } = {}) {
 
 /* ============ خدمات التنزيل ============ */
 
+const EXT_MIME = { md: 'text/markdown', vtt: 'text/vtt', srt: 'application/x-subrip', txt: 'text/plain', json: 'application/json', ipynb: 'application/x-ipynb+json', csv: 'text/csv' };
+
+/** يحدد نوع MIME من امتداد الملف. السبب: Chrome يستبدل الامتداد بـ .txt إذا لم يطابق MIME الامتداد المطلوب. */
+export function mimeForFilename(filename, fallback = 'text/plain') {
+  const m = /\.([a-z0-9]+)$/i.exec(String(filename || ''));
+  return (m && EXT_MIME[m[1].toLowerCase()]) || fallback;
+}
+
 export async function downloadTextFile(filename, text, mime = 'text/plain', subdir = '') {
+  mime = mimeForFilename(filename, mime);
   const url = 'data:' + mime + ';charset=utf-8,' + encodeURIComponent(text);
   const rel = (subdir ? sanitizeFilename(subdir, 'course') + '/' : '') + sanitizeFilename(filename, 'file');
   return new Promise((resolve, reject) => {

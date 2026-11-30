@@ -261,7 +261,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             const text = buildSubtitleText(msg.tracks, { format: msg.format, trackIndex: msg.trackIndex || 0, clean: !!msg.clean });
             const base = sanitize(msg.baseName || 'subtitles');
             const name = base + '.' + (msg.format || 'srt');
-            await downloadTextFile(name, text, 'text/plain');
+            await downloadTextFile(name, text, SUB_MIME[msg.format] || 'text/plain');
             try {
               const tr = msg.tracks[Math.min(msg.trackIndex || 0, msg.tracks.length - 1)];
               await libPut({ title: msg.baseName || 'subtitles', url: typeof msg.pageUrl === 'string' ? msg.pageUrl : '', source: tr.label || '', cues: tr.cues });
@@ -428,6 +428,8 @@ function safeHost(url) {
     return '';
   }
 }
+
+const SUB_MIME = { md: 'text/markdown', vtt: 'text/vtt', srt: 'application/x-subrip', txt: 'text/plain' };
 
 function sanitize(name) {
   return (

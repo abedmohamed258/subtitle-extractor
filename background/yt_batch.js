@@ -61,7 +61,11 @@ export async function runYtBatch(input, onUpdate, { politenessMs = 400, retryMs 
   const push = () => onUpdate && onUpdate(JSON.parse(JSON.stringify(state)));
   if (!listId) {
     state.phase = 'error';
-    state.error = 'الرابط لا يحتوي قائمة تشغيل (list=…)';
+    let host = '';
+    try { host = new URL(String(input)).hostname; } catch { /* لا شيء */ }
+    state.error = /(^|\.)(ibnalazhar|elabakra|mrmohamedatef|ahmed-elgohary|roshdylab|abdelmaaboud|selahelazharybooks|faresaamer)\.com$/i.test(host) && !/ibnalazhar/i.test(host)
+      ? 'سحب الكورس كاملًا غير متاح لهذا الموقع بعد (الدفعات: قوائم YouTube وكورسات ابن الأزهر فقط). افتح الدرس نفسه واضغط "استخراج الترجمات" لدرس واحد.'
+      : 'الرابط لا يحتوي قائمة تشغيل (list=…)';
     push();
     return state;
   }

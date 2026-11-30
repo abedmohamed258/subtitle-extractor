@@ -89,7 +89,37 @@ export function parseVtt(text) {
     const t = cleanCueText(lines.slice(i + 1).join('\n'));
     if (t) cues.push({ start, end, text: t });
   }
-  return cues;
+  return dedupeRolling(cues);
+}
+
+
+/**
+ * ترجمات YouTube التلقائية "المتدحرجة": كل مؤقت يكرر آخر كلمات المؤقت السابق ثم يضيف جديدًا.
+ * نحذف الجزء المكرر من بداية المؤقت التالي (عند تتابعهما زمنيًا فقط)، ونسقط ما لا جديد فيه.
+ * الحد: تطابق ثلاث كلمات فأكثر، أو كل كلمات المؤقت السابق (حتى لا نحذف تكرارًا حقيقيًا في الكلام).
+ */
+export function dedupeRolling(cues) {
+  const out = [];
+  let tail = []; // آخر كلمات ما أُخرج فعلًا
+  for (const c of cues) {
+    const words = String(c.text || '').split(/\s+/).filter(Boolean);
+    const prev = out[out.length - 1];
+    let drop = 0;
+    if (prev && c.start <= prev.end + 0.25 && words.length) {
+      const max = Math.min(tail.length, words.length);
+      for (let k = max; k >= 1; k--) {
+        let same = true;
+        for (let j = 0; j < k; j++) if (tail[tail.length - k + j] !== words[j]) { same = false; break; }
+        if (same && (k >= 3 || k === prev.text.split(/\s+/).filter(Boolean).length)) { drop = k; break; }
+      }
+    }
+    const rest = words.slice(drop);
+    if (!rest.length) { if (prev) prev.end = Math.max(prev.end, c.end); continue; }
+    const text = rest.join(' ');
+    out.push({ ...c, text });
+    tail = tail.concat(rest).slice(-12);
+  }
+  return out;
 }
 
 /** تحليل SRT — متسامح مع الأسطر الفارغة والأرقام المكررة. */
@@ -106,7 +136,7 @@ export function parseSrt(text) {
     const t = cleanCueText(lines.slice(i + 1).join('\n'));
     if (t) cues.push({ start, end, text: t });
   }
-  return cues;
+  return dedupeRolling(cues);
 }
 
 /** تحليل أي ملف ترجمة نصي حسب امتداده/محتواه. */

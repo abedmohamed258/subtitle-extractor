@@ -70,6 +70,14 @@ test("zip + dedupe + retry + eta", () => {
   eq(retryR, "ok"); eq(retryN, 3); eq(retryM, 1);
   eq(ibnm.etaSeconds(1000, 2, 10, 21000), 80);
 });
+test("dedupeRolling: يزيل تكرار ترجمات YouTube التلقائية ويبقي التكرار الحقيقي", () => {
+  const vtt = "WEBVTT\n\n00:00:00.000 --> 00:00:03.000\nا ب ج د هـ\n\n00:00:03.000 --> 00:00:03.010\nا ب ج د هـ\n\n00:00:03.010 --> 00:00:06.000\nا ب ج د هـ\nو ز ح ط ي\n\n00:00:06.000 --> 00:00:06.010\nو ز ح ط ي\n\n00:00:06.010 --> 00:00:09.000\nو ز ح ط ي\nك ل م ن س";
+  const c = fmt.parseVtt(vtt);
+  eq(c.map((x) => x.text).join("|"), "ا ب ج د هـ|و ز ح ط ي|ك ل م ن س");
+  eq(fmt.cuesToTxt(c).trim().split("\n").length, 3);
+  const far = fmt.parseVtt("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nده بيروح من ده\n\n00:00:05.000 --> 00:00:07.000\nده بيروح من ده وده");
+  eq(far.length, 2); eq(far[1].text, "ده بيروح من ده وده");
+});
 test("chunkText: يقسم عند الأسطر ولا يفقد نصًا ولا يتجاوز الحد", () => {
   const t = ("سطر ".repeat(30) + "\n").repeat(40);
   const p = fmt.chunkText(t, 500);
@@ -581,6 +589,11 @@ test('DRM vendor: VdoCipher يُعرَّف ويُعلَّم، وضجيج YouTube
   if (cl.isNoiseUrl('https://www.youtube.com/api/timedtext/a.vtt', 'subtitle')) throw new Error('timedtext must stay');
   if (!cl.isNoiseUrl('https://www.gstatic.com/youtube/img/e.json', 'json')) throw new Error('gstatic');
   if (cl.isNoiseUrl('https://ibnalazhar.com/s.vtt', 'subtitle')) throw new Error('platform sub');
+  if (!cl.isNoiseUrl('https://api.iconify.design/lucide.js?icons=layout-grid', 'json')) throw new Error('iconify');
+  if (!cl.isNoiseUrl('https://elabakra.com/_nuxt2/manifest.json', 'json')) throw new Error('manifest');
+  if (cl.isNoiseUrl('https://elabakra.com/api/lessons/12/captions.json', 'json')) throw new Error('real caption json must stay');
+  if (cl.isNoiseUrl('https://elabakra.com/api/lesson/12', 'json')) throw new Error('unknown api json stays');
+  if (cl.isNoiseUrl('https://player.vimeo.com/texttrack/1.vtt', 'subtitle')) throw new Error('vimeo track stays');
 });
 
 /* ================================================================
