@@ -6,7 +6,7 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.25
+## Current version: 1.8.26
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
@@ -217,4 +217,10 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 ## v1.8.25
 - Options page: "التحكم في الفيديو" card with global default speed (0.25 to 4) and boost (100 to 300%, empty = off), plus a list of per-site saved video settings with a delete button. Tested in real Chrome (tests/live/options_video_defaults.mjs).
 - Panel: the "extra tools" fold has a clear title, a short subtitle and a chevron.
-- Not done on purpose: no Vimeo or Bunny quality adapter. Both players keep their internals private (no public page-level API), so any control would be a guess. Speed still works on them.
+- (1.8.26 update: dash.js v5 is now supported, see below.) Not done on purpose: no Vimeo or Bunny quality adapter. Both players keep their internals private (no public page-level API), so any control would be a guess. Speed still works on them.
+
+## v1.8.26
+- dash.js v5 quality adapter (getRepresentationsByType / setRepresentationForTypeById) next to the v4 one. Tested against the real dashjs 5.3.0 build (list, select, auto restore, re-apply after reload) and the real v4 build.
+- The quality polling loop can no longer be broken by a player that throws.
+- Full regression sweep of every live mock (19 scripts plus player controls, adapters, options defaults, probe, many-candidates): all pass. One test (mock_aicopy) had to open the collapsed "extra tools" fold first; that was a test change, not a code change.
+- Known flake: the very first Chrome launch after the sandbox restarts can miss the first video detection; a rerun passes.

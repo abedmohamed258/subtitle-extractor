@@ -22,5 +22,5 @@ await (await fr.$('[data-act="extract"]')).click();await new Promise(r=>setTimeo
 await fr.evaluate(()=>{window.__c=null;navigator.clipboard.writeText=async t=>{window.__c=t}});await fr.click('#btn-copy-ai');await new Promise(r=>setTimeout(r,800));
 console.log('CLIP>>>\n'+await fr.evaluate(()=>window.__c));
 console.log('colab btn',await fr.evaluate(()=>!!document.querySelector('#btn-nb-audio')));
-await fr.click('#btn-nb-audio');await new Promise(r=>setTimeout(r,1500));
+await fr.evaluate(()=>{document.querySelector('#more-tools').open=true});await fr.click('#btn-nb-audio');await new Promise(r=>setTimeout(r,1500));
 await b.close();
