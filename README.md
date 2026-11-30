@@ -6,7 +6,7 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.19
+## Current version: 1.8.20
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
@@ -185,3 +185,6 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 
 ## v1.8.19
 - إعادة محاولة الدرس إذا لم يظهر مشغّله (صفحة بطيئة) قبل اعتباره بلا مشغّل. اختبار حقيقي بخادم متقطع (mock_flaky): الدرس الأول فشل ثم نجح بعد إعادة واحدة.
+
+## v1.8.20
+- دعم موقع العباقرة (elabakra.com): كان الموقع خارج قائمة المنصات فالنافذة تقول "غير مدعوم". أُضيف النطاق للأذونات والسكريبتات والقوائم وملف تعريف. اختبار بصفحة مشابهة (درس داخل نافذة منبثقة على /course/N). لم يُتحقق بعد من نوع المشغّل أو وجود ترجمات على دروس الموقع الحقيقية.

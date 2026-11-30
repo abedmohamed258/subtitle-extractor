@@ -80,7 +80,19 @@ export const PROFILES = [
     apiHints: [],
     verified: false,
     notes: 'اسم العرض مشتق من النطاق. أنماط الدورات عامة وتحتاج تحققًا ميدانيًا.',
+  },  {
+    id: 'elabakra',
+    name: 'Elabakra — العباقرة',
+    domains: ['elabakra.com'],
+    color: '#7c3aed',
+    defaultLang: 'ar',
+    courseUrl: /\/(course|courses|offer|lesson|lessons|video|videos)/i,
+    videoSelectors: ['video', 'iframe[src*="player"]', 'iframe[src*="vimeo"]', 'iframe[src*="youtube"]', 'iframe[src*="mediadelivery"]', 'iframe[src*="bunny"]'],
+    apiHints: [],
+    verified: false,
+    notes: 'منصة Nuxt (SPA) بمشغّل Plyr؛ الدرس يُفتح داخل نافذة منبثقة في /course/N. المشغّلات المحتملة من حزمة الموقع: YouTube وVimeo وBunny (غير مؤكد على دروس فعلية).',
   },
+
 ];
 
 /** إرجاع ملف تعريف المنصة لعنوان URL، أو null. */
@@ -99,7 +111,7 @@ export function getProfileForUrl(url) {
 
 /** تحقق بنيوي يُستخدم في الاختبارات. يرمي عند أول خلل. */
 export function validateProfiles(profiles = PROFILES) {
-  if (profiles.length !== 6) throw new Error('يتوقع 6 ملفات تعريف');
+  if (profiles.length < 6) throw new Error('يتوقع 6 ملفات تعريف على الأقل');
   const ids = new Set();
   const domains = new Set();
   const domainRe = /^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/i;

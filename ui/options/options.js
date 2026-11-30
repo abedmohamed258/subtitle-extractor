@@ -79,7 +79,7 @@ async function renderPermissions() {
     return;
   }
   const all = await chrome.permissions.getAll().catch(() => ({ origins: [] }));
-  const PLATFORM_DOMAINS_SET = ['mrmohamedatef.com', 'ibnalazhar.com', 'ahmed-elgohary.com', 'roshdylab.com', 'abdelmaaboud.com', 'selahelazharybooks.com', 'faresaamer.com'];
+  const PLATFORM_DOMAINS_SET = ['mrmohamedatef.com', 'ibnalazhar.com', 'ahmed-elgohary.com', 'roshdylab.com', 'abdelmaaboud.com', 'selahelazharybooks.com', 'faresaamer.com', 'elabakra.com'];
   const fixed = new Set((chrome.runtime.getManifest().host_permissions || []));
   const optional = (all.origins || []).filter((o) => {
     if (fixed.has(o)) return false;

@@ -11,6 +11,7 @@ export const PLATFORM_DOMAINS = [
   'abdelmaaboud.com',
   'selahelazharybooks.com',
   'faresaamer.com',
+  'elabakra.com',
 ];
 
 /** أنماط المطابقة الكاملة (نطاق + نطاق فرعي) لكل منصة — تُستخدم في الاختبارات للتحقق من تطابق manifest. */

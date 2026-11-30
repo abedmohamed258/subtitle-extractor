@@ -99,10 +99,10 @@ async function refresh() {
 
 function render(st) {
   if (!st || st.error === 'no-tab' || !st.context) {
-    return renderEmpty('افتح صفحة درس في إحدى المنصات المدعومة', 'الامتداد يعمل فقط داخل مواقع المنصات الست');
+    return renderEmpty('افتح صفحة درس في إحدى المنصات المدعومة', 'الامتداد يعمل فقط داخل مواقع المنصات المدعومة');
   }
   if (!st.onSupportedSite) {
-    return renderEmpty('هذا الموقع غير مدعوم', 'الصفحات المدعومة هي مواقع المنصات الست فقط');
+    return renderEmpty('هذا الموقع غير مدعوم', 'الصفحات المدعومة هي مواقع المنصات المدعومة فقط');
   }
   $('#empty-card').classList.add('hidden');
   $('#page-card').classList.remove('hidden');
@@ -134,6 +134,7 @@ function renderEmpty(title, sub) {
     ['abdelmaaboud.com', 'عبد المعبود'],
     ['selahelazharybooks.com', 'كتب صلاح الأزهري'],
     ['faresaamer.com', 'فارس عامر'],
+    ['elabakra.com', 'العباقرة'],
   ];
   for (const [host, name] of chips) {
     const a = document.createElement('a');
