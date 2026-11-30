@@ -104,7 +104,7 @@
     try {
       const d = typeof e.detail === 'string' ? JSON.parse(e.detail) : e.detail;
       if (d && typeof d.url === 'string' && d.url) {
-        buf.push({ kind: d.kind || 'fetch', url: d.url, status: d.status || 0, ct: d.ct || '', body: typeof d.body === 'string' ? d.body : null });
+        buf.push({ kind: d.kind || 'fetch', url: d.url, status: d.status || 0, ct: d.ct || '', body: typeof d.body === 'string' ? d.body : null, title: typeof d.title === 'string' ? d.title.slice(0, 120) : undefined });
         scheduleFlush();
       }
     } catch {

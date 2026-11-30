@@ -70,5 +70,16 @@ ok('actual quality shown', (await txt(pp3,'#pc-quality-note')).includes('720p'),
 await pp3.screenshot({path:'/tmp/pt/v_pc_yt.png'});
 // html5 (non-youtube) quality: display only
 pp=await panel('https://elabakra.com/*'); ok('html5 quality is display-only', (await txt(pp,'#pc-quality-note')).includes('لم يُكشف'), await txt(pp,'#pc-quality-note'));
+// site resets speed on play / seek (Udemy-style, igrigorik/videospeed#238, #370): we restore the user's speed; a manual change outside lifecycle events is respected
+await p.bringToFront();
+await p.evaluate(()=>{const v=document.getElementById('v');v.playbackRate=1.5;});await sleep(300);
+await pp.evaluate(()=>{const n=document.querySelector('#pc-speed-num');n.value='1.8';n.dispatchEvent(new Event('input',{bubbles:true}));}); await sleep(1200);
+await p.evaluate(()=>{const v=document.getElementById('v');window.__nat=()=>{};v.addEventListener('play',()=>{v.playbackRate=1});v.addEventListener('seeked',()=>{v.playbackRate=1});v.pause();});await sleep(300);
+await p.evaluate(()=>document.getElementById('v').play().catch(()=>{}));await sleep(1200);
+ok('site reset on play is undone (1.8 restored)', Math.abs(await p.evaluate(()=>document.getElementById('v').playbackRate)-1.8)<0.001, String(await p.evaluate(()=>document.getElementById('v').playbackRate)));
+await p.evaluate(()=>{document.getElementById('v').currentTime=0.5});await sleep(1200);
+ok('site reset on seek is undone', Math.abs(await p.evaluate(()=>document.getElementById('v').playbackRate)-1.8)<0.001);
+await sleep(1000);await p.evaluate(()=>{document.getElementById('v').playbackRate=1.25});await sleep(1500);
+ok('manual change from the site UI (no lifecycle event) is respected', Math.abs(await p.evaluate(()=>document.getElementById('v').playbackRate)-1.25)<0.001, String(await p.evaluate(()=>document.getElementById('v').playbackRate)));
 // reset
 await b.close(); console.log(fails?'FAILURES '+fails:'ALL OK'); process.exit(fails?1:0);

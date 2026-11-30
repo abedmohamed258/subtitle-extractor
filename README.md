@@ -6,7 +6,7 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.23
+## Current version: 1.8.24
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
@@ -208,3 +208,8 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 - Speed: fine slider plus numeric input (0.25x to 4x, step 0.01) with the presets kept as shortcuts. Boost: fine slider plus input (100% to 300%, step 1%), still off by default with the limiter and DRM/CORS refusal.
 - Quality lists every level the player exposes, including several bitrates at the same height (shown as "480p · 1.50M"). Saved as a height, or height@bitrate when several share a height.
 - Panel layout: detected items first, then video controls; YouTube list, page diagnostic and audio transcription moved into one collapsible "extra tools" section (opens by itself while a YouTube list batch runs).
+
+## v1.8.24
+- One row per video: the list groups detected candidates by the video they point to (YouTube id, Vimeo id, Bunny GUID, or URL stem without language/format suffix). A page that produced dozens of caption URLs for one video now shows one title and one "extract" button. Other sources of the same video sit under a collapsed "other sources" line; after 5 videos the rest fold under "more videos"; media files with no captions fold separately. Title comes from the YouTube player metadata when the embed exposes it, else the page title (single video), else platform + id. Format is chosen once, in the result card.
+- Speed is restored when a site resets it on play, seek, pause or fullscreen toggle (seen in igrigorik/videospeed #238 and #370); a change made from the site's own controls outside those events is respected (#1521 shows the opposite bug when a tool ignores native changes).
+- Tests: tests/live/many_candidates.mjs (60 candidates for one video; 40 lessons); the unit suite now exits non-zero on failure and its content_scripts count was fixed (it was failing in 1.8.22 and 1.8.23 and I had checked it with the wrong grep). tests/live/player_adapters.mjs YouTube mock now starts at a different level than the one requested.

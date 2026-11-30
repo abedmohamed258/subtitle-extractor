@@ -481,3 +481,12 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--text); outline-o
 }
 .pc-fine input[type="number"]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 #more-tools > .card { margin: 8px; box-shadow: none; }
+
+.cand-title { font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+details.alts { margin-top: 8px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
+details.alts > summary { cursor: pointer; padding: 6px 10px; font-size: 12px; color: var(--muted); font-weight: 600; list-style: none; }
+details.alts > summary::-webkit-details-marker { display: none; }
+details.alts[open] > summary { border-bottom: 1px dashed var(--border); }
+.alt-row { padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.alt-row:last-child { border-bottom: 0; }
+details.alts > .cand { margin: 8px; }

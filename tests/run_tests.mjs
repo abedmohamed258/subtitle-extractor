@@ -70,6 +70,33 @@ test("zip + dedupe + retry + eta", () => {
   eq(retryR, "ok"); eq(retryN, 3); eq(retryM, 1);
   eq(ibnm.etaSeconds(1000, 2, 10, 21000), 80);
 });
+
+const grp = await import(path.join(ROOT, "core/group.js"));
+test("group: 60 مرشّحًا لنفس فيديو يوتيوب → مجموعة واحدة، والأفضل ترجمة بجسم", () => {
+  const c = [];
+  for (let i = 0; i < 60; i++) c.push({ id: "t" + i, url: "https://www.youtube.com/api/timedtext?v=JeCtjbdAabI&lang=" + (i % 2 ? "ar" : "en") + "&fmt=vtt&n=" + i, kind: "subtitle", hasBody: i === 7, source: "net" });
+  c.push({ id: "e", url: "https://www.youtube.com/embed/JeCtjbdAabI?origin=x", kind: "media", source: "dom" });
+  const g = grp.groupCandidates(c);
+  eq(g.videos.length, 1); eq(g.videos[0].count, 61); eq(g.videos[0].primary.id, "t7");
+});
+test("group: كورس بـ 40 درسًا مختلفًا → 40 مجموعة (لا دمج خاطئ)، وملفات الوسائط وحدها في others", () => {
+  const c = [];
+  for (let i = 0; i < 40; i++) c.push({ id: "s" + i, url: "https://www.youtube.com/api/timedtext?v=" + String(i).padStart(11, "a") + "&lang=ar", kind: "subtitle" });
+  c.push({ id: "m", url: "https://cdn.x.com/a/b/lesson1.mp4", kind: "media", source: "dom" });
+  const g = grp.groupCandidates(c);
+  eq(g.videos.length, 40); eq(g.others.length, 1);
+});
+test("group: صيغ ولغات نفس الملف تتجمّع، وفيديوهان على نفس المسار بمعرّفين مختلفين لا يتجمّعان", () => {
+  eq(grp.videoKey("https://a.com/lessons/12/captions.ar.vtt?x=1"), grp.videoKey("https://a.com/lessons/12/captions.en.srt"));
+  eq(grp.videoKey("https://a.com/lessons/12/captions.vtt") === grp.videoKey("https://a.com/lessons/13/captions.vtt"), false);
+  eq(grp.videoKey("https://player.vimeo.com/video/123456789?h=abc"), "vimeo:123456789");
+  eq(grp.videoKey("https://iframe.mediadelivery.net/embed/123/0a1b2c3d-1111-2222-3333-444455556666"), "bunny:0a1b2c3d-1111-2222-3333-444455556666");
+});
+test("group: العنوان = عنوان الصفحة عند فيديو واحد وإلا وصف بالمعرّف", () => {
+  const g = grp.groupCandidates([{ id: "a", url: "https://www.youtube.com/watch?v=AAAAAAAAAAA", kind: "subtitle" }]).videos[0];
+  eq(grp.groupTitle(g, { pageTitle: "اتزان 1", single: true }), "اتزان 1");
+  eq(grp.groupTitle(g, { pageTitle: "اتزان 1", single: false }).startsWith("YouTube"), true);
+});
 test("dedupeRolling: يزيل تكرار ترجمات YouTube التلقائية ويبقي التكرار الحقيقي", () => {
   const vtt = "WEBVTT\n\n00:00:00.000 --> 00:00:03.000\nا ب ج د هـ\n\n00:00:03.000 --> 00:00:03.010\nا ب ج د هـ\n\n00:00:03.010 --> 00:00:06.000\nا ب ج د هـ\nو ز ح ط ي\n\n00:00:06.000 --> 00:00:06.010\nو ز ح ط ي\n\n00:00:06.010 --> 00:00:09.000\nو ز ح ط ي\nك ل م ن س";
   const c = fmt.parseVtt(vtt);
@@ -387,8 +414,8 @@ test('host_permissions تطابق أنماط المنصات الستة تمام�
 });
 
 test('content_scripts: نمطان مطابقان + MAIN + document_start + all_frames', () => {
-  eq(manifest.content_scripts.length, 6);
-  const ytm = manifest.content_scripts.filter((c) => c.matches.some((m) => m.includes('youtube')));
+  eq(manifest.content_scripts.length, 7); // + player_main (محوّلات الجودة)
+  const ytm = manifest.content_scripts.filter((c) => c.matches.every((m) => m.includes('youtube')));
   eq(ytm.length, 2);
   ok(ytm.every((c) => c.matches.every((m) => (m.endsWith('/embed/*') || m.endsWith('/watch*') || m.endsWith('/playlist*')))), 'YouTube: embed و watch فقط');
   const [mainW, isolated] = manifest.content_scripts;

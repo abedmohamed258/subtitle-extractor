@@ -83,6 +83,7 @@ export function addNet(tabId, entries) {
     const exists = t.net.get(id);
     if (!exists) {
       const entry = { id, url: e.url, kind, ct: e.ct || '', status: e.status || 0, source: e.kind === 'resource' ? 'resource' : 'net', ts: Date.now(), size: e.size || 0, hasBody: false };
+      if (typeof e.title === 'string' && e.title) entry.title = e.title.slice(0, 120);
       t.net.set(id, entry);
       if (typeof e.body === 'string' && e.body) {
         entry.hasBody = putBody(t, id, e.body); // علم الجسم يتبع نجاح التخزين فعليًا
@@ -157,7 +158,7 @@ export function getCandidates(tabId) {
   for (const e of t.net.values()) {
     if (seen.has(e.id)) continue;
     seen.add(e.id);
-    out.push({ id: e.id, url: e.url, kind: e.kind, ct: e.ct, status: e.status, source: e.source, ts: e.ts, hasBody: e.hasBody, size: e.size });
+    out.push({ id: e.id, url: e.url, kind: e.kind, ct: e.ct, status: e.status, source: e.source, ts: e.ts, hasBody: e.hasBody, size: e.size, title: e.title });
   }
 
   // فيديوهات DOM من كل الإطارات (مدمجة في setDom)

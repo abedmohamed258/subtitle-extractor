@@ -129,8 +129,24 @@
       v.addEventListener(ev, () => { applySpeed(v, true); applyBoost(v, effective().boost); schedule(); });
     }
     v.addEventListener('resize', schedule);
-    v.addEventListener('ratechange', schedule);
+    // مواقع كثيرة (Udemy وغيره) ويوتيوب عند تبديل ملء الشاشة تُعيد السرعة إلى 1x عند التشغيل/التقديم.
+    // إن حدث ratechange مباشرة بعد حدث دورة حياة (play/seeked/ملء الشاشة) نعيد سرعة المستخدم؛
+    // وما عدا ذلك نعدّه اختيارًا يدويًا من واجهة الموقع فنحترمه.
+    for (const ev of LIFE_EVENTS) v.addEventListener(ev, () => { lifeAt = Date.now(); });
+    v.addEventListener('ratechange', () => {
+      const e = effective();
+      const now = Date.now();
+      if (e.speed != null && now - lifeAt < 600) {
+        if (now - fightWindow > 5000) { fightWindow = now; fights = 0; }
+        const sp = clamp(Number(e.speed) || 1, SPEED_MIN, SPEED_MAX);
+        if (Math.abs(v.playbackRate - sp) > 0.001 && fights < 4) { fights++; applySpeed(v, true); }
+      }
+      schedule();
+    });
   }
+  const LIFE_EVENTS = ['play', 'playing', 'seeking', 'seeked', 'pause', 'waiting'];
+  let lifeAt = 0, fightWindow = 0, fights = 0;
+  document.addEventListener('fullscreenchange', () => { lifeAt = Date.now(); setTimeout(() => applyAll(true), 250); }, true);
 
   function snapshot() {
     const vids = [...document.querySelectorAll('video')];

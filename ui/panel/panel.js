@@ -12,6 +12,7 @@
  * تجريبية — للمراجعة البصرية للتصميم (UI Review Loop).
  */
 
+import { groupCandidates, groupTitle } from '../../core/group.js';
 import { MSG } from '../../core/constants.js';
 import { formatDuration, cuesToMarkdown, cleanCues, chunkText, AI_PROMPTS } from '../../core/format.js';
 import { suggestModel, MODEL_MATRIX } from '../../core/models.js';
@@ -187,7 +188,7 @@ function renderStatus(st) {
     return;
   }
   $('#page-title').textContent = st.context.title || st.context.url;
-  window.__pcUrl = st.context.url || '';
+  window.__pcUrl = st.context.url || ''; window.__pcTitle = st.context.title || '';
   if (typeof pcRender === 'function') setTimeout(pcRender, 0);
   if (st.platform) {
     $('#platform-name').textContent = st.platform.name;
@@ -197,6 +198,7 @@ function renderStatus(st) {
       : 'ملف تعريف عام (وضع الالتقاط الشبكي يعمل بغض النظر عنه)';
   }
   const lang = (st.settings && st.settings.langHint) || 'ar';
+  state.langHint = lang;
   $('#lang-chip').lastChild.textContent = lang === 'ar' ? 'عربي' : lang === 'en' ? 'English' : 'تلقائي';
   if (st.settings && st.settings.defaultFormat && ['srt', 'vtt', 'txt', 'md'].includes(st.settings.defaultFormat)) {
     state.format = st.settings.defaultFormat;
@@ -243,41 +245,84 @@ function renderCandidates() {
     return;
   }
 
-  for (const c of state.candidates.slice(0, 12)) {
-    const el = document.createElement('div');
-    el.className = 'cand';
-    const w = Number(c.meta && c.meta.width) || 0;
-    const h = Number(c.meta && c.meta.height) || 0;
-    const badges = [
-      `<span class="badge-kind k-${escapeHtml(c.kind)}">${KIND_LABEL[c.kind] ? escapeHtml(KIND_LABEL[c.kind]) : escapeHtml(c.kind)}</span>`,
-    ];
-    if (c.drmSuspected) badges.push('<span class="chip chip-danger"><bdi>DRM</bdi></span>');
-    if (c.source === 'track') badges.push('<span class="chip">مسار مضمّن</span>');
-    if (c.source === 'dom') badges.push('<span class="chip"><bdi>DOM</bdi></span>');
-    if (w && h) badges.push(`<span class="chip"><bdi dir="ltr">${w}×${h}</bdi></span>`);
-    if (c.meta && c.meta.lang) badges.push(`<span class="chip"><bdi>${escapeHtml(c.meta.lang)}</bdi></span>`);
-    if (c.hasBody) badges.push('<span class="chip chip-ok">مضمّن</span>');
-    el.innerHTML = `
-      <div class="meta-row">${badges.join('')}</div>
-      <span class="cand-url" title="${escapeHtml(c.url)}">${escapeHtml(displayUrl(c.url))}</span>
-      <div class="row-actions">
-        <button class="btn btn-primary btn-sm grow" data-act="extract" ${c.drmSuspected ? 'disabled title="محتوى محمي DRM"' : ''}>استخراج الترجمات</button>
-        <button class="btn-icon" data-act="copy" title="نسخ الرابط" aria-label="نسخ الرابط">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-        </button>
-      </div>`;
-    el.querySelector('[data-act="extract"]').addEventListener('click', async () => {
-      const res = await swSend({ type: MSG.EXTRACT, candidateId: c.id });
-      if (res && res.error) toast(res.error, 'err');
-      else {
-        state.job = { status: 'running', trace: [] };
-        renderJob();
-        toast('بدأ الاستخراج…');
-      }
-    });
-    el.querySelector('[data-act="copy"]').addEventListener('click', () => copyText(c.url));
-    list.appendChild(el);
+  const { videos, others } = groupCandidates(state.candidates, { langHint: state.langHint });
+  $('#cand-count').textContent = String(videos.length || others.length);
+  const single = videos.length === 1;
+  const ctx = { pageTitle: window.__pcTitle || '', single };
+  const FIRST = 5;
+  videos.slice(0, FIRST).forEach((g) => list.appendChild(groupRow(g, ctx)));
+  if (videos.length > FIRST) {
+    const d = document.createElement('details'); d.className = 'alts more-videos';
+    d.innerHTML = `<summary>فيديوهات أخرى (${videos.length - FIRST})</summary>`;
+    videos.slice(FIRST).forEach((g) => d.appendChild(groupRow(g, ctx)));
+    list.appendChild(d);
   }
+  if (others.length) {
+    const d = document.createElement('details'); d.className = 'alts';
+    d.innerHTML = `<summary>ملفات وسائط بلا ترجمة ظاهرة (${others.length})</summary>`;
+    others.forEach((g) => d.appendChild(groupRow(g, { pageTitle: '', single: false })));
+    list.appendChild(d);
+  }
+}
+
+function candBadges(c) {
+  const w = Number(c.meta && c.meta.width) || 0;
+  const h = Number(c.meta && c.meta.height) || 0;
+  const badges = [
+    `<span class="badge-kind k-${escapeHtml(c.kind)}">${KIND_LABEL[c.kind] ? escapeHtml(KIND_LABEL[c.kind]) : escapeHtml(c.kind)}</span>`,
+  ];
+  if (c.drmSuspected) badges.push('<span class="chip chip-danger"><bdi>DRM</bdi></span>');
+  if (c.source === 'track') badges.push('<span class="chip">مسار مضمّن</span>');
+  if (c.source === 'dom') badges.push('<span class="chip"><bdi>DOM</bdi></span>');
+  if (w && h) badges.push(`<span class="chip"><bdi dir="ltr">${w}×${h}</bdi></span>`);
+  if (c.meta && c.meta.lang) badges.push(`<span class="chip"><bdi>${escapeHtml(c.meta.lang)}</bdi></span>`);
+  if (c.hasBody) badges.push('<span class="chip chip-ok">مضمّن</span>');
+  return badges;
+}
+
+async function extractCandidate(c) {
+  const res = await swSend({ type: MSG.EXTRACT, candidateId: c.id });
+  if (res && res.error) toast(res.error, 'err');
+  else {
+    state.job = { status: 'running', trace: [] };
+    renderJob();
+    toast('بدأ الاستخراج…');
+  }
+}
+
+/** صف واحد لكل فيديو: العنوان + إجراء واحد، والمصادر البديلة مطويّة. */
+function groupRow(g, ctx) {
+  const c = g.primary;
+  const el = document.createElement('div');
+  el.className = 'cand';
+  const badges = candBadges(c);
+  if (g.count > 1) badges.push(`<span class="chip">${g.count} مصادر</span>`);
+  el.innerHTML = `
+    <div class="cand-title ellipsis" title="">${escapeHtml(groupTitle(g, ctx))}</div>
+    <div class="meta-row">${badges.join('')}</div>
+    <span class="cand-url" title="${escapeHtml(c.url)}">${escapeHtml(displayUrl(c.url))}</span>
+    <div class="row-actions">
+      <button class="btn btn-primary btn-sm grow" data-act="extract" ${c.drmSuspected ? 'disabled title="محتوى محمي DRM"' : ''}>استخراج الترجمات</button>
+      <button class="btn-icon" data-act="copy" title="نسخ الرابط" aria-label="نسخ الرابط">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+      </button>
+    </div>`;
+  el.querySelector('[data-act="extract"]').addEventListener('click', () => extractCandidate(c));
+  el.querySelector('[data-act="copy"]').addEventListener('click', () => copyText(c.url));
+  if (g.alts.length) {
+    const d = document.createElement('details'); d.className = 'alts';
+    d.innerHTML = `<summary>مصادر أخرى لنفس الفيديو (${g.alts.length})</summary>`;
+    const MAXALT = 20;
+    g.alts.slice(0, MAXALT).forEach((a) => {
+      const r = document.createElement('div'); r.className = 'alt-row';
+      r.innerHTML = `<div class="meta-row">${candBadges(a).join('')}</div><span class="cand-url" title="${escapeHtml(a.url)}">${escapeHtml(displayUrl(a.url))}</span><div class="row-actions"><button class="btn btn-ghost btn-sm grow" data-act="extract" ${a.drmSuspected ? 'disabled' : ''}>استخرج من هذا المصدر</button></div>`;
+      r.querySelector('[data-act="extract"]').addEventListener('click', () => extractCandidate(a));
+      d.appendChild(r);
+    });
+    if (g.alts.length > MAXALT) { const t = document.createElement('div'); t.className = 'tiny faint'; t.textContent = `+ ${g.alts.length - MAXALT} مصادر مشابهة مخفية`; d.appendChild(t); }
+    el.appendChild(d);
+  }
+  return el;
 }
 
 function renderJob() {

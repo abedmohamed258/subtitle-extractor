@@ -25,6 +25,7 @@
       const vid = pr && pr.videoDetails && pr.videoDetails.videoId;
       const tracks = pr && pr.captions && pr.captions.playerCaptionsTracklistRenderer && pr.captions.playerCaptionsTracklistRenderer.captionTracks;
       if (!vid || !origFetch) return;
+      const vtitle = String((pr.videoDetails && pr.videoDetails.title) || '').slice(0, 120);
       if (!Array.isArray(tracks) || !tracks.length) {
         if (!seen.has(vid + ':none')) {
           seen.add(vid + ':none');
@@ -55,7 +56,7 @@
         const body = await res.text();
         if (!body || !res.ok) {
           // YouTube يعيد الملف فارغًا لطلب بلا رمز المشغّل: نطلب من الخلفية قراءة لوحة النص (نفس ما يراه المشاهد)
-          post({ kind: 'yt-empty', url: 'https://www.youtube.com/api/timedtext/' + vid + '.' + lang + '.' + kind + '.vtt', status: 0, ct: 'text/vtt', body: '' });
+          post({ kind: 'yt-empty', url: 'https://www.youtube.com/api/timedtext/' + vid + '.' + lang + '.' + kind + '.vtt', status: 0, ct: 'text/vtt', body: '', title: vtitle });
           continue;
         }
         if (res.ok && body && body.length < 2 * 1024 * 1024) {
@@ -65,6 +66,7 @@
             status: 200,
             ct: 'text/vtt',
             body,
+            title: vtitle,
           });
         }
       }
