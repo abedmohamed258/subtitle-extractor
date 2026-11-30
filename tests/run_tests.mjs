@@ -60,6 +60,13 @@ const ibnm = await import(path.join(ROOT, "core/ibn.js"));
 let retryN = 0, retryM = 0;
 const retryR = await ibnm.retryAsync(async () => { retryN++; if (retryN < 3) throw new Error("timeout"); return "ok"; }, { sleep: async () => {} });
 await ibnm.retryAsync(async () => { retryM++; return { error: "لا توجد ترجمة" }; }, { shouldRetry: (x) => ibnm.isTransientError(x.error), sleep: async () => {} });
+test("edge: BOM/CRLF/خردة HTML/علامات اتجاه خفية لا تكسر المحلّل ولا تلوّث النص", () => {
+  eq(fmt.parseSubtitle("", "").length, 0);
+  eq(fmt.parseSubtitle("<html><body>Not found</body></html>", "").length, 0);
+  eq(fmt.parseSubtitle("WEBVTT\r\n\r\n00:00:01.000 --> 00:00:02.000\r\nسطر\r\n", "").length, 1);
+  const c = fmt.parseSubtitle("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n\u202Bمرحبا\u202C\u200B\n", "");
+  eq(c[0].text, "مرحبا");
+});
 test("zip + dedupe + retry + eta", () => {
   eq(zipm.crc32(new TextEncoder().encode("123456789")), 0xCBF43926);
   const z = zipm.makeZip([{ name: "a/ب.md", text: "مرحبا" }]);

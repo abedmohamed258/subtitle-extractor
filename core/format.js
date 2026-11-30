@@ -57,6 +57,7 @@ export function cleanCueText(text) {
     .replace(/<\/?[^>]+>/g, '')
     .replace(/<\d{2}:\d{2}:\d{2}\.\d{3}>/g, '')
     .replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (e) => decodeEntity(e))
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200B\uFEFF]/g, '') // علامات اتجاه/عرض صفري غير مرئية تلوّث البحث والنسخ
     .replace(/[ \t]+/g, ' ')
     .replace(/\s*\n\s*/g, '\n')
     .trim();
