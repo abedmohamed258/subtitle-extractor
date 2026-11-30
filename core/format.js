@@ -115,7 +115,7 @@ export function dedupeRolling(cues) {
     }
     const rest = words.slice(drop);
     if (!rest.length) { if (prev) prev.end = Math.max(prev.end, c.end); continue; }
-    const text = rest.join(' ');
+    const text = drop ? rest.join(' ') : c.text;
     out.push({ ...c, text });
     tail = tail.concat(rest).slice(-12);
   }
