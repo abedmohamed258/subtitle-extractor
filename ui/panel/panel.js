@@ -13,7 +13,7 @@
  */
 
 import { MSG } from '../../core/constants.js';
-import { formatDuration, cuesToMarkdown, cleanCues, AI_PROMPTS } from '../../core/format.js';
+import { formatDuration, cuesToMarkdown, cleanCues, chunkText, AI_PROMPTS } from '../../core/format.js';
 import { suggestModel, MODEL_MATRIX } from '../../core/models.js';
 import { GRADE_LABEL } from '../../core/learndash.js';
 
@@ -390,7 +390,14 @@ $('#btn-copy-ai').addEventListener('click', async () => {
   const cues = $('#opt-clean').checked ? cleanCues(track.cues) : track.cues;
   const kind = $('#ai-prompt').value;
   const md = cuesToMarkdown(cues, baseNameFromJob(job), { source: job.pageUrl });
-  await copyText((AI_PROMPTS[kind] || '') + md);
+  const size = Number($('#ai-chunk').value) || 0;
+  const parts = chunkText(md, size);
+  const key = baseNameFromJob(job) + '|' + size + '|' + md.length;
+  if (state.aiKey !== key) { state.aiKey = key; state.aiPart = 0; }
+  const i = state.aiPart % parts.length;
+  const head = parts.length > 1 ? `[الجزء ${i + 1} من ${parts.length}] ` + (i === 0 ? 'سألصق لك نصًا طويلًا على أجزاء، لا تردّ قبل آخر جزء.\n\n' : '\n') : '';
+  await copyText((i === 0 ? (AI_PROMPTS[kind] || '') : '') + head + parts[i]);
+  if (parts.length > 1) { toast(`نُسخ الجزء ${i + 1} من ${parts.length}، اضغط مرة أخرى للتالي`); state.aiPart = i + 1; }
 });
 
 $('#btn-nb-audio').addEventListener('click', async () => {

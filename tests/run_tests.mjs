@@ -54,6 +54,14 @@ id-1
 <v محمد>السلام عليكم <00:00:05.000>ورحمة الله
 `;
 
+test("chunkText: يقسم عند الأسطر ولا يفقد نصًا ولا يتجاوز الحد", () => {
+  const t = ("سطر ".repeat(30) + "\n").repeat(40);
+  const p = fmt.chunkText(t, 500);
+  if (p.length < 2 || Math.max(...p.map((x) => x.length)) > 500) throw new Error("size");
+  if (p.join("\n").replace(/\s/g, "") !== t.replace(/\s/g, "")) throw new Error("lost");
+  eq(fmt.chunkText("abc", 0).length, 1);
+});
+
 test('parseVtt: يتجاهل NOTE/STYLE ويقرأ المؤقتات والإعدادات', () => {
   const cues = fmt.parseVtt(VTT_SAMPLE);
   eq(cues.length, 2, 'عدد المؤقتات');

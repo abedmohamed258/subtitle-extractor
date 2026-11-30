@@ -6,7 +6,7 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.16
+## Current version: 1.8.17
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
@@ -173,3 +173,6 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 
 ## v1.8.16
 - زر "تصدير المكتبة كلها (Markdown)" في الإعدادات: ملف واحد مجمّع حسب الكورس.
+
+## v1.8.17
+- نسخ للـ AI على أجزاء (12 أو 30 ألف حرف): كل ضغطة تنسخ الجزء التالي مع ترقيمه، التعليمات في الجزء الأول فقط.

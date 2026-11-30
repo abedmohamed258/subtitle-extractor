@@ -183,6 +183,11 @@
             <option value="translate">تعليمات: ترجمة للعربية</option>
             <option value="none">بدون تعليمات</option>
           </select>
+          <select id="ai-chunk" class="tiny" aria-label="حجم الجزء" style="min-width:90px">
+            <option value="0">كامل</option>
+            <option value="12000">أجزاء 12 ألف حرف</option>
+            <option value="30000">أجزاء 30 ألف حرف</option>
+          </select>
           <button class="btn btn-ghost btn-sm" id="btn-copy-ai">نسخ Markdown للـ AI</button>
         </div>
         <button class="btn btn-primary btn-block" id="btn-download-subs" style="margin-top:12px">
@@ -203,7 +208,7 @@
     </details>
 
     <div class="tiny faint center" style="padding:2px 0 6px">
-      يعمل حصريًا على المحتوى المشترك به · لا يرسل أي بيانات لأي خادم · v<span id="app-ver">1.8.16</span>
+      يعمل حصريًا على المحتوى المشترك به · لا يرسل أي بيانات لأي خادم · v<span id="app-ver">1.8.17</span>
     </div>
   </main>
 

@@ -292,3 +292,24 @@ export function formatDuration(sec) {
   const pad = (n) => String(n).padStart(2, '0');
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
+
+/** يقسّم النص إلى أجزاء لا تتجاوز maxChars عند حدود الأسطر. maxChars<=0 يعني جزءًا واحدًا. */
+export function chunkText(text, maxChars) {
+  const s = String(text || '');
+  if (!maxChars || maxChars <= 0 || s.length <= maxChars) return [s];
+  const parts = [];
+  let cur = '';
+  for (let line of s.split('\n')) {
+    while (line.length > maxChars) {
+      if (cur) { parts.push(cur); cur = ''; }
+      let cut = line.lastIndexOf(' ', maxChars);
+      if (cut < maxChars * 0.5) cut = maxChars;
+      parts.push(line.slice(0, cut));
+      line = line.slice(cut).trimStart();
+    }
+    if (cur.length + line.length + 1 > maxChars) { parts.push(cur); cur = line; }
+    else cur = cur ? cur + '\n' + line : line;
+  }
+  if (cur) parts.push(cur);
+  return parts;
+}
