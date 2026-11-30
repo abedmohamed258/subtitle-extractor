@@ -10,7 +10,7 @@
   <main class="wrap">
     <header class="opt-header">
       <h1>الإعدادات</h1>
-      <span class="chip">SubExtract v<span id="app-ver">1.8.24</span></span>
+      <span class="chip">SubExtract v<span id="app-ver">1.8.25</span></span>
     </header>
 
     <section class="card">
@@ -80,6 +80,15 @@
       <div class="card-title">إعدادات لكل موقع</div>
       <p class="small muted">اترك الخيار على «افتراضي» ليتبع الإعدادات العامة أعلاه. تُطبّق على الفقاعة واللوحة والتنزيل داخل هذا الموقع فقط.</p>
       <div id="site-rows"></div>
+    </section>
+
+    <section class="card" id="video-card">
+      <div class="card-title">التحكم في الفيديو (السرعة والصوت)</div>
+      <p class="small muted">القيم هنا تُحفظ محليًا وتُطبَّق تلقائيًا على الفيديو في المنصات المدعومة. تركها فارغة = لا نغيّر شيئًا. رفع الصوت متوقف افتراضيًا ويحتاج نقرة داخل الفيديو، ولا يعمل مع الفيديو المحمي.</p>
+      <div class="opt-row"><div class="grow"><b class="small">السرعة العامة (0.25 إلى 4)</b></div><input id="vd-speed" class="select" type="number" min="0.25" max="4" step="0.01" placeholder="بدون" style="width:90px" /></div>
+      <div class="opt-row"><div class="grow"><b class="small">رفع الصوت العام (100 إلى 300%)</b></div><input id="vd-boost" class="select" type="number" min="100" max="300" step="1" placeholder="متوقف" style="width:90px" /></div>
+      <div class="small muted" style="margin:8px 0 4px">إعدادات محفوظة لمواقع محددة</div>
+      <div id="vd-sites"></div>
     </section>
 
     <section class="card" id="lib-card">

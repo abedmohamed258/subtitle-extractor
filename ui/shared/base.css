@@ -490,3 +490,7 @@ details.alts[open] > summary { border-bottom: 1px dashed var(--border); }
 .alt-row { padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .alt-row:last-child { border-bottom: 0; }
 details.alts > .cand { margin: 8px; }
+
+#more-tools > summary { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+#more-tools > summary .tiny { font-weight: 400; }
+#more-tools[open] > summary .chev { transform: rotate(-90deg); }
