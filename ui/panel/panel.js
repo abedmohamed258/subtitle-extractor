@@ -882,3 +882,26 @@ try {
 } catch {
   /* لا شيء */
 }
+
+
+/* ============ تشخيص بنية الصفحة ============ */
+let probeJson = '';
+$('#btn-probe').addEventListener('click', async () => {
+  const res = await swSend({ type: 'probe-structure' });
+  if (!res || !res.ok) { toast('تعذّر قراءة بنية الصفحة. حدّث الصفحة وأعد المحاولة.', 'err'); return; }
+  probeJson = JSON.stringify(res.data, null, 1);
+  const out = $('#probe-out');
+  out.value = probeJson; out.classList.remove('hidden');
+  $('#btn-probe-save').classList.remove('hidden'); $('#btn-probe-copy').classList.remove('hidden');
+  const n = (res.data.repeatedGroups || []).reduce((a, g) => a + g.count, 0);
+  toast('جُمعت البنية (' + n + ' عنصر مكرر). راجعها ثم احفظها.');
+});
+$('#btn-probe-save').addEventListener('click', () => {
+  if (!probeJson) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([probeJson], { type: 'application/json' }));
+  a.download = 'page-structure.json'; document.body.appendChild(a); a.click(); a.remove();
+});
+$('#btn-probe-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(probeJson); toast('تم النسخ'); } catch { $('#probe-out').select(); toast('حدّد النص وانسخه يدويًا', 'err'); }
+});

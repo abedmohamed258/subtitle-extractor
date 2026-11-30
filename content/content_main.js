@@ -227,11 +227,105 @@
     /* لا شيء */
   }
 
+
+  /* ============ 4.5) تشخيص بنية الصفحة (محلي، بدون أسرار) ============ */
+  function subexProbe() {
+    const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'INPUT', 'TEXTAREA', 'SELECT', 'FORM', 'TEMPLATE', 'LINK', 'META', 'HEAD', 'OPTION']);
+    const SAFE_ATTR = ['role', 'type', 'aria-expanded', 'aria-selected', 'aria-current', 'aria-modal', 'aria-haspopup', 'data-state', 'tabindex'];
+    const scrub = (t) => String(t || '')
+      .replace(/\S+@\S+/g, '{email}')
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}/gi, '{uuid}')
+      .replace(/\d{6,}/g, '{n}');
+    const pathOf = (h) => {
+      try {
+        const u = new URL(h, location.href);
+        const pth = u.pathname.replace(/[A-Za-z0-9_-]{24,}/g, '{id}').replace(/\d{5,}/g, '{n}');
+        return u.hostname + pth;
+      } catch { return null; }
+    };
+    const cls = (el) => [...(el.classList || [])].filter((c) => c.length <= 30 && !/\d{4,}/.test(c)).slice(0, 6).join('.');
+    const visible = (el) => {
+      if (SKIP.has(el.tagName)) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) return false;
+      const cs = getComputedStyle(el);
+      return cs.display !== 'none' && cs.visibility !== 'hidden';
+    };
+    const ownText = (el) => {
+      let t = '';
+      for (const n of el.childNodes) if (n.nodeType === 3) t += n.nodeValue + ' ';
+      return scrub(t.replace(/\s+/g, ' ').trim()).slice(0, 70);
+    };
+    const desc = (el, depth) => {
+      const o = { t: el.tagName.toLowerCase() };
+      const c = cls(el); if (c) o.c = c;
+      for (const a of SAFE_ATTR) { const v = el.getAttribute && el.getAttribute(a); if (v != null && v.length <= 20) (o.a ||= {})[a] = v; }
+      if (el.tagName === 'A' && el.getAttribute('href')) o.href = pathOf(el.getAttribute('href'));
+      if (el.tagName === 'IFRAME') { const src = el.getAttribute('src'); o.src = src ? pathOf(src) : null; }
+      if (el.tagName === 'IMG') o.img = true;
+      const x = ownText(el); if (x) o.x = x;
+      if (depth > 0) {
+        const kids = [...el.children].filter(visible).slice(0, 8);
+        if (kids.length) o.k = kids.map((k) => desc(k, depth - 1));
+      }
+      return o;
+    };
+    const chain = (el) => {
+      const out = []; let n = el;
+      for (let i = 0; n && n !== document.body && i < 6; i++, n = n.parentElement) out.unshift(n.tagName.toLowerCase() + (cls(n) ? '.' + cls(n) : ''));
+      return out.join(' > ');
+    };
+    const sig = (el) => el.tagName + '.' + cls(el);
+    const groups = [];
+    const all = document.body ? document.body.querySelectorAll('*') : [];
+    let scanned = 0;
+    for (const parent of all) {
+      if (++scanned > 6000) break;
+      if (SKIP.has(parent.tagName) || parent.children.length < 3) continue;
+      const bySig = new Map();
+      for (const k of parent.children) {
+        if (SKIP.has(k.tagName)) continue;
+        const arr = bySig.get(sig(k)) || []; arr.push(k); bySig.set(sig(k), arr);
+      }
+      for (const arr of bySig.values()) {
+        if (arr.length < 3) continue;
+        const vis = arr.filter(visible);
+        const withText = vis.filter((k) => (k.innerText || '').trim().length > 2);
+        if (withText.length >= 3) groups.push({ parent, items: withText });
+      }
+    }
+    groups.sort((a, b) => b.items.length - a.items.length);
+    const picked = [];
+    for (const g of groups) {
+      if (picked.length >= 4) break;
+      if (picked.some((p) => p.parent.contains(g.parent) || g.parent.contains(p.parent))) continue;
+      picked.push(g);
+    }
+    const dialogs = [...document.querySelectorAll('[role="dialog"],[aria-modal="true"],dialog,[class*="modal" i],[class*="popup" i]')].filter(visible);
+    const topDialogs = dialogs.filter((d) => !dialogs.some((o) => o !== d && o.contains(d))).slice(0, 2);
+    const iframes = [...document.querySelectorAll('iframe')].map((f) => ({ src: f.getAttribute('src') ? pathOf(f.getAttribute('src')) : null, visible: visible(f) })).slice(0, 12);
+    return {
+      kind: 'subex-structure-probe', v: 1,
+      page: { host: location.hostname, path: pathOf(location.href), title: scrub(document.title).slice(0, 70), spa: !!(window.__NUXT__ || window.__NEXT_DATA__ || document.getElementById('__nuxt') || document.getElementById('__next') || document.getElementById('app')) },
+      repeatedGroups: picked.map((g) => ({
+        container: chain(g.parent), count: g.items.length,
+        labels: g.items.slice(0, 120).map((k) => scrub((k.innerText || '').replace(/\s+/g, ' ').trim()).slice(0, 70)),
+        sampleFirst: desc(g.items[0], 4), sampleLast: desc(g.items[g.items.length - 1], 4),
+      })),
+      openDialogs: topDialogs.map((d) => ({ container: chain(d), tree: desc(d, 6) })),
+      iframes,
+    };
+  }
+
   /* ============ 5) رسائل الخلفية والواجهة ============ */
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || typeof msg !== 'object') return false;
     if (msg.type === 'open-panel' && isTop) {
       injectPanel(true);
+      return false;
+    }
+    if (msg.type === 'subex-probe' && isTop) {
+      try { sendResponse({ ok: true, data: subexProbe() }); } catch (e) { sendResponse({ ok: false, error: String(e && e.message || e).slice(0, 120) }); }
       return false;
     }
     if (msg.type === 'candidates-updated' && isTop) {

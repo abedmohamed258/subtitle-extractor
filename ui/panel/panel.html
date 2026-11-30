@@ -119,6 +119,18 @@
       </div>
     </section>
 
+    <!-- تشخيص بنية الصفحة -->
+    <section class="card" id="probe-card">
+      <div class="card-title">الصفحة لا تُقرأ؟ أرسل «بنية» القائمة فقط</div>
+      <div class="tiny muted">يجمع محليًا فقط: أسماء الوسوم والأصناف وأسماء الدروس الظاهرة ومسارات الروابط بدون المعرّفات الطويلة وبدون ?query. لا سكربتات ولا حقول مخفية ولا كوكيز ولا تخزين ولا شبكة. ستراه كاملًا قبل أن تحفظه، ولا يُرسل إلى أي مكان.</div>
+      <div class="row" style="gap:8px;margin-top:8px">
+        <button class="btn btn-ghost btn-sm" id="btn-probe">اجمع بنية الصفحة</button>
+        <button class="btn btn-ghost btn-sm hidden" id="btn-probe-save">احفظ الملف</button>
+        <button class="btn btn-ghost btn-sm hidden" id="btn-probe-copy">انسخ</button>
+      </div>
+      <textarea id="probe-out" class="hidden" readonly dir="ltr" rows="8" style="width:100%;margin-top:8px;font:11px/1.4 monospace"></textarea>
+    </section>
+
     <!-- قوائم تشغيل YouTube -->
     <section class="card" id="ytb-card">
       <div class="card-title">قائمة YouTube أو كورس ابن الأزهر (ترجماتها فقط)</div>

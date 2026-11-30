@@ -254,6 +254,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return true;
       }
 
+      case 'probe-structure': {
+        const tid = msg.tabId;
+        if (typeof tid !== 'number') { sendResponse({ ok: false, error: 'no-tab' }); return false; }
+        try {
+          chrome.tabs.sendMessage(tid, { type: 'subex-probe' }, { frameId: 0 }, (res) => {
+            void chrome.runtime.lastError;
+            sendResponse(res || { ok: false, error: 'no-response' });
+          });
+        } catch { sendResponse({ ok: false, error: 'send-failed' }); return false; }
+        return true;
+      }
+
       case 'download-subs': {
         // عديم الحالة: اللوحة ترسل المسارات والصيغة والفهرس عبر قناة الامتداد المباشرة.
         (async () => {
