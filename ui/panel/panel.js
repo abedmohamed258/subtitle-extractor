@@ -912,6 +912,7 @@ $('#btn-probe-copy').addEventListener('click', async () => {
 /* ============ التحكم بالفيديو ============ */
 const PC_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const PC_BOOSTS = [[1, 'إيقاف'], [1.5, '150%'], [2, '200%'], [3, '300%']];
+const r2 = (x) => Math.round(Number(x) * 100) / 100;
 const PC_Q_LABEL_OLD = { auto: 'تلقائي', tiny: '144p', small: '240p', medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '4K', highres: 'أعلى' };
 const pc = { prefs: {}, scope: 'site', host: '', frames: {} };
 
@@ -951,6 +952,29 @@ function pcSeg(el, items, current, onPick, disabled) {
     el.appendChild(b);
   }
 }
+let pcTimer = null;
+function pcFineSet(rangeSel, numSel, v) {
+  const r = $(rangeSel), n = $(numSel);
+  if (document.activeElement !== r) r.value = String(v);
+  if (document.activeElement !== n) n.value = String(v);
+}
+function pcBindFine() {
+  const hook = (rangeSel, numSel, key, toPref, fromInput, lo, hi) => {
+    const r = $(rangeSel), n = $(numSel);
+    const commit = (raw) => {
+      let v = Number(raw); if (!Number.isFinite(v)) return;
+      v = Math.min(hi, Math.max(lo, v));
+      r.value = String(v); if (document.activeElement !== n) n.value = String(v);
+      clearTimeout(pcTimer); pcTimer = setTimeout(() => pcSave(key, toPref(v)), 150);
+    };
+    r.addEventListener('input', () => { n.value = r.value; commit(r.value); });
+    n.addEventListener('input', () => commit(n.value));
+    n.addEventListener('change', () => { let v = Math.min(hi, Math.max(lo, Number(n.value) || lo)); n.value = String(v); r.value = String(v); commit(v); });
+  };
+  hook('#pc-speed-range', '#pc-speed-num', 'speed', (v) => r2(v), null, 0.25, 4);
+  hook('#pc-boost-range', '#pc-boost-num', 'boost', (v) => r2(v / 100), null, 100, 300);
+}
+
 function pcRender() {
   if (!$('#pc-card')) return;
   const e = pcEffective();
@@ -960,6 +984,8 @@ function pcRender() {
   else st.textContent = 'فيديو مكتشف · السرعة الحالية ' + best.speed + 'x · الدقة ' + (best.height ? best.height + 'p' : '—');
   pcSeg($('#pc-speed'), PC_SPEEDS.map((x) => [x, '\u200E' + x + 'x']), e.speed != null ? e.speed : (best ? best.speed : null), (v) => pcSave('speed', v));
   pcSeg($('#pc-boost'), PC_BOOSTS, e.boost != null ? e.boost : 1, (v) => pcSave('boost', v));
+  pcFineSet('#pc-speed-range', '#pc-speed-num', r2(e.speed != null ? e.speed : (best ? best.speed : 1)));
+  pcFineSet('#pc-boost-range', '#pc-boost-num', Math.round((e.boost != null ? e.boost : 1) * 100));
   const bn = $('#pc-boost-note');
   const bs = best && best.boost;
   let msg = 'مُوقَف افتراضيًا. يعمل بعد أول نقرة داخل الفيديو، ولا يعمل مع الفيديو المحمي بـ DRM.';
@@ -977,8 +1003,13 @@ function pcRender() {
   const qEl = $('#pc-quality'); const qn = $('#pc-quality-note');
   if (q && q.kind === 'adapter' && q.available && q.available.length) {
     const cur = e.quality == null ? 'auto' : e.quality;
-    const items = [['auto', 'تلقائي'], ...q.available.map((h) => [h, h + 'p'])];
-    pcSeg(qEl, items, cur, (v) => pcSave('quality', v === 'auto' ? 'auto' : Number(v)));
+    const lv = q.available.map((x) => (typeof x === 'number' ? { h: x, b: 0 } : x));
+    const dup = new Map(); for (const x of lv) dup.set(x.h, (dup.get(x.h) || 0) + 1);
+    const items = [['auto', 'تلقائي'], ...lv.map((x) => {
+      const multi = dup.get(x.h) > 1 && x.b;
+      return [multi ? x.h + '@' + x.b : x.h, x.h + 'p' + (multi ? ' · ' + (x.b / 1e6).toFixed(2) + 'M' : '')];
+    })];
+    pcSeg(qEl, items, cur, (v) => pcSave('quality', v === 'auto' ? 'auto' : (String(v).includes('@') ? String(v) : Number(v))));
     qn.textContent = 'المشغّل: ' + q.adapter + '. المشغّل الآن: ' + (q.current ? q.current + 'p' : '—') + (q.auto ? ' (تلقائي)' : '') + '. المعروض هو الفعلي وقد يتجاهل المشغّل الطلب.' + (q.drm ? ' الفيديو محمي بـ DRM وقد يمنع المشغّل التغيير.' : '');
   } else {
     qEl.textContent = '';
@@ -998,6 +1029,7 @@ async function pcInit() {
   pc.host = pcHost();
   const key = 'pc:' + TAB_ID;
   try { pc.frames = (await chrome.storage.session.get(key))[key] || {}; } catch { pc.frames = {}; }
+  pcBindFine();
   pcRender();
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area === 'local' && ch.playerPrefs) { pc.prefs = ch.playerPrefs.newValue || {}; pcRender(); }
@@ -1010,3 +1042,12 @@ async function pcInit() {
   });
 }
 setTimeout(pcInit, 600);
+
+
+/* فتح «أدوات إضافية» تلقائيًا عندما يعمل شيء بداخلها */
+(() => {
+  const more = document.getElementById('more-tools');
+  const pr = document.getElementById('ytb-progress');
+  if (!more || !pr) return;
+  new MutationObserver(() => { if (!pr.classList.contains('hidden')) more.open = true; }).observe(pr, { attributes: true, attributeFilter: ['class'] });
+})();

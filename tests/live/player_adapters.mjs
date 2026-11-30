@@ -7,7 +7,7 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
 const files={'/lib/hls.js':L+'hls.js/dist/hls.min.js','/lib/dash.js':L+'dashjs/dist/dash.all.min.js','/lib/shaka.js':L+'shaka-player/dist/shaka-player.compiled.js','/lib/vjs.js':L+'video.js/dist/video.min.js','/lib/vjs.css':L+'video.js/dist/video-js.min.css','/lib/plyr.js':L+'plyr/dist/plyr.min.js'};
 const ct=(f)=>f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':f.endsWith('.m3u8')?'application/vnd.apple.mpegurl':f.endsWith('.mpd')?'application/dash+xml':f.endsWith('.ts')?'video/mp2t':f.endsWith('.webm')?'video/webm':f.endsWith('.m4s')||f.endsWith('.mp4')?'video/mp4':'application/octet-stream';
 const PAGES={
- hls:`<video id="v" muted autoplay width="480"></video><script src="/lib/hls.js"></script><script>window.hls=new Hls();hls.loadSource('/hls/master.m3u8');hls.attachMedia(document.getElementById('v'));</script>`,
+ hls:`<video id="v" muted autoplay width="480"></video><script src="/lib/hls.js"></script><script>window.hls=new Hls();hls.loadSource('/hls/master2.m3u8');hls.attachMedia(document.getElementById('v'));</script>`,
  dash:`<video id="v" muted autoplay width="480"></video><script src="/lib/dash.js"></script><script>window.player=dashjs.MediaPlayer().create();player.initialize(document.getElementById('v'),'/dash/manifest.mpd',true);</script>`,
  shaka:`<video id="v" muted autoplay width="480"></video><script src="/lib/shaka.js"></script><script>(async()=>{shaka.polyfill.installAll();window.player=new shaka.Player();await player.attach(document.getElementById('v'));await player.load('/dash/manifest.mpd');})();</script>`,
  videojs:`<link rel="stylesheet" href="/lib/vjs.css"><video id="v" class="video-js" muted autoplay width="480" height="270"></video><script src="/lib/vjs.js"></script><script>window.vp=videojs('v',{muted:true,autoplay:true,sources:[{src:'/hls/master.m3u8',type:'application/x-mpegURL'}]});</script>`,
@@ -48,9 +48,11 @@ for(const kind of only){
  const names=await pp.$$eval('#pc-quality .seg-b',e=>e.map(x=>x.textContent));
  const note=await pp.$eval('#pc-quality-note',e=>e.textContent);
  const exp=EXPECT[kind].map(h=>h+'p');
- ok(kind+': levels listed', exp.every(x=>names.includes(x))&&names.includes('تلقائي'), names.join()+' | '+note.slice(0,60));
- if(names.includes('480p')){
-  await pp.evaluate(()=>{[...document.querySelectorAll('#pc-quality .seg-b')].find(b=>b.textContent==='480p').click()}); await sleep(3500);
+ ok(kind+': levels listed', exp.every(x=>names.some(n=>n.startsWith(x)))&&names.includes('تلقائي'), names.join()+' | '+note.slice(0,60));
+ if(kind==='hls'){ const n480=names.filter(x=>x.startsWith('480p')); ok('hls: every level listed (two 480p variants, bitrate shown)', n480.length===2&&n480.every(x=>x.includes('M')), names.join()); }
+ if(kind==='hls'){ names.splice(0,names.length,...names.map(x=>x)); }
+ if(names.some(x=>x.startsWith('480p'))){
+  await pp.evaluate(()=>{[...document.querySelectorAll('#pc-quality .seg-b')].find(b=>b.textContent.startsWith('480p')).click()}); await sleep(3500);
   const st=await p.evaluate(STATE[kind]);
   const good={hls:st.h===480&&!st.auto,dash:st.h===480&&!st.auto,shaka:st.h===480&&!st.auto,videojs:st.h===480&&!st.auto,plyr:st.vh===480,jw:st.i===2,yt:st.q==='large'}[kind];
   ok(kind+': request reached player', good, JSON.stringify(st));

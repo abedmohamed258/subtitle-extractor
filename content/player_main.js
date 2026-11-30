@@ -14,7 +14,7 @@
   if (window.__SUBEX_PCM__) return;
   window.__SUBEX_PCM__ = true;
 
-  const YT = { tiny: 144, small: 240, medium: 360, large: 480, hd720: 720, hd1080: 1080, hd1440: 1440, hd2160: 2160, highres: 4320 };
+  const YT = { tiny: 144, small: 240, medium: 360, large: 480, hd720: 720, hd1080: 1080, hd1440: 1440, hd2160: 2160, hd2880: 2880, highres: 4320 };
   const YT_REV = Object.fromEntries(Object.entries(YT).map(([k, v]) => [v, k]));
   const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
 
@@ -50,27 +50,27 @@
   const adapters = [
     { name: 'hls.js',
       find: (v) => globals().find((o) => isHls(o) && sameVideo(o, v)),
-      levels: (p) => p.levels.map((l, i) => ({ id: i, h: num(l.height) })),
-      cur: (p) => ({ h: num((p.levels[p.currentLevel] || {}).height), auto: !!p.autoLevelEnabled }),
+      levels: (p) => p.levels.map((l, i) => ({ id: i, h: num(l.height), b: num(l.bitrate) })),
+      cur: (p) => { const l = p.levels[p.currentLevel] || {}; return { h: num(l.height), b: num(l.bitrate), auto: !!p.autoLevelEnabled }; },
       set: (p, lv) => { p.currentLevel = lv ? lv.id : -1; } },
     { name: 'dash.js',
       find: (v) => globals().find((o) => isDash(o) && sameVideo(o, v)),
-      levels: (p) => (p.getBitrateInfoListFor('video') || []).map((l, i) => ({ id: i, h: num(l.height) })),
-      cur: (p) => { const l = (p.getBitrateInfoListFor('video') || [])[p.getQualityFor('video')]; let auto = true; try { auto = !!p.getSettings().streaming.abr.autoSwitchBitrate.video; } catch { /* لا شيء */ } return { h: num(l && l.height), auto }; },
+      levels: (p) => (p.getBitrateInfoListFor('video') || []).map((l, i) => ({ id: i, h: num(l.height), b: num(l.bitrate) })),
+      cur: (p) => { const l = (p.getBitrateInfoListFor('video') || [])[p.getQualityFor('video')]; let auto = true; try { auto = !!p.getSettings().streaming.abr.autoSwitchBitrate.video; } catch { /* لا شيء */ } return { h: num(l && l.height), b: num(l && l.bitrate), auto }; },
       set: (p, lv) => { p.updateSettings({ streaming: { abr: { autoSwitchBitrate: { video: !lv } } } }); if (lv) p.setQualityFor('video', lv.id, true); } },
     { name: 'Shaka',
       find: (v) => globals().find((o) => isShaka(o) && sameVideo(o, v)),
-      levels: (p) => { const m = new Map(); for (const t of p.getVariantTracks()) if (t.height) m.set(t.height, t); return [...m.values()].map((t) => ({ id: t, h: num(t.height) })); },
-      cur: (p) => { const t = p.getVariantTracks().find((x) => x.active); let auto = true; try { auto = !!p.getConfiguration().abr.enabled; } catch { /* لا شيء */ } return { h: num(t && t.height), auto }; },
+      levels: (p) => { const m = new Map(); for (const t of p.getVariantTracks()) if (t.height) m.set(t.height + '@' + num(t.videoBandwidth || t.bandwidth), t); return [...m.values()].map((t) => ({ id: t, h: num(t.height), b: num(t.videoBandwidth || t.bandwidth) })); },
+      cur: (p) => { const t = p.getVariantTracks().find((x) => x.active); let auto = true; try { auto = !!p.getConfiguration().abr.enabled; } catch { /* لا شيء */ } return { h: num(t && t.height), b: num(t && (t.videoBandwidth || t.bandwidth)), auto }; },
       set: (p, lv) => { if (!lv) p.configure({ abr: { enabled: true } }); else { p.configure({ abr: { enabled: false } }); p.selectVariantTrack(lv.id, true); } } },
     { name: 'Video.js',
       find: (v) => { try { const vj = window.videojs; const ps = vj && (vj.getAllPlayers ? vj.getAllPlayers() : Object.values(vj.getPlayers ? vj.getPlayers() : {})); return (ps || []).find((p) => p && typeof p.qualityLevels === 'function' && (!p.tech_ || !p.el() || p.el().contains(v))); } catch { return null; } },
-      levels: (p) => { const ql = p.qualityLevels(); const m = new Map(); for (let i = 0; i < ql.length; i++) if (ql[i].height) m.set(ql[i].height, ql[i].height); return [...m.keys()].map((h) => ({ id: h, h })); },
-      cur: (p) => { const ql = p.qualityLevels(); const sel = ql[ql.selectedIndex]; let enabledN = 0; for (let i = 0; i < ql.length; i++) if (ql[i].enabled) enabledN++; return { h: num(sel && sel.height), auto: enabledN === ql.length }; },
-      set: (p, lv) => { const ql = p.qualityLevels(); for (let i = 0; i < ql.length; i++) ql[i].enabled = !lv || ql[i].height === lv.id; } },
+      levels: (p) => { const ql = p.qualityLevels(); const out = []; for (let i = 0; i < ql.length; i++) if (ql[i].height) out.push({ id: i, h: num(ql[i].height), b: num(ql[i].bitrate) }); return out; },
+      cur: (p) => { const ql = p.qualityLevels(); const sel = ql[ql.selectedIndex]; let enabledN = 0; for (let i = 0; i < ql.length; i++) if (ql[i].enabled) enabledN++; return { h: num(sel && sel.height), b: num(sel && sel.bitrate), auto: enabledN === ql.length }; },
+      set: (p, lv) => { const ql = p.qualityLevels(); for (let i = 0; i < ql.length; i++) ql[i].enabled = !lv || i === lv.id; } },
     { name: 'JW Player',
       find: () => { try { const j = window.jwplayer && window.jwplayer(); return j && typeof j.getQualityLevels === 'function' && (j.getQualityLevels() || []).length ? j : null; } catch { return null; } },
-      levels: (p) => (p.getQualityLevels() || []).map((l, i) => ({ id: i, h: num(l.height || parseInt(l.label, 10)) })).filter((l) => l.h),
+      levels: (p) => (p.getQualityLevels() || []).map((l, i) => ({ id: i, h: num(l.height || parseInt(l.label, 10)), b: num(l.bitrate) })).filter((l) => l.h),
       cur: (p) => { const q = p.getQualityLevels() || []; const i = p.getCurrentQuality(); const l = q[i] || {}; return { h: num(l.height || parseInt(l.label, 10)), auto: i === 0 && /auto/i.test(l.label || '') }; },
       set: (p, lv) => { const q = p.getQualityLevels() || []; if (!lv) { const a = q.findIndex((l) => /auto/i.test(l.label || '')); if (a >= 0) p.setCurrentQuality(a); } else p.setCurrentQuality(q.findIndex((l, i) => i === lv.id)); } },
     { name: 'Plyr',
@@ -106,9 +106,11 @@
   }
   function pickLevel(levels, target) {
     if (target === 'auto' || target == null) return null;
-    const t = Number(target); if (!t) return null;
-    const exact = levels.find((l) => l.h === t);
-    if (exact) return exact;
+    let t = target, tb = 0;
+    if (typeof t === 'string' && t.includes('@')) { const [h, bb] = t.split('@'); t = Number(h); tb = Number(bb); }
+    t = Number(t); if (!t) return null;
+    const same = levels.filter((l) => l.h === t);
+    if (same.length) return tb ? same.slice().sort((a, b) => Math.abs(a.b - tb) - Math.abs(b.b - tb))[0] : same.slice().sort((a, b) => (b.b || 0) - (a.b || 0))[0];
     const below = levels.filter((l) => l.h <= t).sort((a, b) => b.h - a.h)[0];
     return below || levels.slice().sort((a, b) => a.h - b.h)[0];
   }
@@ -123,7 +125,7 @@
     const lv = pickLevel(d.levels, wanted);
     try {
       const c = d.a.cur(d.p);
-      if (lv ? (c.h === lv.h && (!c.auto || d.a.name === 'YouTube')) : c.auto) { appliedKey = key; return; }
+      if (lv ? (c.h === lv.h && (!lv.b || !c.b || c.b === lv.b) && (!c.auto || d.a.name === 'YouTube')) : c.auto) { appliedKey = key; return; }
     } catch { /* لا شيء */ }
     if (!force && ++attempts > 3) return; // لا نُدخل المشغّل في حلقة إعادة تحميل
     try { d.a.set(d.p, lv); appliedKey = key; } catch { /* المشغّل رفض الطلب */ }
@@ -133,8 +135,9 @@
     if (!d) return;
     const out = { adapter: d.a ? d.a.name : null, levels: [], current: 0, auto: false, drm: !!d.v.mediaKeys, height: d.v.videoHeight || 0 };
     if (d.a) {
-      out.levels = [...new Set(d.levels.map((l) => l.h))].sort((a, b) => b - a);
-      try { const c = d.a.cur(d.p); out.current = c.h || d.v.videoHeight || 0; out.auto = !!c.auto; } catch { out.current = d.v.videoHeight || 0; }
+      const seen = new Set();
+      out.levels = d.levels.filter((l) => { const k = l.h + '@' + (l.b || 0); if (seen.has(k)) return false; seen.add(k); return true; }).map((l) => ({ h: l.h, b: l.b || 0 })).sort((a, b) => b.h - a.h || b.b - a.b);
+      try { const c = d.a.cur(d.p); out.current = c.h || d.v.videoHeight || 0; out.currentBitrate = c.b || 0; out.auto = !!c.auto; } catch { out.current = d.v.videoHeight || 0; }
     }
     lastAdapter = out.adapter;
     try { window.dispatchEvent(new CustomEvent('subex-pc-state', { detail: JSON.stringify(out) })); } catch { /* لا شيء */ }

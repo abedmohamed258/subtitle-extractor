@@ -6,7 +6,7 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.22
+## Current version: 1.8.23
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
@@ -203,3 +203,8 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 - Selected format is unambiguous; custom select and checkbox; flat bubble without glow; shorter empty state and diagnostic text; popup shows the host once.
 - Tests: tests/live/player_controls.mjs, tests/live/probe_structure.mjs.
 - Quality adapters (content/player_main.js): hls.js, dash.js v4, Shaka, Video.js (quality-levels), JW Player, Plyr (multi-source), YouTube. Detection uses public APIs and window-held instances only; players that keep their instance in a closed module are display-only. Pref is a height (or auto). Tests: tests/live/player_adapters.mjs.
+
+## v1.8.23
+- Speed: fine slider plus numeric input (0.25x to 4x, step 0.01) with the presets kept as shortcuts. Boost: fine slider plus input (100% to 300%, step 1%), still off by default with the limiter and DRM/CORS refusal.
+- Quality lists every level the player exposes, including several bitrates at the same height (shown as "480p · 1.50M"). Saved as a height, or height@bitrate when several share a height.
+- Panel layout: detected items first, then video controls; YouTube list, page diagnostic and audio transcription moved into one collapsible "extra tools" section (opens by itself while a YouTube list batch runs).

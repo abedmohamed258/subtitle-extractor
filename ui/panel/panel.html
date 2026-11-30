@@ -58,19 +58,6 @@
       <div class="tiny muted" id="platform-note" style="margin-top:6px"></div>
     </section>
 
-    <!-- التحكم بالفيديو -->
-    <section class="card" id="pc-card">
-      <div class="card-title">التحكم بالفيديو</div>
-      <div class="small muted" id="pc-status">لم يُكتشف فيديو في هذه الصفحة بعد.</div>
-      <div class="pc-row"><span class="pc-label">السرعة</span><div class="seg" id="pc-speed" role="group" aria-label="السرعة"></div></div>
-      <div class="pc-row"><span class="pc-label">تضخيم الصوت</span><div class="seg" id="pc-boost" role="group" aria-label="تضخيم الصوت"></div></div>
-      <div class="tiny muted" id="pc-boost-note">مُوقَف افتراضيًا. يعمل بعد أول نقرة داخل الفيديو، ولا يعمل مع الفيديو المحمي بـ DRM.</div>
-      <div class="pc-row"><span class="pc-label">الجودة</span><div class="seg" id="pc-quality" role="group" aria-label="الجودة"></div></div>
-      <div class="tiny muted" id="pc-quality-note"></div>
-      <div class="pc-row"><span class="pc-label">احفظ لـ</span><div class="seg" id="pc-scope" role="group" aria-label="نطاق الحفظ"></div></div>
-      <button class="btn btn-ghost btn-sm" id="pc-reset" style="margin-top:8px">إعادة الضبط لهذا النطاق</button>
-    </section>
-
     <!-- المرشّحون -->
     <section class="card">
       <div class="card-title">
@@ -85,6 +72,21 @@
       </div>
       <div class="chip chip-danger hidden" id="drm-banner" style="white-space:normal;line-height:1.6;margin:6px 0"></div>
       <div class="tiny faint" id="sniff-hint"></div>
+    </section>
+
+    <!-- التحكم بالفيديو -->
+    <section class="card" id="pc-card">
+      <div class="card-title">التحكم بالفيديو</div>
+      <div class="small muted" id="pc-status">لم يُكتشف فيديو في هذه الصفحة بعد.</div>
+      <div class="pc-row"><span class="pc-label">السرعة</span><div class="seg" id="pc-speed" role="group" aria-label="السرعة"></div></div>
+      <div class="pc-fine"><input type="range" id="pc-speed-range" min="0.25" max="4" step="0.01" aria-label="السرعة بدقة" /><input type="number" id="pc-speed-num" min="0.25" max="4" step="0.01" dir="ltr" aria-label="قيمة السرعة" /><span class="tiny muted">x</span></div>
+      <div class="pc-row"><span class="pc-label">تضخيم الصوت</span><div class="seg" id="pc-boost" role="group" aria-label="تضخيم الصوت"></div></div>
+      <div class="pc-fine"><input type="range" id="pc-boost-range" min="100" max="300" step="1" aria-label="التضخيم بدقة" /><input type="number" id="pc-boost-num" min="100" max="300" step="1" dir="ltr" aria-label="قيمة التضخيم" /><span class="tiny muted">%</span></div>
+      <div class="tiny muted" id="pc-boost-note">مُوقَف افتراضيًا. يعمل بعد أول نقرة داخل الفيديو، ولا يعمل مع الفيديو المحمي بـ DRM.</div>
+      <div class="pc-row"><span class="pc-label">الجودة</span><div class="seg" id="pc-quality" role="group" aria-label="الجودة"></div></div>
+      <div class="tiny muted" id="pc-quality-note"></div>
+      <div class="pc-row"><span class="pc-label">احفظ لـ</span><div class="seg" id="pc-scope" role="group" aria-label="نطاق الحفظ"></div></div>
+      <button class="btn btn-ghost btn-sm" id="pc-reset" style="margin-top:8px">إعادة الضبط لهذا النطاق</button>
     </section>
 
     <!-- سحب سابتايتل دورة كاملة -->
@@ -132,18 +134,8 @@
       </div>
     </section>
 
-    <!-- تشخيص بنية الصفحة -->
-    <section class="card" id="probe-card">
-      <div class="card-title">تشخيص الصفحة</div>
-      <div class="tiny muted">يحفظ بنية القائمة فقط (وسوم، أسماء الدروس، مسارات بلا معرّفات). تراه كاملًا قبل الحفظ، ولا يُرسل لأي مكان.</div>
-      <div class="row" style="gap:8px;margin-top:8px">
-        <button class="btn btn-ghost btn-sm" id="btn-probe">اجمع بنية الصفحة</button>
-        <button class="btn btn-ghost btn-sm hidden" id="btn-probe-save">احفظ الملف</button>
-        <button class="btn btn-ghost btn-sm hidden" id="btn-probe-copy">انسخ</button>
-      </div>
-      <textarea id="probe-out" class="hidden" readonly dir="ltr" rows="8" style="width:100%;margin-top:8px;font:11px/1.4 monospace"></textarea>
-    </section>
-
+    <details class="accordion" id="more-tools">
+      <summary>أدوات إضافية: قائمة YouTube، تشخيص الصفحة، التفريغ الصوتي</summary>
     <!-- قوائم تشغيل YouTube -->
     <section class="card" id="ytb-card">
       <div class="card-title">قائمة YouTube أو كورس ابن الأزهر (ترجماتها فقط)</div>
@@ -161,6 +153,18 @@
       <div id="ytb-result" class="small hidden" style="margin-top:8px"></div>
     </section>
 
+    <!-- تشخيص بنية الصفحة -->
+    <section class="card" id="probe-card">
+      <div class="card-title">تشخيص الصفحة</div>
+      <div class="tiny muted">يحفظ بنية القائمة فقط (وسوم، أسماء الدروس، مسارات بلا معرّفات). تراه كاملًا قبل الحفظ، ولا يُرسل لأي مكان.</div>
+      <div class="row" style="gap:8px;margin-top:8px">
+        <button class="btn btn-ghost btn-sm" id="btn-probe">اجمع بنية الصفحة</button>
+        <button class="btn btn-ghost btn-sm hidden" id="btn-probe-save">احفظ الملف</button>
+        <button class="btn btn-ghost btn-sm hidden" id="btn-probe-copy">انسخ</button>
+      </div>
+      <textarea id="probe-out" class="hidden" readonly dir="ltr" rows="8" style="width:100%;margin-top:8px;font:11px/1.4 monospace"></textarea>
+    </section>
+
     <!-- تسجيل بصوتك → Colab -->
     <section class="card" id="audio-card">
       <div class="card-title">عندك تسجيل صوتي بنفسك؟ فرّغه مجانًا</div>
@@ -170,6 +174,7 @@
         <a class="btn btn-ghost btn-sm" id="btn-open-colab" href="https://colab.research.google.com/" target="_blank" rel="noopener">2) افتح Colab ثم File ← Upload</a>
       </div>
     </section>
+    </details>
 
     <!-- نتيجة الاستخراج -->
     <section class="card hidden" id="result-card">
@@ -234,7 +239,7 @@
     </details>
 
     <div class="tiny faint center" style="padding:2px 0 6px">
-      يعمل حصريًا على المحتوى المشترك به · لا يرسل أي بيانات لأي خادم · v<span id="app-ver">1.8.22</span>
+      يعمل حصريًا على المحتوى المشترك به · لا يرسل أي بيانات لأي خادم · v<span id="app-ver">1.8.23</span>
     </div>
   </main>
 

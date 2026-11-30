@@ -18,7 +18,7 @@ const sw=await b.waitForTarget(t=>t.type()==='service_worker'&&t.url().includes(
 const tabId=await (await sw.worker()).evaluate(async()=>{const t=await chrome.tabs.query({url:'https://elabakra.com/*'});return t[0].id});
 const pp=await b.newPage();await pp.setViewport({width:420,height:900});
 await pp.goto(`chrome-extension://${id}/ui/panel/panel.html?tab=${tabId}`);await new Promise(r=>setTimeout(r,2000));
-await pp.click('#btn-probe');await new Promise(r=>setTimeout(r,1500));
+await pp.evaluate(()=>{document.getElementById('more-tools').open=true});await pp.click('#btn-probe');await new Promise(r=>setTimeout(r,1500));
 const out=await pp.$eval('#probe-out',e=>e.value);
 console.log(out.length,'chars');
 const ok=(n,c)=>console.log(c?'ok  ':'FAIL',n);

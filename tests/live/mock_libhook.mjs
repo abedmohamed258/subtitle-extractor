@@ -24,6 +24,7 @@ const bt=await p.$('.subex-bubble'); console.log('bubble',!!bt); if(bt) await bt
 await new Promise(r=>setTimeout(r,3000));
 const fr=p.frames().find(f=>f.url().includes('panel.html'));
 console.log('panel',!!fr);
+await fr.evaluate(()=>{const m=document.getElementById('more-tools');if(m)m.open=true});
 await fr.type('#ytb-url','https://www.youtube.com/playlist?list=PLtestlist12345');
 await fr.click('#btn-ytb-start');
 await new Promise(r=>setTimeout(r,8000));

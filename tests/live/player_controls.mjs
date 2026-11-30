@@ -32,6 +32,13 @@ await seg(pp,'#pc-speed','\u200E2x'); await seg(pp,'#pc-boost','200%'); await sl
 ok('speed applied 2x', await p.evaluate(()=>document.getElementById('v').playbackRate)===2);
 let note=await txt(pp,'#pc-boost-note'); ok('boost on', note.includes('200%')||note.includes('يعمل'), note);
 const stat=await txt(pp,'#pc-status'); ok('status shows 2x', stat.includes('\u200E2x')||stat.includes('2'), stat);
+await pp.evaluate(()=>{const n=document.querySelector('#pc-speed-num');n.value='1.76';n.dispatchEvent(new Event('input',{bubbles:true}));}); await sleep(1200);
+ok('fine speed 1.76 applied', Math.abs(await p.evaluate(()=>document.getElementById('v').playbackRate)-1.76)<0.001, String(await p.evaluate(()=>document.getElementById('v').playbackRate)));
+await pp.evaluate(()=>{const r=document.querySelector('#pc-speed-range');r.value='1.77';r.dispatchEvent(new Event('input',{bubbles:true}));}); await sleep(1200);
+ok('fine speed via slider 1.77', Math.abs(await p.evaluate(()=>document.getElementById('v').playbackRate)-1.77)<0.001);
+await pp.evaluate(()=>{const r=document.querySelector('#pc-boost-range');r.value='175';r.dispatchEvent(new Event('input',{bubbles:true}));}); await sleep(1500);
+ok('fine boost 175%', (await txt(pp,'#pc-boost-note')).includes('175%'), await txt(pp,'#pc-boost-note'));
+await seg(pp,'#pc-speed','\u200E2x'); await seg(pp,'#pc-boost','200%'); await sleep(800);
 await pp.screenshot({path:'/tmp/pt/v_pc_panel.png'});
 ok('graph has MediaElementSource+Gain+Compressor', ['MediaElementAudioSource','Gain','DynamicsCompressor'].every(t=>nodes.includes(t)), nodes.join());
 // persistence after reload
