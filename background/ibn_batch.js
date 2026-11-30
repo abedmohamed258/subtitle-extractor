@@ -4,7 +4,7 @@
  * ترجمات فقط: لا تنزيل فيديو ولا تجاوز حماية.
  */
 import { buildPlaylistMarkdown } from '../core/ytplaylist.js';
-import { parseIbnCourseUrl, classifyIbnPlayer, ibnCollectLessonsInPage, arabicError } from '../core/ibn.js';
+import { parseIbnCourseUrl, classifyIbnPlayer, ibnCollectLessonsInPage, arabicError, retryAsync, etaSeconds, isTransientError } from '../core/ibn.js';
 import { safeFileName } from '../core/learndash.js';
 import { libPut, libCuesForVideo } from '../core/library.js';
 import { fetchYtCaptions } from './yt_batch.js';
@@ -46,10 +46,10 @@ async function readPlayerSrc(tabId) {
   return { kind: 'other' };
 }
 
-export async function runIbnBatch(input, onUpdate, { politenessMs = 600 } = {}) {
+export async function runIbnBatch(input, onUpdate, { politenessMs = 600, retryMs = 1500 } = {}) {
   const course = parseIbnCourseUrl(input);
   const id = 'ibn-' + Date.now().toString(36);
-  const state = { id, kind: 'ibn', phase: 'list', lessonsDone: 0, lessonsTotal: 0, current: null, results: [], counts: { withSubs: 0, withoutSubs: 0, failed: 0 }, files: [] };
+  const state = { id, kind: 'ibn', phase: 'list', lessonsDone: 0, lessonsTotal: 0, current: null, results: [], counts: { withSubs: 0, withoutSubs: 0, failed: 0 }, files: [], startedAt: Date.now(), etaSec: null };
   const push = () => onUpdate && onUpdate(JSON.parse(JSON.stringify(state)));
   if (!course) { state.phase = 'error'; state.error = 'رابط الكورس غير مفهوم (المتوقع ibnalazhar.com/userprofile/courses/course/رقم)'; push(); return state; }
   try {
@@ -72,11 +72,12 @@ export async function runIbnBatch(input, onUpdate, { politenessMs = 600 } = {}) 
       push();
       const entry = { title: l.title, url: l.url, cues: null, error: null };
       try {
-        const player = await withTab(l.url, readPlayerSrc);
+        const onRetry = () => { state.counts.retried = (state.counts.retried || 0) + 1; push(); };
+        const player = await retryAsync(() => withTab(l.url, readPlayerSrc), { onRetry, baseMs: retryMs });
         if (player.kind === 'youtube') {
           const saved = await libCuesForVideo(player.videoId).catch(() => null); // استئناف: ما سُحب قبل الإيقاف لا يُعاد سحبه
-          if (saved) { entry.cues = saved.cues; entry.source = 'المكتبة (محفوظ سابقًا)'; entry.duration = saved.duration || undefined; state.counts.withSubs++; state.counts.resumed = (state.counts.resumed || 0) + 1; entries.push(entry); state.results.push({ lessonTitle: entry.title, cuesCount: entry.cues.length, source: entry.source, error: null, hasCues: true }); state.lessonsDone = i + 1; push(); continue; }
-          const yt = await fetchYtCaptions(player.videoId);
+          if (saved) { entry.cues = saved.cues; entry.source = 'المكتبة (محفوظ سابقًا)'; entry.duration = saved.duration || undefined; state.counts.withSubs++; state.counts.resumed = (state.counts.resumed || 0) + 1; entries.push(entry); state.results.push({ lessonTitle: entry.title, cuesCount: entry.cues.length, source: entry.source, error: null, hasCues: true }); state.lessonsDone = i + 1; state.etaSec = etaSeconds(state.startedAt, state.lessonsDone, state.lessonsTotal); push(); continue; }
+          const yt = await retryAsync(() => fetchYtCaptions(player.videoId), { onRetry, baseMs: retryMs, shouldRetry: (r) => !r.cues && isTransientError(r.error) });
           if (yt.duration) entry.duration = yt.duration;
           if (yt.cues) {
             entry.cues = yt.cues; entry.source = yt.source; state.counts.withSubs++;
@@ -92,7 +93,7 @@ export async function runIbnBatch(input, onUpdate, { politenessMs = 600 } = {}) 
       }
       entries.push(entry);
       state.results.push({ lessonTitle: entry.title, cuesCount: entry.cues ? entry.cues.length : 0, source: entry.source || null, error: entry.error, hasCues: !!entry.cues });
-      state.lessonsDone = i + 1;
+      state.lessonsDone = i + 1; state.etaSec = etaSeconds(state.startedAt, state.lessonsDone, state.lessonsTotal);
       push();
       await new Promise((r) => setTimeout(r, politenessMs));
     }

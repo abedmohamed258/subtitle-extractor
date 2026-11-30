@@ -420,7 +420,7 @@ $('#btn-ytb-stop').addEventListener('click', () => swSend({ type: MSG.YT_BATCH_S
 function renderYtBatch(b) {
   ytbId = b.id;
   const total = b.lessonsTotal || 0, done = b.lessonsDone || 0;
-  $('#ytb-chip').textContent = done + '/' + total;
+  $('#ytb-chip').textContent = done + '/' + total + (b.etaSec ? ' · متبقي ~' + (b.etaSec >= 90 ? Math.round(b.etaSec / 60) + ' د' : b.etaSec + ' ث') : '') + (b.counts && b.counts.retried ? ' · إعادة ' + b.counts.retried : '');
   $('#ytb-bar').style.width = (total ? Math.round((done / total) * 100) : 0) + '%';
   $('#ytb-current').textContent = b.current ? b.current.lessonTitle : '';
   const names = { list: 'جلب القائمة', video: 'سحب الترجمات', export: 'التصدير', done: 'اكتمل', cancelled: 'أُوقف', error: 'فشل' };

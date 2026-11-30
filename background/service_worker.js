@@ -369,7 +369,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case MSG.YT_BATCH_START: {
         if (tabId == null) { sendResponse({ error: 'no-tab' }); return false; }
         const broadcast = (batch) => pushToPanel(tabId, { type: 'panel-push', msg: { type: MSG.BATCH_UPDATE, batch } });
-        (parseIbnCourseUrl(msg.url) ? runIbnBatch : runYtBatch)(String(msg.url || ''), broadcast, msg.fast ? { politenessMs: 0 } : undefined)
+        (parseIbnCourseUrl(msg.url) ? runIbnBatch : runYtBatch)(String(msg.url || ''), broadcast, msg.fast ? { politenessMs: 0, retryMs: 50 } : undefined)
           .then((state) => { if (msg.awaitResult) sendResponse({ batch: state }); })
           .catch((e) => { if (msg.awaitResult) sendResponse({ error: String((e && e.message) || e) }); });
         if (msg.awaitResult) return true;

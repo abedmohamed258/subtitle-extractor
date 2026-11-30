@@ -4,7 +4,8 @@
 
 import { MSG, STORE, DEFAULT_SETTINGS } from '../../core/constants.js';
 import { SITE_DOMAINS, sanitizeSites } from '../../core/settings.js';
-import { searchEntries, hitUrl, stampLabel, libAll, libCount, libClear, libToMarkdown } from '../../core/library.js';
+import { searchEntries, hitUrl, stampLabel, libAll, libCount, libClear, libToMarkdown, libToZipFiles } from '../../core/library.js';
+import { makeZip } from '../../core/zip.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -259,4 +260,15 @@ $('#lib-export').addEventListener('click', async () => {
   const a = document.createElement('a');
   a.href = url; a.download = 'library.md'; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+});
+
+$('#lib-zip').addEventListener('click', async () => {
+  const entries = await libAll();
+  if (!entries.length) { $('#lib-stat').textContent = 'المكتبة فارغة، لا شيء للتصدير.'; return; }
+  const files = libToZipFiles(entries, { naming: $('#lib-naming').value });
+  const url = URL.createObjectURL(new Blob([makeZip(files)], { type: 'application/zip' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = 'library.zip'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  $('#lib-stat').textContent = 'صُدّر ' + files.length + ' ملف في library.zip';
 });

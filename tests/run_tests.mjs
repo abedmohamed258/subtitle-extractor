@@ -54,6 +54,22 @@ id-1
 <v محمد>السلام عليكم <00:00:05.000>ورحمة الله
 `;
 
+const zipm = await import(path.join(ROOT, "core/zip.js"));
+const libm = await import(path.join(ROOT, "core/library.js"));
+const ibnm = await import(path.join(ROOT, "core/ibn.js"));
+let retryN = 0, retryM = 0;
+const retryR = await ibnm.retryAsync(async () => { retryN++; if (retryN < 3) throw new Error("timeout"); return "ok"; }, { sleep: async () => {} });
+await ibnm.retryAsync(async () => { retryM++; return { error: "لا توجد ترجمة" }; }, { shouldRetry: (x) => ibnm.isTransientError(x.error), sleep: async () => {} });
+test("zip + dedupe + retry + eta", () => {
+  eq(zipm.crc32(new TextEncoder().encode("123456789")), 0xCBF43926);
+  const z = zipm.makeZip([{ name: "a/ب.md", text: "مرحبا" }]);
+  eq(z[0], 0x50); eq(z[1], 0x4b);
+  const E = (t, v, a) => ({ title: t, course: "c", videoId: v, addedAt: a, lines: ["5\tx"] });
+  eq(libm.dedupeEntries([E("t", "a", 1), E("t", "a", 2), E("u", "b", 3)]).length, 2);
+  eq(libm.libToZipFiles([E("t", "a", 1), E("u", "b", 3)]).map((f) => f.name).join("|"), "c/01 - t.md|c/02 - u.md");
+  eq(retryR, "ok"); eq(retryN, 3); eq(retryM, 1);
+  eq(ibnm.etaSeconds(1000, 2, 10, 21000), 80);
+});
 test("chunkText: يقسم عند الأسطر ولا يفقد نصًا ولا يتجاوز الحد", () => {
   const t = ("سطر ".repeat(30) + "\n").repeat(40);
   const p = fmt.chunkText(t, 500);

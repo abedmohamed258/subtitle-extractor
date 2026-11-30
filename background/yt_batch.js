@@ -8,7 +8,7 @@ import {
 } from '../core/ytplaylist.js';
 import { safeFileName } from '../core/learndash.js';
 import { libPut } from '../core/library.js';
-import { arabicError } from '../core/ibn.js';
+import { arabicError, retryAsync, etaSeconds, isTransientError } from '../core/ibn.js';
 import { fetchYtTranscriptPanel } from './yt_panel.js';
 import { fetchText, downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 
@@ -51,12 +51,12 @@ export function cancelYtBatch(id) {
   return true;
 }
 
-export async function runYtBatch(input, onUpdate, { politenessMs = 400 } = {}) {
+export async function runYtBatch(input, onUpdate, { politenessMs = 400, retryMs = 1500 } = {}) {
   const listId = parsePlaylistId(input);
   const id = 'ytb-' + Date.now().toString(36);
   const state = {
     id, kind: 'yt', phase: 'list', lessonsDone: 0, lessonsTotal: 0, current: null,
-    results: [], counts: { withSubs: 0, withoutSubs: 0, failed: 0 }, files: [],
+    results: [], counts: { withSubs: 0, withoutSubs: 0, failed: 0 }, files: [], startedAt: Date.now(), etaSec: null,
   };
   const push = () => onUpdate && onUpdate(JSON.parse(JSON.stringify(state)));
   if (!listId) {
@@ -83,7 +83,7 @@ export async function runYtBatch(input, onUpdate, { politenessMs = 400 } = {}) {
       push();
       const entry = { title: v.title, url: watchUrl(v.id), cues: null, error: null };
       try {
-        const yt = await fetchYtCaptions(v.id);
+        const yt = await retryAsync(() => fetchYtCaptions(v.id), { baseMs: retryMs, onRetry: () => { state.counts.retried = (state.counts.retried || 0) + 1; push(); }, shouldRetry: (r) => !r.cues && isTransientError(r.error) });
         if (yt.title) entry.title = yt.title;
         if (yt.duration) entry.duration = yt.duration;
         if (yt.cues) { entry.cues = yt.cues; entry.source = yt.source; state.counts.withSubs++; libPut({ title: entry.title, course: pl.title, url: entry.url, videoId: v.id, source: yt.source, duration: yt.duration, cues: yt.cues }).catch(() => {}); }
@@ -97,7 +97,7 @@ export async function runYtBatch(input, onUpdate, { politenessMs = 400 } = {}) {
       }
       entries.push(entry);
       state.results.push({ lessonTitle: entry.title, cuesCount: entry.cues ? entry.cues.length : 0, source: entry.source || null, error: entry.error, hasCues: !!entry.cues });
-      state.lessonsDone = i + 1;
+      state.lessonsDone = i + 1; state.etaSec = etaSeconds(state.startedAt, state.lessonsDone, state.lessonsTotal);
       push();
       await new Promise((r) => setTimeout(r, politenessMs));
     }

@@ -6,7 +6,7 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.17
+## Current version: 1.8.18
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
@@ -18,6 +18,8 @@ Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-ver
 
 **Verified (real Chrome, scripted)**: batch flows, stop/resume, error paths, persistence, in-place upgrade from 1.8.3, export formats on 71 real transcripts, UI screenshots. The Ibn Al-Azhar lesson discovery was also run unchanged on the real site.
 **Not verified without the real sites**: the extension itself on real youtube.com / course pages (tests use local mock servers shaped like them), the real YouTube language menu, 100-lesson runs.
+
+More: auto-retry on transient failures in batches, ETA and retry count in the progress chip, library export as one .md or a ZIP (one file per lesson, optional numbered names, duplicates merged), chunked copy for AI chat. Web version plan: [`docs/WEB_PLAN.md`](docs/WEB_PLAN.md).
 
 Tests: `node tests/run_tests.mjs` (unit) and the real-Chrome scripts in `tests/live/` (need puppeteer-core and Chrome).
 
@@ -176,3 +178,7 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 
 ## v1.8.17
 - نسخ للـ AI على أجزاء (12 أو 30 ألف حرف): كل ضغطة تنسخ الجزء التالي مع ترقيمه، التعليمات في الجزء الأول فقط.
+
+## v1.8.18
+- إعادة محاولة تلقائية (حتى 3) للأخطاء المؤقتة في دفعات YouTube وابن الأزهر، وعرض الوقت المتبقي وعدد الإعادات.
+- تصدير ZIP للمكتبة (مجلد لكل كورس، ملف لكل درس) مع خيار الترقيم، ودمج المكرر. خطة الويب في docs/WEB_PLAN.md.

@@ -144,3 +144,38 @@ export function libToMarkdown(entries) {
   }
   return out.join('\n');
 }
+
+/** يزيل التكرار: نفس videoId أو نفس (الكورس + العنوان بعد التوحيد)؛ يُبقي الأحدث. */
+export function dedupeEntries(entries) {
+  const best = new Map();
+  for (const e of entries) {
+    const k = e.videoId ? 'v:' + e.videoId : 't:' + normalizeText(e.course) + '|' + normalizeText(e.title);
+    const cur = best.get(k);
+    if (!cur || (e.addedAt || 0) >= (cur.addedAt || 0)) best.set(k, e);
+  }
+  return [...best.values()];
+}
+
+const safeName = (s) => String(s || '').replace(/[\\/:*?"<>|\u0000-\u001F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'بدون عنوان';
+
+/** ملفات ZIP: مجلد لكل كورس، ملف .md لكل درس. naming: 'numbered' (01 - عنوان) أو 'title'. */
+export function libToZipFiles(entries, { naming = 'numbered' } = {}) {
+  const byCourse = new Map();
+  for (const e of dedupeEntries(entries).sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0))) {
+    const c = safeName(e.course || 'بدون كورس');
+    if (!byCourse.has(c)) byCourse.set(c, []);
+    byCourse.get(c).push(e);
+  }
+  const files = [];
+  for (const [course, list] of byCourse) {
+    const used = new Set();
+    list.forEach((e, i) => {
+      let base = (naming === 'numbered' ? String(i + 1).padStart(2, '0') + ' - ' : '') + safeName(e.title);
+      while (used.has(base)) base += '_';
+      used.add(base);
+      const body = ['# ' + (e.title || ''), e.url || '', ''].concat((e.lines || []).map((l) => { const k = l.indexOf('\t'); return '[' + stampLabel(Number(l.slice(0, k))) + '] ' + l.slice(k + 1); })).join('\n');
+      files.push({ name: course + '/' + base + '.md', text: body });
+    });
+  }
+  return files;
+}

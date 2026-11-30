@@ -59,3 +59,32 @@ export function arabicError(e) {
   if (/timeout|timed out/i.test(m)) return 'انتهت المهلة قبل اكتمال تحميل الصفحة. أعد المحاولة.';
   return 'خطأ غير متوقع' + (m ? ' (' + m.slice(0, 80) + ')' : '');
 }
+
+/** أخطاء مؤقتة تستحق إعادة المحاولة (شبكة/مهلة/ضغط)، لا غياب الترجمة. */
+export function isTransientError(msg) {
+  const m = String(msg || '');
+  if (!m) return false;
+  if (/^(لا توجد|ترجمة فارغة|غير متاح|لم أجد مشغّلًا|مسار ترجمة غير متوقع)/.test(m)) return false;
+  return /تعذر|تعذّر|مهلة|timeout|timed out|fetch|network|HTTP (429|5\d\d)|No tab|Receiving end|frame was removed|خطأ غير متوقع/i.test(m);
+}
+
+/** يعيد تشغيل fn حتى tries مرات. fn يرجع نتيجة؛ shouldRetry(result) أو الاستثناء يحدد الإعادة. onRetry(attempt). */
+export async function retryAsync(fn, { tries = 3, baseMs = 1500, shouldRetry = () => false, onRetry = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  let last, err;
+  for (let a = 1; a <= tries; a++) {
+    err = null;
+    try { last = await fn(a); } catch (e) { err = e; last = undefined; }
+    const again = err ? isTransientError((err && err.message) || err) : shouldRetry(last);
+    if (!again || a === tries) break;
+    if (onRetry) onRetry(a);
+    await sleep(baseMs * a);
+  }
+  if (err) throw err;
+  return last;
+}
+
+/** الوقت المتبقي بالثواني: متوسط ما مضى على كل درس منجز. null قبل أول درس. */
+export function etaSeconds(startedAt, done, total, now = Date.now()) {
+  if (!done || !startedAt || total <= done) return done && total <= done ? 0 : null;
+  return Math.round(((now - startedAt) / done) * (total - done) / 1000);
+}
