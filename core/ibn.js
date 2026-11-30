@@ -74,7 +74,7 @@ export async function retryAsync(fn, { tries = 3, baseMs = 1500, shouldRetry = (
   for (let a = 1; a <= tries; a++) {
     err = null;
     try { last = await fn(a); } catch (e) { err = e; last = undefined; }
-    const again = err ? isTransientError((err && err.message) || err) : shouldRetry(last);
+    const again = err ? isTransientError((err && err.message) || err) : shouldRetry(last, a);
     if (!again || a === tries) break;
     if (onRetry) onRetry(a);
     await sleep(baseMs * a);

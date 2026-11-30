@@ -73,7 +73,7 @@ export async function runIbnBatch(input, onUpdate, { politenessMs = 600, retryMs
       const entry = { title: l.title, url: l.url, cues: null, error: null };
       try {
         const onRetry = () => { state.counts.retried = (state.counts.retried || 0) + 1; push(); };
-        const player = await retryAsync(() => withTab(l.url, readPlayerSrc), { onRetry, baseMs: retryMs });
+        const player = await retryAsync(() => withTab(l.url, readPlayerSrc), { onRetry, baseMs: retryMs, tries: 3, shouldRetry: (r, a) => r.kind === 'other' && a < 2 });
         if (player.kind === 'youtube') {
           const saved = await libCuesForVideo(player.videoId).catch(() => null); // استئناف: ما سُحب قبل الإيقاف لا يُعاد سحبه
           if (saved) { entry.cues = saved.cues; entry.source = 'المكتبة (محفوظ سابقًا)'; entry.duration = saved.duration || undefined; state.counts.withSubs++; state.counts.resumed = (state.counts.resumed || 0) + 1; entries.push(entry); state.results.push({ lessonTitle: entry.title, cuesCount: entry.cues.length, source: entry.source, error: null, hasCues: true }); state.lessonsDone = i + 1; state.etaSec = etaSeconds(state.startedAt, state.lessonsDone, state.lessonsTotal); push(); continue; }
