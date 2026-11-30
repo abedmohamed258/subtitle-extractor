@@ -254,6 +254,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return true;
       }
 
+      case 'pc-status': {
+        const tid = sender && sender.tab && sender.tab.id;
+        if (typeof tid !== 'number' || !msg.status || typeof msg.status !== 'object') return false;
+        (async () => {
+          try {
+            const key = 'pc:' + tid;
+            const cur = (await chrome.storage.session.get(key))[key] || {};
+            const fid = String(sender.frameId || 0);
+            cur[fid] = { ...msg.status, at: Date.now() };
+            await chrome.storage.session.set({ [key]: cur });
+          } catch { /* اختياري */ }
+        })();
+        return false;
+      }
+
       case 'probe-structure': {
         const tid = msg.tabId;
         if (typeof tid !== 'number') { sendResponse({ ok: false, error: 'no-tab' }); return false; }

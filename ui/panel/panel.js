@@ -187,6 +187,8 @@ function renderStatus(st) {
     return;
   }
   $('#page-title').textContent = st.context.title || st.context.url;
+  window.__pcUrl = st.context.url || '';
+  if (typeof pcRender === 'function') setTimeout(pcRender, 0);
   if (st.platform) {
     $('#platform-name').textContent = st.platform.name;
     $('#platform-dot').style.background = st.platform.color;
@@ -905,3 +907,101 @@ $('#btn-probe-save').addEventListener('click', () => {
 $('#btn-probe-copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(probeJson); toast('تم النسخ'); } catch { $('#probe-out').select(); toast('حدّد النص وانسخه يدويًا', 'err'); }
 });
+
+
+/* ============ التحكم بالفيديو ============ */
+const PC_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+const PC_BOOSTS = [[1, 'إيقاف'], [1.5, '150%'], [2, '200%'], [3, '300%']];
+const PC_Q_LABEL = { auto: 'تلقائي', tiny: '144p', small: '240p', medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '4K', highres: 'أعلى' };
+const pc = { prefs: {}, scope: 'site', host: '', frames: {} };
+
+function pcHost() {
+  try { return new URL(window.__pcUrl || '').hostname; } catch { return ''; }
+}
+function pcEffective() {
+  const host = pc.host || pcHost();
+  const g = (pc.prefs && pc.prefs.global) || {};
+  const sv = (pc.prefs && pc.prefs.sites && pc.prefs.sites[host]) || {};
+  return { speed: sv.speed ?? g.speed ?? null, boost: sv.boost ?? g.boost ?? null, quality: sv.quality ?? g.quality ?? null };
+}
+function pcBest() {
+  let best = null;
+  for (const f of Object.values(pc.frames || {})) if (f && f.hasVideo && (!best || (f.width * f.height) > (best.width * best.height))) best = f;
+  return best;
+}
+async function pcSave(key, value) {
+  const host = pc.host || pcHost();
+  const p = pc.prefs || {};
+  p.global = p.global || {}; p.sites = p.sites || {};
+  if (pc.scope === 'global') p.global[key] = value;
+  else { if (!host) return; p.sites[host] = { ...(p.sites[host] || {}), [key]: value }; }
+  pc.prefs = p;
+  await chrome.storage.local.set({ playerPrefs: p });
+  pcRender();
+}
+function pcSeg(el, items, current, onPick, disabled) {
+  el.textContent = '';
+  for (const [val, label] of items) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'seg-b'; b.textContent = label; b.dir = 'auto';
+    const on = current != null && String(current) === String(val);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (disabled) b.disabled = true;
+    b.addEventListener('click', () => onPick(val));
+    el.appendChild(b);
+  }
+}
+function pcRender() {
+  if (!$('#pc-card')) return;
+  const e = pcEffective();
+  const best = pcBest();
+  const st = $('#pc-status');
+  if (!best) st.textContent = 'لم يُكتشف فيديو في هذه الصفحة بعد. شغّل الدرس ثم عُد هنا.';
+  else st.textContent = 'فيديو مكتشف · السرعة الحالية ' + best.speed + 'x · الدقة ' + (best.height ? best.height + 'p' : '—');
+  pcSeg($('#pc-speed'), PC_SPEEDS.map((x) => [x, '\u200E' + x + 'x']), e.speed != null ? e.speed : (best ? best.speed : null), (v) => pcSave('speed', v));
+  pcSeg($('#pc-boost'), PC_BOOSTS, e.boost != null ? e.boost : 1, (v) => pcSave('boost', v));
+  const bn = $('#pc-boost-note');
+  const bs = best && best.boost;
+  let msg = 'مُوقَف افتراضيًا. يعمل بعد أول نقرة داخل الفيديو، ولا يعمل مع الفيديو المحمي بـ DRM.';
+  if (bs) {
+    if (bs.status === 'on') msg = 'التضخيم يعمل (' + Math.round(bs.level * 100) + '%). مع حدّ يمنع التشويه.';
+    else if (bs.status === 'wait-gesture') msg = 'اضغط مرة داخل الفيديو ليبدأ التضخيم (قيد من المتصفح).';
+    else if (String(bs.status).startsWith('blocked:drm')) msg = 'غير متاح: الفيديو محمي بـ DRM والمتصفح يمنع معالجة صوته.';
+    else if (String(bs.status).startsWith('blocked:cross-origin')) msg = 'غير متاح هنا: مصدر الصوت من نطاق آخر وكان التضخيم سيُصمّت الفيديو.';
+    else if (bs.status === 'error') msg = 'تعذّر تشغيل التضخيم على هذا المشغّل.';
+    else if (bs.possible === 'nosrc') msg = 'لا يوجد مصدر فيديو مباشر بعد. شغّل الفيديو ثم أعد المحاولة.';
+    else if (bs.possible !== true && bs.possible) msg = 'قد لا يعمل هنا.';
+  }
+  bn.textContent = msg;
+  const q = best && best.quality;
+  const qEl = $('#pc-quality'); const qn = $('#pc-quality-note');
+  if (q && q.kind === 'youtube' && q.available && q.available.length) {
+    const items = [['auto', 'تلقائي'], ...q.available.filter((x) => x !== 'auto' && PC_Q_LABEL[x]).map((x) => [x, PC_Q_LABEL[x]])];
+    pcSeg(qEl, items, e.quality || 'auto', (v) => pcSave('quality', v));
+    qn.textContent = 'الجودة الحالية: ' + (PC_Q_LABEL[q.current] || q.current || '—') + '. يوتيوب قد يتجاهل الطلب أحيانًا؛ المعروض هو الفعلي.';
+  } else {
+    qEl.textContent = '';
+    qn.textContent = best ? 'هذا المشغّل لا يوفّر اختيار الجودة للإضافات. المعروض الدقة الحالية فقط: ' + (best.height ? best.height + 'p' : '—') + '.' : 'تظهر الجودة بعد اكتشاف فيديو.';
+  }
+  const host = pc.host || pcHost();
+  pcSeg($('#pc-scope'), [['site', host || 'هذا الموقع'], ['global', 'كل المواقع']], pc.scope, (v) => { pc.scope = v; pcRender(); });
+}
+async function pcInit() {
+  if (!IS_EXT || !$('#pc-card')) return;
+  const r = await chrome.storage.local.get(['playerPrefs']);
+  pc.prefs = r.playerPrefs || {};
+  pc.host = pcHost();
+  const key = 'pc:' + TAB_ID;
+  try { pc.frames = (await chrome.storage.session.get(key))[key] || {}; } catch { pc.frames = {}; }
+  pcRender();
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area === 'local' && ch.playerPrefs) { pc.prefs = ch.playerPrefs.newValue || {}; pcRender(); }
+    if (area === 'session' && ch[key]) { pc.frames = ch[key].newValue || {}; pcRender(); }
+  });
+  $('#pc-reset').addEventListener('click', async () => {
+    const p = pc.prefs || {}; const host = pc.host || pcHost();
+    if (pc.scope === 'global') delete p.global; else if (p.sites) delete p.sites[host];
+    await chrome.storage.local.set({ playerPrefs: p }); pc.prefs = p; toast('أُعيد الضبط. أعد تحميل الصفحة لإرجاع السرعة الأصلية.'); pcRender();
+  });
+}
+setTimeout(pcInit, 600);

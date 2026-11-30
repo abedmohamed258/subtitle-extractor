@@ -110,7 +110,8 @@
         "*://*.elabakra.com/*"
       ],
       "js": [
-        "content/content_main.js"
+        "content/content_main.js",
+        "content/player_controls.js"
       ],
       "run_at": "document_start",
       "all_frames": true
@@ -136,7 +137,8 @@
         "*://www.youtube.com/playlist*"
       ],
       "js": [
-        "content/content_main.js"
+        "content/content_main.js",
+        "content/player_controls.js"
       ],
       "run_at": "document_start",
       "all_frames": true
@@ -161,9 +163,23 @@
         "*://player.mediadelivery.net/*"
       ],
       "js": [
-        "content/content_main.js"
+        "content/content_main.js",
+        "content/player_controls.js"
       ],
       "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "*://www.youtube.com/watch*",
+        "*://www.youtube.com/embed/*",
+        "*://www.youtube-nocookie.com/embed/*"
+      ],
+      "js": [
+        "content/player_main.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN",
       "all_frames": true
     }
   ],

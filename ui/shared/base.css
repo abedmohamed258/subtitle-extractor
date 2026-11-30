@@ -434,3 +434,41 @@ code, .cmd { font-family: var(--mono); direction: ltr; unicode-bidi: embed; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001s !important; transition-duration: 0.001s !important; }
 }
+
+
+/* ============ تحكم قطعي: مجموعات أزرار واضحة الحالة ============ */
+.pc-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.pc-label { min-width: 84px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+.seg-b {
+  flex: 1 1 auto; min-width: 44px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--card); color: var(--muted); font: 600 12px/1.2 inherit; cursor: pointer;
+}
+.seg-b:hover { background: var(--card-2); color: var(--text); }
+.seg-b[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.seg-b:disabled { opacity: .5; cursor: not-allowed; }
+.seg-b:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* صيغة التنزيل: المختارة مُعبّأة بالكامل، والتحويم محايد */
+.format-pill:hover { border-color: var(--text); color: var(--text); background: var(--card-2); }
+.format-pill.active, .format-pill.active:hover {
+  border-color: var(--accent); color: #fff; background: var(--accent); box-shadow: none;
+}
+.format-pill:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* عناصر الإدخال: بدون مظهر المتصفح الافتراضي */
+select {
+  appearance: none; -webkit-appearance: none;
+  background: var(--card) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' fill='none' stroke='%236b675c' stroke-width='1.6' stroke-linecap='round'/></svg>") no-repeat left 10px center;
+  color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 7px 28px 7px 10px; font: inherit; cursor: pointer;
+}
+select:hover { border-color: var(--text); }
+select:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; width: 18px; height: 18px; border: 1.5px solid var(--faint); border-radius: 4px;
+  background: var(--card); display: inline-grid; place-content: center; cursor: pointer; vertical-align: middle; margin: 0 0 0 6px;
+}
+input[type="checkbox"]::after { content: ""; width: 10px; height: 5px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px,-1px); opacity: 0; }
+input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+input[type="checkbox"]:checked::after { opacity: 1; }
+input[type="checkbox"]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
