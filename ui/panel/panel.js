@@ -285,7 +285,19 @@ function renderJob() {
     card.classList.add('hidden');
     return;
   }
+  if (card.classList.contains('hidden')) {
+    const anchor = $('#page-card');
+    if (anchor && anchor.nextSibling) anchor.parentNode.insertBefore(card, anchor.nextSibling); // النتيجة قريبة من الأعلى، لا في آخر اللوحة
+  }
   card.classList.remove('hidden');
+  const jobKey = job.status + ':' + (job.tracks ? job.tracks.length : 0);
+  if (state.jobKey !== jobKey) {
+    state.jobKey = jobKey;
+    try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* لا شيء */ }
+    if (job.status === 'done' && job.tracks && job.tracks.length) toast('اكتمل الاستخراج: ' + job.tracks[0].cues.length + ' مقطع');
+    else if (job.status === 'needs-input') toast('لا ترجمة جاهزة في هذا الملف', 'err');
+    else if (job.status === 'failed') toast('فشل الاستخراج', 'err');
+  }
   $('#busy-bar').classList.toggle('hidden', job.status !== 'running');
 
   const traceList = $('#trace-list');
@@ -318,6 +330,7 @@ function renderJob() {
     $('#cue-count').textContent = track.cues.length + ' مقطع ترجمة';
     const last = track.cues[track.cues.length - 1];
     $('#cue-duration').textContent = 'حتى ' + formatDuration(last ? last.end : 0);
+    $('#cue-preview').textContent = track.cues.slice(0, 3).map((c) => c.text.replace(/\s+/g, ' ')).join(' · ');
     const warn = $('#result-warning');
     if (job.warning) {
       warn.textContent = job.warning;

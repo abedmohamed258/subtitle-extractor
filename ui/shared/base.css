@@ -4,18 +4,18 @@
    ===================================================================== */
 
 :root {
-  --bg: #f6f7fb;
-  --bg-grad: radial-gradient(1200px 500px at 85% -10%, #e4e9ff 0%, rgba(228, 233, 255, 0) 60%), #f6f7fb;
-  --card: #ffffff;
-  --card-2: #f1f3fa;
-  --text: #101426;
-  --muted: #47506b;
-  --faint: #64708b;
-  --border: #d9deeb;
-  --accent: #4f46e5;
-  --accent-2: #7c3aed;
-  --accent-grad: linear-gradient(135deg, #4f46e5, #7c3aed);
-  --accent-soft: #eef0ff;
+  --bg: #f4f1ea;
+  --bg-grad: #f4f1ea;
+  --card: #fffdf8;
+  --card-2: #ece7db;
+  --text: #1c1b18;
+  --muted: #4a4740;
+  --faint: #6b675c;
+  --border: #d8d2c4;
+  --accent: #1f6f54;
+  --accent-2: #1f6f54;
+  --accent-grad: #1f6f54;
+  --accent-soft: #e1eee7;
   --on-accent: #ffffff;
   --ok: #059669;
   --ok-soft: #e7f7f0;
@@ -23,30 +23,30 @@
   --warn-soft: #fdf3e3;
   --danger: #e11d48;
   --danger-soft: #ffeef2;
-  --radius: 16px;
-  --radius-sm: 10px;
-  --radius-lg: 22px;
-  --shadow-sm: 0 1px 2px rgba(16, 20, 38, 0.06);
-  --shadow: 0 10px 30px rgba(16, 20, 38, 0.08);
-  --shadow-lg: 0 24px 64px rgba(16, 20, 38, 0.16);
+  --radius: 10px;
+  --radius-sm: 6px;
+  --radius-lg: 14px;
+  --shadow-sm: 0 1px 2px rgba(28, 27, 24, 0.05);
+  --shadow: 0 10px 30px rgba(28, 27, 24, 0.07);
+  --shadow-lg: 0 24px 64px rgba(28, 27, 24, 0.16);
   --font: "Segoe UI", "Tahoma", "Arial", system-ui, -apple-system, sans-serif;
   --mono: "Cascadia Code", "Consolas", "Courier New", monospace;
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --bg: #0b1020;
-  --bg-grad: radial-gradient(1200px 500px at 85% -10%, #171e3a 0%, rgba(23, 30, 58, 0) 60%), #0b1020;
-  --card: #121a30;
-  --card-2: #1a2340;
-  --text: #e7eaf6;
-  --muted: #a6aec6;
-  --faint: #7d87a3;
-  --border: #26314f;
-  --accent: #818cf8;
-  --accent-2: #a78bfa;
-  --accent-grad: linear-gradient(135deg, #6366f1, #8b5cf6);
-  --accent-soft: #1d2547;
+  --bg: #141412;
+  --bg-grad: #141412;
+  --card: #1c1b18;
+  --card-2: #26241f;
+  --text: #ece9e1;
+  --muted: #b3aea1;
+  --faint: #8b867a;
+  --border: #35332c;
+  --accent: #6fc3a0;
+  --accent-2: #6fc3a0;
+  --accent-grad: #2f8f6c;
+  --accent-soft: #1f2e27;
   --on-accent: #ffffff;
   --ok: #34d399;
   --ok-soft: #10291f;
@@ -143,7 +143,7 @@ code, .cmd { font-family: var(--mono); direction: ltr; unicode-bidi: embed; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 .btn:hover { filter: brightness(1.04); }
 
-.btn-primary { background: var(--accent-grad); color: var(--on-accent); box-shadow: 0 8px 20px rgba(79, 70, 229, 0.28); }
+.btn-primary { background: var(--accent-grad); color: var(--on-accent); box-shadow: none; }
 .btn-primary:hover { filter: brightness(1.08); }
 .btn-ghost { background: transparent; border-color: var(--border); }
 .btn-ghost:hover { background: var(--card-2); }

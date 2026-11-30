@@ -27,7 +27,7 @@ chk('highlight mark present', (await p.$$('.lib-hit mark')).length >= 2);
 chk('open link is youtube with t=125s', (await p.$eval('.lib-hit a', (a) => a.href)) === 'https://www.youtube.com/watch?v=AAAAAAAAAAA&t=125s');
 // per-site
 const rows = await p.$$eval('#site-rows .opt-row', (r) => r.map((x) => x.dataset.site));
-chk('8 site rows incl youtube', rows.length === 8 && rows.includes('youtube.com'), rows.join());
+chk('9 site rows incl youtube', rows.length === 9 && rows.includes('youtube.com'), rows.join());
 await p.select('#site-rows [data-site="youtube.com"] .site-format', 'md');
 await p.select('#site-rows [data-site="youtube.com"] .site-bubble', 'off');
 await p.select('#site-rows [data-site="ibnalazhar.com"] .site-lang', 'en');

@@ -6,7 +6,7 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.20
+## Current version: 1.8.21
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
@@ -188,3 +188,11 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 
 ## v1.8.20
 - دعم موقع العباقرة (elabakra.com): كان الموقع خارج قائمة المنصات فالنافذة تقول "غير مدعوم". أُضيف النطاق للأذونات والسكريبتات والقوائم وملف تعريف. اختبار بصفحة مشابهة (درس داخل نافذة منبثقة على /course/N). لم يُتحقق بعد من نوع المشغّل أو وجود ترجمات على دروس الموقع الحقيقية.
+
+## v1.8.21
+- Rolling auto-caption cues (YouTube) are de-duplicated at parse time. Real export: 1500 of 1772 lines were repeats.
+- Downloads keep their extension (md, srt, vtt, txt, json): MIME is derived from the file name. Chrome was forcing .txt.
+- Icon and API JSON (iconify and similar) no longer listed as caption candidates.
+- Clear message when a platform course URL cannot be batched (elabakra course page).
+- Result card moves under the page card, scrolls into view, toasts, and shows a 3-cue preview.
+- New calm green/ink palette, no gradients, no purple. New icons and bubble.
