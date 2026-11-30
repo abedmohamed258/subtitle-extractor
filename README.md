@@ -6,7 +6,7 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.21
+## Current version: 1.8.22
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
@@ -16,7 +16,7 @@ Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-ver
 - Ibn Al-Azhar: paste a course link, it opens each lesson in a background tab inside your own signed-in browser and writes one Markdown file. Bunny lessons are reported as having no readable captions.
 - Library: every extraction is saved locally; Arabic search ignoring diacritics, with jump-to-time links. Per-site settings. Resume after stop. Settings and library survive browser restarts and upgrades.
 
-**Verified (real Chrome, scripted)**: batch flows, stop/resume, error paths, persistence, in-place upgrade from 1.8.3, export formats on 71 real transcripts, UI screenshots. The Ibn Al-Azhar lesson discovery was also run unchanged on the real site.
+**Verified (real Chrome, scripted)**: video controls on mock pages (speed, boost graph, YouTube quality bridge against a stand-in player API), page-structure probe, batch flows, stop/resume, error paths, persistence, in-place upgrade from 1.8.3, export formats on 71 real transcripts, UI screenshots. The Ibn Al-Azhar lesson discovery was also run unchanged on the real site.
 **Not verified without the real sites**: the extension itself on real youtube.com / course pages (tests use local mock servers shaped like them), the real YouTube language menu, 100-lesson runs.
 
 More: auto-retry on transient failures in batches, ETA and retry count in the progress chip, library export as one .md or a ZIP (one file per lesson, optional numbered names, duplicates merged), chunked copy for AI chat. Web version plan: [`docs/WEB_PLAN.md`](docs/WEB_PLAN.md).
@@ -196,3 +196,10 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 - Clear message when a platform course URL cannot be batched (elabakra course page).
 - Result card moves under the page card, scrolls into view, toasts, and shows a 3-cue preview.
 - New calm green/ink palette, no gradients, no purple. New icons and bubble.
+
+## v1.8.22
+- Video controls card in the panel: playback speed (0.75x to 3x), audio boost (off by default; refused on DRM and on cross-origin audio that would go silent; starts after the first click in the video), and quality (selectable on YouTube only via the player's own API; display only elsewhere). Saved per site or for all sites; site beats global. Supported sites only, not universal.
+- Page-structure probe: one button saves a sanitized, local-only structure of the lesson list and any open modal (no scripts, hidden fields, data attributes, query strings, storage or network).
+- Selected format is unambiguous; custom select and checkbox; flat bubble without glow; shorter empty state and diagnostic text; popup shows the host once.
+- Tests: tests/live/player_controls.mjs, tests/live/probe_structure.mjs.
+- Quality adapters (content/player_main.js): hls.js, dash.js v4, Shaka, Video.js (quality-levels), JW Player, Plyr (multi-source), YouTube. Detection uses public APIs and window-held instances only; players that keep their instance in a closed module are display-only. Pref is a height (or auto). Tests: tests/live/player_adapters.mjs.

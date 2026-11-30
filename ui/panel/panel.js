@@ -239,7 +239,7 @@ function renderCandidates() {
     if (v) drmBanner.textContent = 'هذا الفيديو يعمل بمشغّل محمي بـ DRM (' + (v.drmVendor === 'vdocipher' ? 'VdoCipher' : 'DRM') + '). لا توجد ترجمة منشورة يمكن استخراجها منه، والإضافة لا تتجاوز الحماية ولا تنزّل الفيديو. إن لم يعمل على جهازك (مثل لينكس) فهذا شرط من مزوّد الحماية: استخدم ويندوز أو ماك مع Chrome، أو اسأل دعم المنصة.';
   }
   if (!state.candidates.length) {
-    list.innerHTML = '<div class="empty"><div class="big">⏳</div><div>لم تُرصد ترجمة لهذا الفيديو بعد</div><div class="tiny faint">شغّل الفيديو بضع ثوانٍ وفعّل زر CC إن وُجد. إذا بقيت القائمة فارغة فغالبًا لا يوفّر صاحب الفيديو ترجمة، ولا يمكن استخراج شيء منه.</div></div>';
+    list.innerHTML = '<div class="empty"><div class="big">⏳</div><div>لم تُرصد ترجمة بعد</div><div class="tiny faint">شغّل الفيديو بضع ثوانٍ، وفعّل CC إن وُجد. إن بقيت فارغة فغالبًا لا توجد ترجمة منشورة.</div></div>';
     return;
   }
 
@@ -912,7 +912,7 @@ $('#btn-probe-copy').addEventListener('click', async () => {
 /* ============ التحكم بالفيديو ============ */
 const PC_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const PC_BOOSTS = [[1, 'إيقاف'], [1.5, '150%'], [2, '200%'], [3, '300%']];
-const PC_Q_LABEL = { auto: 'تلقائي', tiny: '144p', small: '240p', medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '4K', highres: 'أعلى' };
+const PC_Q_LABEL_OLD = { auto: 'تلقائي', tiny: '144p', small: '240p', medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '4K', highres: 'أعلى' };
 const pc = { prefs: {}, scope: 'site', host: '', frames: {} };
 
 function pcHost() {
@@ -975,13 +975,18 @@ function pcRender() {
   bn.textContent = msg;
   const q = best && best.quality;
   const qEl = $('#pc-quality'); const qn = $('#pc-quality-note');
-  if (q && q.kind === 'youtube' && q.available && q.available.length) {
-    const items = [['auto', 'تلقائي'], ...q.available.filter((x) => x !== 'auto' && PC_Q_LABEL[x]).map((x) => [x, PC_Q_LABEL[x]])];
-    pcSeg(qEl, items, e.quality || 'auto', (v) => pcSave('quality', v));
-    qn.textContent = 'الجودة الحالية: ' + (PC_Q_LABEL[q.current] || q.current || '—') + '. يوتيوب قد يتجاهل الطلب أحيانًا؛ المعروض هو الفعلي.';
+  if (q && q.kind === 'adapter' && q.available && q.available.length) {
+    const cur = e.quality == null ? 'auto' : e.quality;
+    const items = [['auto', 'تلقائي'], ...q.available.map((h) => [h, h + 'p'])];
+    pcSeg(qEl, items, cur, (v) => pcSave('quality', v === 'auto' ? 'auto' : Number(v)));
+    qn.textContent = 'المشغّل: ' + q.adapter + '. المشغّل الآن: ' + (q.current ? q.current + 'p' : '—') + (q.auto ? ' (تلقائي)' : '') + '. المعروض هو الفعلي وقد يتجاهل المشغّل الطلب.' + (q.drm ? ' الفيديو محمي بـ DRM وقد يمنع المشغّل التغيير.' : '');
   } else {
     qEl.textContent = '';
-    qn.textContent = best ? 'هذا المشغّل لا يوفّر اختيار الجودة للإضافات. المعروض الدقة الحالية فقط: ' + (best.height ? best.height + 'p' : '—') + '.' : 'تظهر الجودة بعد اكتشاف فيديو.';
+    const hostN = pc.host || pcHost();
+    let why = 'لم يُكشف مشغّل يعرض مستوياته للإضافات.';
+    if (/vimeo/.test(hostN) || (best && /vimeo/.test(best.host || ''))) why = 'مشغّل Vimeo لا يعرض مستوياته للإضافات.';
+    if (q && q.drm) why = 'فيديو محمي بـ DRM: لا تحكم بالجودة.';
+    qn.textContent = best ? why + ' الدقة الحالية فقط: ' + (best.height ? best.height + 'p' : '—') + '. غيّرها من قائمة المشغّل نفسه.' : 'تظهر الجودة بعد اكتشاف فيديو.';
   }
   const host = pc.host || pcHost();
   pcSeg($('#pc-scope'), [['site', host || 'هذا الموقع'], ['global', 'كل المواقع']], pc.scope, (v) => { pc.scope = v; pcRender(); });

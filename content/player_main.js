@@ -1,35 +1,154 @@
 /**
- * content/player_main.js — عالم MAIN على YouTube فقط: جسر لواجهة المشغّل الرسمية (movie_player)
- * لقراءة مستويات الجودة المتاحة وطلب جودة محددة. لا يستخدم chrome.*، ولا يلمس الشبكة.
- * YouTube قد يتجاهل الطلب؛ تُعرض الجودة الفعلية بعده.
+ * content/player_main.js — عالم MAIN: طبقة محوّلات المشغّلات للجودة.
+ * يكتشف مشغّل الفيديو الأساسي عبر واجهاته العامة فقط، ويسرد مستوياته الحقيقية، ويطلب مستوى،
+ * ويُبلغ بالمستوى الفعلي. لا يستخدم chrome.*، ولا يلمس الشبكة، ولا يتجاوز DRM.
+ *
+ * المحوّلات (بترتيب الأولوية): hls.js، dash.js (v4)، Shaka، Video.js، JW Player، Plyr، YouTube.
+ * الاكتشاف: نسخ المشغّل المحتفظ بها في متغيّرات window (مثل window.hls / window.player) بالتحقق من شكل
+ * الواجهة (duck typing)، أو الكائنات العامة (videojs / jwplayer / video.plyr / movie_player).
+ * نسخ المشغّل المخبّأة داخل وحدات مغلقة غير قابلة للاكتشاف → تُعرض الدقة الحالية فقط.
+ * القيم المتبادلة: الجودة تُحفظ كارتفاع (رقم) أو 'auto'.
  */
 (() => {
   'use strict';
   if (window.__SUBEX_PCM__) return;
   window.__SUBEX_PCM__ = true;
-  const player = () => document.getElementById('movie_player');
-  const send = () => {
-    const p = player();
-    if (!p || typeof p.getAvailableQualityLevels !== 'function') return;
-    try {
-      window.dispatchEvent(new CustomEvent('subex-pc-state', { detail: JSON.stringify({
-        available: p.getAvailableQualityLevels() || [], current: p.getPlaybackQuality ? p.getPlaybackQuality() : '',
-      }) }));
-    } catch { /* لا شيء */ }
+
+  const YT = { tiny: 144, small: 240, medium: 360, large: 480, hd720: 720, hd1080: 1080, hd1440: 1440, hd2160: 2160, highres: 4320 };
+  const YT_REV = Object.fromEntries(Object.entries(YT).map(([k, v]) => [v, k]));
+  const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+
+  function primaryVideo() {
+    let best = null, area = -1;
+    for (const v of document.querySelectorAll('video')) {
+      const a = (v.videoWidth || 0) * (v.videoHeight || 0);
+      if (a > area) { best = v; area = a; }
+    }
+    return best;
+  }
+
+  /* ---------- اكتشاف النسخ العامة ---------- */
+  function globals() {
+    const out = [];
+    let keys = [];
+    try { keys = Object.getOwnPropertyNames(window); } catch { /* لا شيء */ }
+    for (const k of keys) {
+      if (k.length > 24 || /^(on|webkit|chrome|__)/.test(k)) continue;
+      let o; try { o = window[k]; } catch { continue; }
+      if (o && typeof o === 'object' && o !== window && o !== document) out.push(o);
+    }
+    return out;
+  }
+  const isHls = (o) => Array.isArray(o.levels) && 'currentLevel' in o && typeof o.attachMedia === 'function';
+  const isDash = (o) => typeof o.getBitrateInfoListFor === 'function' && typeof o.setQualityFor === 'function';
+  const isShaka = (o) => typeof o.getVariantTracks === 'function' && typeof o.selectVariantTrack === 'function';
+  const sameVideo = (o, v) => {
+    try { const m = o.media || (o.getVideoElement && o.getVideoElement()) || (o.getMediaElement && o.getMediaElement()); return !m || m === v; } catch { return true; }
   };
+
+  /* ---------- المحوّلات ---------- */
+  const adapters = [
+    { name: 'hls.js',
+      find: (v) => globals().find((o) => isHls(o) && sameVideo(o, v)),
+      levels: (p) => p.levels.map((l, i) => ({ id: i, h: num(l.height) })),
+      cur: (p) => ({ h: num((p.levels[p.currentLevel] || {}).height), auto: !!p.autoLevelEnabled }),
+      set: (p, lv) => { p.currentLevel = lv ? lv.id : -1; } },
+    { name: 'dash.js',
+      find: (v) => globals().find((o) => isDash(o) && sameVideo(o, v)),
+      levels: (p) => (p.getBitrateInfoListFor('video') || []).map((l, i) => ({ id: i, h: num(l.height) })),
+      cur: (p) => { const l = (p.getBitrateInfoListFor('video') || [])[p.getQualityFor('video')]; let auto = true; try { auto = !!p.getSettings().streaming.abr.autoSwitchBitrate.video; } catch { /* لا شيء */ } return { h: num(l && l.height), auto }; },
+      set: (p, lv) => { p.updateSettings({ streaming: { abr: { autoSwitchBitrate: { video: !lv } } } }); if (lv) p.setQualityFor('video', lv.id, true); } },
+    { name: 'Shaka',
+      find: (v) => globals().find((o) => isShaka(o) && sameVideo(o, v)),
+      levels: (p) => { const m = new Map(); for (const t of p.getVariantTracks()) if (t.height) m.set(t.height, t); return [...m.values()].map((t) => ({ id: t, h: num(t.height) })); },
+      cur: (p) => { const t = p.getVariantTracks().find((x) => x.active); let auto = true; try { auto = !!p.getConfiguration().abr.enabled; } catch { /* لا شيء */ } return { h: num(t && t.height), auto }; },
+      set: (p, lv) => { if (!lv) p.configure({ abr: { enabled: true } }); else { p.configure({ abr: { enabled: false } }); p.selectVariantTrack(lv.id, true); } } },
+    { name: 'Video.js',
+      find: (v) => { try { const vj = window.videojs; const ps = vj && (vj.getAllPlayers ? vj.getAllPlayers() : Object.values(vj.getPlayers ? vj.getPlayers() : {})); return (ps || []).find((p) => p && typeof p.qualityLevels === 'function' && (!p.tech_ || !p.el() || p.el().contains(v))); } catch { return null; } },
+      levels: (p) => { const ql = p.qualityLevels(); const m = new Map(); for (let i = 0; i < ql.length; i++) if (ql[i].height) m.set(ql[i].height, ql[i].height); return [...m.keys()].map((h) => ({ id: h, h })); },
+      cur: (p) => { const ql = p.qualityLevels(); const sel = ql[ql.selectedIndex]; let enabledN = 0; for (let i = 0; i < ql.length; i++) if (ql[i].enabled) enabledN++; return { h: num(sel && sel.height), auto: enabledN === ql.length }; },
+      set: (p, lv) => { const ql = p.qualityLevels(); for (let i = 0; i < ql.length; i++) ql[i].enabled = !lv || ql[i].height === lv.id; } },
+    { name: 'JW Player',
+      find: () => { try { const j = window.jwplayer && window.jwplayer(); return j && typeof j.getQualityLevels === 'function' && (j.getQualityLevels() || []).length ? j : null; } catch { return null; } },
+      levels: (p) => (p.getQualityLevels() || []).map((l, i) => ({ id: i, h: num(l.height || parseInt(l.label, 10)) })).filter((l) => l.h),
+      cur: (p) => { const q = p.getQualityLevels() || []; const i = p.getCurrentQuality(); const l = q[i] || {}; return { h: num(l.height || parseInt(l.label, 10)), auto: i === 0 && /auto/i.test(l.label || '') }; },
+      set: (p, lv) => { const q = p.getQualityLevels() || []; if (!lv) { const a = q.findIndex((l) => /auto/i.test(l.label || '')); if (a >= 0) p.setCurrentQuality(a); } else p.setCurrentQuality(q.findIndex((l, i) => i === lv.id)); } },
+    { name: 'Plyr',
+      find: (v) => { const p = v.plyr; return p && p.config && p.config.quality && Array.isArray(p.config.quality.options) && p.config.quality.options.length > 1 ? p : null; },
+      levels: (p) => p.config.quality.options.map((h) => ({ id: h, h: num(h) })).filter((l) => l.h),
+      cur: (p) => ({ h: num(p.quality) || num(p.media && p.media.videoHeight), auto: false }),
+      set: (p, lv) => { if (lv) p.quality = lv.id; } },
+    { name: 'YouTube',
+      find: () => { const p = document.getElementById('movie_player'); return p && typeof p.getAvailableQualityLevels === 'function' ? p : null; },
+      levels: (p) => (p.getAvailableQualityLevels() || []).filter((q) => YT[q]).map((q) => ({ id: q, h: YT[q] })),
+      cur: (p) => ({ h: YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0, auto: false }),
+      set: (p, lv) => { if (!lv) p.setPlaybackQualityRange && p.setPlaybackQualityRange('', ''); else { p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id); p.setPlaybackQuality && p.setPlaybackQuality(lv.id); } } },
+  ];
+
+  /* ---------- الحالة والتطبيق ---------- */
+  let wanted = null;          // 'auto' | رقم | null
+  let appliedKey = '';
+  let attempts = 0;
+  let lastAdapter = null;
+
+  function detect() {
+    const v = primaryVideo();
+    if (!v) return null;
+    for (const a of adapters) {
+      let p = null;
+      try { p = a.find(v); } catch { p = null; }
+      if (!p) continue;
+      let levels = [];
+      try { levels = a.levels(p); } catch { levels = []; }
+      if (levels.length) return { a, p, v, levels };
+    }
+    return { a: null, p: null, v, levels: [] };
+  }
+  function pickLevel(levels, target) {
+    if (target === 'auto' || target == null) return null;
+    const t = Number(target); if (!t) return null;
+    const exact = levels.find((l) => l.h === t);
+    if (exact) return exact;
+    const below = levels.filter((l) => l.h <= t).sort((a, b) => b.h - a.h)[0];
+    return below || levels.slice().sort((a, b) => a.h - b.h)[0];
+  }
+  function legacy(q) { return typeof q === 'string' && YT[q] ? YT[q] : q; }
+
+  function apply(force) {
+    if (wanted == null) return;
+    const d = detect();
+    if (!d || !d.a) return;
+    const key = d.a.name + '|' + (d.v.currentSrc || '');
+    if (!force && key === appliedKey) return;
+    const lv = pickLevel(d.levels, wanted);
+    try {
+      const c = d.a.cur(d.p);
+      if (lv ? (c.h === lv.h && (!c.auto || d.a.name === 'YouTube')) : c.auto) { appliedKey = key; return; }
+    } catch { /* لا شيء */ }
+    if (!force && ++attempts > 3) return; // لا نُدخل المشغّل في حلقة إعادة تحميل
+    try { d.a.set(d.p, lv); appliedKey = key; } catch { /* المشغّل رفض الطلب */ }
+  }
+  function report() {
+    const d = detect();
+    if (!d) return;
+    const out = { adapter: d.a ? d.a.name : null, levels: [], current: 0, auto: false, drm: !!d.v.mediaKeys, height: d.v.videoHeight || 0 };
+    if (d.a) {
+      out.levels = [...new Set(d.levels.map((l) => l.h))].sort((a, b) => b - a);
+      try { const c = d.a.cur(d.p); out.current = c.h || d.v.videoHeight || 0; out.auto = !!c.auto; } catch { out.current = d.v.videoHeight || 0; }
+    }
+    lastAdapter = out.adapter;
+    try { window.dispatchEvent(new CustomEvent('subex-pc-state', { detail: JSON.stringify(out) })); } catch { /* لا شيء */ }
+  }
+
   window.addEventListener('subex-pc-cmd', (e) => {
     let d; try { d = JSON.parse(e.detail); } catch { return; }
-    const p = player();
-    if (!p || d.cmd !== 'quality') return;
-    try {
-      const av = p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : [];
-      if (d.q === 'auto') p.setPlaybackQualityRange && p.setPlaybackQualityRange('', '');
-      else if (av.includes(d.q)) {
-        p.setPlaybackQualityRange && p.setPlaybackQualityRange(d.q, d.q);
-        p.setPlaybackQuality && p.setPlaybackQuality(d.q);
-      }
-    } catch { /* لا شيء */ }
-    setTimeout(send, 800);
+    if (d.cmd !== 'quality') return;
+    const nw = d.q == null ? null : legacy(d.q);
+    const changed = nw !== wanted;
+    wanted = nw;
+    if (d.force || changed) { appliedKey = ''; attempts = 0; apply(true); } else apply(false);
+    setTimeout(report, 700);
   });
-  setInterval(send, 3000);
+  setInterval(() => { apply(false); report(); }, 2500);
+  window.__subexPlayerProbe = () => ({ adapter: lastAdapter }); // للاختبار فقط
 })();

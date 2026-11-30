@@ -109,7 +109,14 @@ function render(st) {
   $('#candidates-card').classList.remove('hidden');
 
   $('#page-title').textContent = st.context.title || st.context.url || '—';
-  $('#page-url').textContent = st.context.url || '';
+  {
+    const u = st.context.url || ''; const t = st.context.title || '';
+    let shown = '';
+    try { const x = new URL(u); shown = x.hostname; } catch { shown = ''; }
+    const el = $('#page-url');
+    el.textContent = shown;
+    el.classList.toggle('hidden', !shown || t === u || t === shown);
+  }
   $('#platform-dot').style.background = st.platform ? st.platform.color : 'var(--faint)';
   $('#status-line').textContent = st.platform ? st.platform.name : 'مدعوم';
 

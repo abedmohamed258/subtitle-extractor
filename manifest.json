@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "مستخرج الترجمات — Subtitle Extractor",
   "short_name": "SubExtract",
-  "version": "1.8.21",
+  "version": "1.8.22",
   "description": "استخرج ترجمات كورساتك المشترك فيها فقط (SRT/VTT/TXT/Markdown) من منصات تعليمية عربية، بما فيها الدروس المضمّنة من YouTube، مع مسار Whisper مجاني على Google Colab.",
   "minimum_chrome_version": "116",
   "author": "SubExtract Project",
@@ -171,9 +171,29 @@
     },
     {
       "matches": [
-        "*://www.youtube.com/watch*",
+        "*://*.abdelmaaboud.com/*",
+        "*://*.ahmed-elgohary.com/*",
+        "*://*.elabakra.com/*",
+        "*://*.faresaamer.com/*",
+        "*://*.ibnalazhar.com/*",
+        "*://*.mrmohamedatef.com/*",
+        "*://*.roshdylab.com/*",
+        "*://*.selahelazharybooks.com/*",
+        "*://abdelmaaboud.com/*",
+        "*://ahmed-elgohary.com/*",
+        "*://elabakra.com/*",
+        "*://faresaamer.com/*",
+        "*://ibnalazhar.com/*",
+        "*://iframe.mediadelivery.net/*",
+        "*://mrmohamedatef.com/*",
+        "*://player.mediadelivery.net/*",
+        "*://player.vimeo.com/*",
+        "*://roshdylab.com/*",
+        "*://selahelazharybooks.com/*",
+        "*://www.youtube-nocookie.com/embed/*",
         "*://www.youtube.com/embed/*",
-        "*://www.youtube-nocookie.com/embed/*"
+        "*://www.youtube.com/playlist*",
+        "*://www.youtube.com/watch*"
       ],
       "js": [
         "content/player_main.js"

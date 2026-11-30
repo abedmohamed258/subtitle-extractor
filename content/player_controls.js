@@ -10,7 +10,8 @@
  *  - التضخيم: Web Audio. يُرفض عند DRM (mediaKeys) أو عند مصدر من نطاق آخر بلا CORS
  *    (كان سيُصمّت الصوت)، ولا يبدأ قبل أول نقرة للمستخدم داخل الإطار (سياسة المتصفح).
  *    الافتراضي: مُوقَف. لا يتجاوز أي حماية.
- *  - الجودة: الاختيار متاح فقط حيث يوفّر المشغّل واجهة (YouTube). غير ذلك: عرض الدقة الحالية فقط.
+ *  - الجودة: عبر محوّلات المشغّلات في content/player_main.js (hls.js, dash.js, Shaka, Video.js, JW, Plyr, YouTube).
+ *    غير ذلك: عرض الدقة الحالية فقط.
  */
 (() => {
   'use strict';
@@ -107,15 +108,15 @@
     }
   }
 
-  function applyAll() {
+  function applyAll(force) {
     const e = effective();
     for (const v of document.querySelectorAll('video')) {
       hook(v);
       applySpeed(v, true);
       applyBoost(v, e.boost);
     }
-    if (e.quality && e.quality !== 'auto' || (e.quality === 'auto' && ytState)) {
-      window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'quality', q: e.quality }) }));
+    if (e.quality != null) {
+      window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'quality', q: e.quality, force: !!force }) }));
     }
   }
 
@@ -147,7 +148,7 @@
       speed: Math.round(v.playbackRate * 100) / 100,
       height: v.videoHeight || 0, width: v.videoWidth || 0,
       boost: { status: n ? n.status : 'off', level: n && n.gain ? Math.round(n.gain.gain.value * 100) / 100 : 1, possible: block === '' ? true : block },
-      quality: ytState ? { kind: 'youtube', current: ytState.current, available: ytState.available } : { kind: 'html5' },
+      quality: ytState && ytState.adapter ? { kind: 'adapter', adapter: ytState.adapter, current: ytState.current, auto: ytState.auto, available: ytState.levels, drm: ytState.drm } : { kind: 'html5', drm: !!(ytState && ytState.drm) || !!v.mediaKeys },
     };
   }
 
@@ -168,10 +169,10 @@
   chrome.storage.local.get(['playerPrefs'], (r) => {
     void chrome.runtime.lastError;
     prefs = (r && r.playerPrefs) || {};
-    applyAll(); schedule();
+    applyAll(true); schedule();
   });
   chrome.storage.onChanged.addListener((ch, area) => {
-    if (area === 'local' && ch.playerPrefs) { prefs = ch.playerPrefs.newValue || {}; applyAll(); schedule(); }
+    if (area === 'local' && ch.playerPrefs) { prefs = ch.playerPrefs.newValue || {}; applyAll(true); schedule(); }
   });
 
   const start = () => {

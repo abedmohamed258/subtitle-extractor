@@ -62,6 +62,6 @@ ok('quality request reached player', await p3.evaluate(()=>window.__q)==='hd720'
 ok('actual quality shown', (await txt(pp3,'#pc-quality-note')).includes('720p'), await txt(pp3,'#pc-quality-note'));
 await pp3.screenshot({path:'/tmp/pt/v_pc_yt.png'});
 // html5 (non-youtube) quality: display only
-pp=await panel('https://elabakra.com/*'); ok('html5 quality is display-only', (await txt(pp,'#pc-quality-note')).includes('لا يوفّر'), await txt(pp,'#pc-quality-note'));
+pp=await panel('https://elabakra.com/*'); ok('html5 quality is display-only', (await txt(pp,'#pc-quality-note')).includes('لم يُكشف'), await txt(pp,'#pc-quality-note'));
 // reset
 await b.close(); console.log(fails?'FAILURES '+fails:'ALL OK'); process.exit(fails?1:0);
