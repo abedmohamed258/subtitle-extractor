@@ -72,7 +72,25 @@ test("formats: TXT+وقت و JSON و CSV صحيحة (BOM، اقتباس، امت
   eq(fmt.cuesToTxtTimed(cues), '[00:01] مرحبا "بكم" سطر ثانٍ\n[01:05] x, y\n');
   const j = JSON.parse(fmt.cuesToJson(cues)); eq(j.length, 2); eq(j[0].start, 1.5);
   const csv = fmt.cuesToCsv(cues); eq(csv.charCodeAt(0), 0xFEFF); eq(csv.split('\r\n')[1], '1.500,3.000,"مرحبا ""بكم"" سطر ثانٍ"');
-  eq(fmt.extForFormat('txtt'), 'txt'); eq(fmt.extForFormat('json'), 'json'); eq(fmt.extForFormat('weird'), 'srt');
+  eq(fmt.extForFormat('txtt'), 'txt'); eq(fmt.extForFormat('json'), 'json'); eq(fmt.extForFormat('weird'), 'srt'); eq(fmt.extForFormat('ass'), 'ass');
+  // ASS: ترويسة صحيحة + توقيت centiseconds + تحويل الأقواس وأسطر متعددة
+  const ass = fmt.cuesToAss([{ start: 1.5, end: 3, text: 'مرحبا\n{بكم}' }], 'درس');
+  ok(/^\[Script Info\]/.test(ass));
+  ok(ass.includes('[V4+ Styles]') && ass.includes('[Events]'));
+  ok(ass.includes('Dialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,مرحبا\\N(بكم)'), ass.split('\n').pop());
+  ok(!/[{}]/.test(ass.split('[Events]')[1]));
+  // دمج ثنائي اللغة: حدود الأزمنة من المسارين
+  const bi = fmt.mergeBilingual(
+    [{ start: 0, end: 2, text: 'أ1' }, { start: 2, end: 4, text: 'أ2' }],
+    [{ start: 1, end: 3, text: 'b1' }],
+  );
+  eq(JSON.stringify(bi), JSON.stringify([
+    { start: 0, end: 1, text: 'أ1' },
+    { start: 1, end: 2, text: 'أ1\nb1' },
+    { start: 2, end: 3, text: 'أ2\nb1' },
+    { start: 3, end: 4, text: 'أ2' },
+  ]));
+  eq(fmt.mergeBilingual([], [{ start: 0, end: 1, text: 'x' }]).length, 1);
 });
 test("zip + dedupe + retry + eta", () => {
   eq(zipm.crc32(new TextEncoder().encode("123456789")), 0xCBF43926);

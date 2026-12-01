@@ -1,0 +1,46 @@
+import puppeteer from 'puppeteer-core';
+import fs from 'fs';
+const clip = fs.readFileSync('/tmp/pt/media/clip.mp4');
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',pipe:true,enableExtensions:['/tmp/se/subtitle-extractor'],args:['--no-sandbox','--autoplay-policy=no-user-gesture-required'],defaultViewport:{width:1400,height:900}});
+const p=await b.newPage();
+await b.defaultBrowserContext().overridePermissions('https://ibnalazhar.com',['clipboard-read','clipboard-write']);
+await p.setRequestInterception(true);
+const vtt='WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nالمقدمة\n\n00:00:03.000 --> 00:00:06.000\nمرحبا بكم في الدرس\n\n00:00:08.000 --> 00:00:10.000\nالخلاصة\n';
+p.on('request',r=>{const u=r.url();
+ if(u==='https://ibnalazhar.com/lesson')return r.respond({status:200,contentType:'text/html',body:'<html><body style="margin:0"><video controls width=480 src="/clip.mp4"><track kind=subtitles srclang=ar label=عربي src="/s.vtt" default></video></body></html>'});
+ if(u.endsWith('/s.vtt'))return r.respond({status:200,contentType:'text/vtt',body:vtt});
+ if(u.endsWith('/clip.mp4')){
+   const rng=r.headers()['range'];
+   if(rng){const m=/bytes=(\d+)-(\d*)/.exec(rng);const a=Number(m[1]);const z=m[2]?Number(m[2]):clip.length-1;
+     return r.respond({status:206,contentType:'video/mp4',headers:{'accept-ranges':'bytes','content-range':'bytes '+a+'-'+z+'/'+clip.length},body:clip.subarray(a,z+1)});}
+   return r.respond({status:200,contentType:'video/mp4',headers:{'accept-ranges':'bytes'},body:clip});}
+ if(u.startsWith('https://ibnalazhar.com/'))return r.respond({status:200,contentType:'text/plain',body:''});
+ r.continue()});
+const swt=await b.waitForTarget(t=>t.type()==='service_worker'&&t.url().includes('chrome-extension'));
+const cdp=await swt.createCDPSession();await cdp.send('Fetch.enable',{patterns:[{urlPattern:'https://ibnalazhar.com/*'}]});
+cdp.on('Fetch.requestPaused',async e=>{const u=e.request.url;const body=u.endsWith('/s.vtt')?vtt:'';const ct=u.endsWith('/s.vtt')?'text/vtt':'text/plain';
+ await cdp.send('Fetch.fulfillRequest',{requestId:e.requestId,responseCode:200,responseHeaders:[{name:'content-type',value:ct},{name:'access-control-allow-origin',value:'*'}],body:Buffer.from(body).toString('base64')})});
+await p.goto('https://ibnalazhar.com/lesson',{waitUntil:'domcontentloaded'});
+await new Promise(r=>setTimeout(r,4000));
+await (await p.$('.subex-bubble')).click();
+await new Promise(r=>setTimeout(r,3000));
+const fr=p.frames().find(f=>f.url().includes('panel.html'));
+await (await fr.$('[data-act="extract"]')).click();await new Promise(r=>setTimeout(r,8000));
+let fails=0;const ok=(n,c,x='')=>{console.log(c?'ok  ':'FAIL',n,x);if(!c)fails++};
+const st=await fr.$eval('#pc-status',e=>e.textContent);
+ok('panel sees the video',/فيديو مكتشف/.test(st),st);
+await fr.evaluate(()=>{document.querySelector('#tv').open=true});await new Promise(r=>setTimeout(r,300));
+const rows=await fr.$$('.tv-row');
+ok('viewer rows rendered',rows.length===3,String(rows.length));
+await fr.click('.tv-row:nth-child(2) .tv-x');
+await new Promise(r=>setTimeout(r,900));
+const cur=await p.evaluate(()=>{const v=document.querySelector('video');return {t:v.currentTime,paused:v.paused}});
+ok('click on a line seeks the video',cur.t>=3&&cur.t<5.5,JSON.stringify(cur));
+await fr.click('.tv-row:nth-child(3) .tv-cp');
+await new Promise(r=>setTimeout(r,300));
+const clip2=await p.evaluate(()=>navigator.clipboard.readText().catch(()=>''));
+ok('copy button copies the line',/الخلاصة/.test(clip2),JSON.stringify(clip2));
+const cur2=await p.evaluate(()=>document.querySelector('video').currentTime);
+ok('copy does not move playback',cur2>=3&&cur2<7,String(cur2));
+const el=await fr.$('#tv');await el.screenshot({path:'/tmp/pt/v_seek.png'});
+await b.close();console.log(fails?'FAILURES':'ALL OK');process.exit(fails?1:0);

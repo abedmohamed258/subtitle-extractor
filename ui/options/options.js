@@ -167,7 +167,7 @@ async function renderSites() {
       return sel;
     };
     const bubble = mk('site-bubble', [['', 'افتراضي'], ['on', 'تعمل'], ['off', 'متوقفة']], cur.panelAuto === true ? 'on' : cur.panelAuto === false ? 'off' : '');
-    const fmt = mk('site-format', [['', 'افتراضي'], ['srt', 'SRT'], ['vtt', 'VTT'], ['txt', 'TXT'], ['txtt', 'TXT + وقت'], ['md', 'Markdown'], ['json', 'JSON'], ['csv', 'CSV']], cur.defaultFormat || '');
+    const fmt = mk('site-format', [['', 'افتراضي'], ['srt', 'SRT'], ['vtt', 'VTT'], ['txt', 'TXT'], ['txtt', 'TXT + وقت'], ['md', 'Markdown'], ['json', 'JSON'], ['csv', 'CSV'], ['ass', 'ASS']], cur.defaultFormat || '');
     const lang = mk('site-lang', [['', 'افتراضي'], ['ar', 'العربية'], ['en', 'English'], ['auto', 'تلقائي']], cur.langHint || '');
     bubble.addEventListener('change', () => save(d, { panelAuto: bubble.value === 'on' ? true : bubble.value === 'off' ? false : null }));
     fmt.addEventListener('change', () => save(d, { defaultFormat: fmt.value }));

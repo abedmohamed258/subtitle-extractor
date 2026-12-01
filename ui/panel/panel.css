@@ -66,14 +66,21 @@ ol.steps li::marker { color: var(--accent); font-weight: 800; }
 /* أشرطة مسارات اللغة */
 #track-pills { gap: 6px; }
 .track-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
   border: 1.5px solid var(--border);
   border-radius: 999px;
-  padding: 4px 12px;
+  padding: 4px 10px 4px 12px;
   font-size: 12px;
   font-weight: 700;
   color: var(--muted);
   cursor: pointer;
 }
+.tp-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14em; }
+.tp-count { font-family: var(--mono); font-size: 10.5px; font-weight: 600; color: var(--muted); background: var(--card-2); border-radius: 999px; padding: 1px 6px; }
+.track-pill.active .tp-count { background: rgba(255,255,255,.55); color: var(--accent); }
 .track-pill.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 
 /* السجل */

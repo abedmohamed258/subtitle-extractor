@@ -300,8 +300,79 @@ export function cuesToCsv(cues) {
   return '\uFEFF' + 'start,end,text\r\n' + cues.map((c) => [c.start.toFixed(3), c.end.toFixed(3), q(c.text.replace(/\n/g, ' '))].join(',')).join('\r\n') + '\r\n';
 }
 
+/** زمن ASS: h:mm:ss.cc */
+function assTime(sec) {
+  const t = Math.max(0, Number(sec) || 0);
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = Math.floor(t % 60);
+  const cs = Math.min(99, Math.round((t - Math.floor(t)) * 100));
+  return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + String(cs).padStart(2, '0');
+}
+
+/** ASS (SubStation Alpha v4+): ملف ترجمة يستخدمه VLC و mpv وبرامج المونتاج. */
+export function cuesToAss(cues, title = '') {
+  const head = [
+    '[Script Info]',
+    'Title: ' + String(title || 'Subtitles').replace(/[\r\n]+/g, ' '),
+    'ScriptType: v4.00+',
+    'WrapStyle: 0',
+    'ScaledBorderAndShadow: yes',
+    'PlayResX: 1920',
+    'PlayResY: 1080',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    'Style: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3,1,2,60,60,40,1',
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+  ];
+  for (const c of cues) {
+    // أسطر متعددة داخل المقطع تُفصل بـ \N، والأقواس المعقوفة تُعطَّل لأنها أوامر تنسيق في ASS.
+    const text = String(c.text || '')
+      .replace(/[\r\n]+/g, '\\N')
+      .replace(/\{/g, '(')
+      .replace(/\}/g, ')')
+      .trim();
+    if (!text) continue;
+    head.push('Dialogue: 0,' + assTime(c.start) + ',' + assTime(c.end) + ',Default,,0,0,0,,' + text);
+  }
+  return head.join('\n') + '\n';
+}
+
+/**
+ * دمج مسارين في مسار واحد ثنائي اللغة: نبني حدود الأزمنة من المسارين،
+ * ثم كل فترة تأخذ سطر المسار الأول ثم سطر المسار الثاني.
+ */
+export function mergeBilingual(cuesA, cuesB) {
+  const prep = (list) => (Array.isArray(list) ? list : [])
+    .filter((c) => c && Number.isFinite(Number(c.start)) && Number.isFinite(Number(c.end)) && Number(c.end) > Number(c.start))
+    .map((c) => ({ start: Number(c.start), end: Number(c.end), text: String(c.text || '').trim() }))
+    .filter((c) => c.text);
+  const a = prep(cuesA), b = prep(cuesB);
+  if (!a.length) return b;
+  if (!b.length) return a;
+  const bounds = new Set();
+  for (const c of a.concat(b)) { bounds.add(Math.round(c.start * 1000)); bounds.add(Math.round(c.end * 1000)); }
+  const xs = Array.from(bounds).sort((p, q) => p - q).map((v) => v / 1000);
+  const pick = (list, s, e) => list.filter((c) => c.start < e - 0.001 && c.end > s + 0.001).map((c) => c.text);
+  const out = [];
+  for (let i = 0; i < xs.length - 1; i++) {
+    const s = xs[i], e = xs[i + 1];
+    if (e - s < 0.05) continue;
+    const ta = pick(a, s, e), tb = pick(b, s, e);
+    if (!ta.length && !tb.length) continue;
+    const text = [ta.join(' ').trim(), tb.join(' ').trim()].filter(Boolean).join('\n');
+    const prev = out[out.length - 1];
+    if (prev && Math.abs(prev.end - s) < 0.001 && prev.text === text) { prev.end = e; continue; }
+    out.push({ start: s, end: e, text });
+  }
+  return out;
+}
+
 /** امتداد الملف لكل صيغة تصدير. */
-export function extForFormat(format) { return format === 'txtt' ? 'txt' : (['srt', 'vtt', 'txt', 'md', 'json', 'csv'].includes(format) ? format : 'srt'); }
+export function extForFormat(format) { return format === 'txtt' ? 'txt' : (['srt', 'vtt', 'txt', 'md', 'json', 'csv', 'ass'].includes(format) ? format : 'srt'); }
 
 /** دمج مجموعات مؤقتات: فرز زمني + إزالة التطابق التام. */
 export function mergeCues(arraysOrCues) {

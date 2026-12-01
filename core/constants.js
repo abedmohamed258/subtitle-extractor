@@ -43,6 +43,7 @@ export const MSG = {
   BATCH_UPDATE: 'batch-update',
   YT_BATCH_START: 'yt-batch-start',
   YT_BATCH_STOP: 'yt-batch-stop',
+  SEEK: 'seek',
 };
 
 /**

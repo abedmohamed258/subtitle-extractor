@@ -18,7 +18,7 @@
 import { LIMITS, MSG, STORE, DEFAULT_SETTINGS } from '../core/constants.js';
 import { urlKind, parseM3u8, toWindowsUA, arabicRatio } from '../core/classify.js';
 import { createPipeline } from '../core/pipeline.js';
-import { parseSubtitle, parseTimestampMap, applyTimestampMap, mergeCues, cuesToSrt, cuesToVtt, cuesToTxt, cuesToTxtTimed, cuesToJson, cuesToCsv, cuesToMarkdown, cleanCues } from '../core/format.js';
+import { parseSubtitle, parseTimestampMap, applyTimestampMap, mergeCues, cuesToSrt, cuesToVtt, cuesToTxt, cuesToTxtTimed, cuesToJson, cuesToCsv, cuesToMarkdown, cuesToAss, mergeBilingual, cleanCues } from '../core/format.js';
 import { getProfileForUrl } from '../core/profiles.js';
 import { suggestModel, INITIAL_PROMPTS, TRANSCRIBE_PARAMS, MODEL_MATRIX } from '../core/models.js';
 import * as store from './sniffer_store.js';
@@ -517,10 +517,16 @@ export async function downloadTextFile(filename, text, mime = 'text/plain', subd
 }
 
 /** بناء ملفات الترجمات من مسارات المهمة — خدمة عديمة الحالة (اللوحة ترسل البيانات). */
-export function buildSubtitleText(tracks, { format = 'srt', trackIndex = 0, clean = false } = {}) {
+export function buildSubtitleText(tracks, { format = 'srt', trackIndex = 0, clean = false, secondIndex = null } = {}) {
   let track = tracks && tracks[Math.min(trackIndex, tracks.length - 1)];
   if (!track || !Array.isArray(track.cues) || !track.cues.length) throw new Error('لا توجد مؤقتات للتصدير');
   if (clean) track = { ...track, cues: cleanCues(track.cues) };
+  // ترجمة ثنائية اللغة: مسار ثانٍ يُدمج سطرًا تحت سطر مع المسار المختار.
+  if (secondIndex != null && tracks[secondIndex] && secondIndex !== trackIndex && Array.isArray(tracks[secondIndex].cues) && tracks[secondIndex].cues.length) {
+    const second = clean ? cleanCues(tracks[secondIndex].cues) : tracks[secondIndex].cues;
+    track = { ...track, cues: mergeBilingual(track.cues, second) };
+  }
+  if (format === 'ass') return cuesToAss(track.cues, track.title || track.label || 'Subtitles');
   if (format === 'vtt') return cuesToVtt(track.cues);
   if (format === 'txt') return cuesToTxt(track.cues);
   if (format === 'txtt') return cuesToTxtTimed(track.cues);

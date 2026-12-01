@@ -191,6 +191,28 @@
     if (area === 'local' && ch.playerPrefs) { prefs = ch.playerPrefs.newValue || {}; applyAll(true); schedule(); }
   });
 
+  // الانتقال إلى زمن مقطع من عارض النص في اللوحة (نقر المستخدم فقط).
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (!msg || msg.type !== 'pc-seek') return;
+    let v = null, area = -1;
+    for (const el of document.querySelectorAll('video')) {
+      const a = (el.videoWidth || 0) * (el.videoHeight || 0);
+      if (a > area) { v = el; area = a; }
+    }
+    if (!v) return; // إطار بلا فيديو: لا يردّ، ليردّ الإطار الذي يملكه
+    const t = Number(msg.time);
+    if (!Number.isFinite(t) || t < 0) { sendResponse({ ok: false, error: 'bad-time' }); return; }
+    try {
+      const dur = Number(v.duration);
+      v.currentTime = Number.isFinite(dur) && dur > 0 ? Math.min(t, Math.max(0, dur - 0.1)) : t;
+      if (v.paused) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
+      sendResponse({ ok: true, time: v.currentTime });
+    } catch (e) {
+      sendResponse({ ok: false, error: String((e && e.message) || e) });
+    }
+    schedule();
+  });
+
   const start = () => {
     new MutationObserver(() => { if (document.querySelector('video')) { applyAll(); schedule(); } })
       .observe(document.documentElement, { childList: true, subtree: true });

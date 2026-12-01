@@ -192,6 +192,15 @@
 
       <div id="tracks-box" class="hidden">
         <div class="row wrap" id="track-pills" style="margin-bottom:10px"></div>
+        <div class="row wrap hidden" id="dual-box" style="margin:-4px 0 10px;gap:10px;align-items:center">
+          <label class="switch" title="سطر من كل مسار تحت الآخر">
+            <input type="checkbox" id="dual-on" />
+            <span class="track" aria-hidden="true"></span>
+            <span class="small">ترجمة ثنائية اللغة</span>
+          </label>
+          <span class="small muted hidden" id="dual-label">المسار الثاني</span>
+          <span id="dual-sel" class="hidden"><select id="dual-track" class="select" aria-label="المسار الثاني"></select></span>
+        </div>
         <div class="row small muted" style="gap:14px;margin-bottom:10px">
           <span id="cue-count">—</span>
           <span id="cue-duration">—</span>
@@ -210,6 +219,7 @@
           <div class="format-pill" data-format="txtt" role="radio" aria-checked="false" tabindex="0">TXT وقت</div>
           <div class="format-pill" data-format="json" role="radio" aria-checked="false" tabindex="0">JSON</div>
           <div class="format-pill" data-format="csv" role="radio" aria-checked="false" tabindex="0">CSV</div>
+          <div class="format-pill" data-format="ass" role="radio" aria-checked="false" tabindex="0">ASS</div>
           <div class="format-pill" data-format="md" role="radio" aria-checked="false" tabindex="0" title="Markdown لـ Obsidian أو الذكاء الاصطناعي">Markdown</div>
         </div>
         <label class="tiny" style="display:flex;align-items:center;gap:6px;margin-top:10px;cursor:pointer">

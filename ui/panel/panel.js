@@ -40,6 +40,7 @@ const state = {
   candidates: [],
   job: null,
   trackIndex: 0,
+  secondIndex: null,
   format: 'srt',
   theme: 'auto',
   handoff: null,
@@ -202,7 +203,7 @@ function renderStatus(st) {
   const lang = (st.settings && st.settings.langHint) || 'ar';
   state.langHint = lang;
   $('#lang-chip').lastChild.textContent = lang === 'ar' ? 'عربي' : lang === 'en' ? 'English' : 'تلقائي';
-  if (st.settings && st.settings.defaultFormat && ['srt', 'vtt', 'txt', 'txtt', 'md', 'json', 'csv'].includes(st.settings.defaultFormat)) {
+  if (st.settings && st.settings.defaultFormat && ['srt', 'vtt', 'txt', 'txtt', 'md', 'json', 'csv', 'ass'].includes(st.settings.defaultFormat)) {
     state.format = st.settings.defaultFormat;
     for (const p of $('#format-pills').children) {
       p.classList.toggle('active', p.dataset.format === state.format);
@@ -402,13 +403,21 @@ function renderJob() {
 }
 
 function renderTrackPills(tracks) {
+  state.tracks = tracks;
   const box = $('#track-pills');
   box.innerHTML = '';
   tracks.forEach((t, i) => {
     const b = document.createElement('button');
     b.className = 'track-pill' + (i === state.trackIndex ? ' active' : '');
     b.type = 'button';
-    b.textContent = (t.label || t.lang || 'مسار ' + (i + 1)).slice(0, 24) + ' (' + t.cues.length + ')';
+    const nm = document.createElement('span');
+    nm.className = 'tp-name';
+    nm.dir = 'auto';
+    nm.textContent = (t.label || t.lang || 'مسار ' + (i + 1)).slice(0, 28);
+    const ct = document.createElement('span');
+    ct.className = 'tp-count';
+    ct.textContent = String(t.cues.length);
+    b.append(nm, ct);
     b.addEventListener('click', () => {
       state.trackIndex = i;
       renderTrackPills(tracks);
@@ -419,7 +428,51 @@ function renderTrackPills(tracks) {
     });
     box.appendChild(b);
   });
+  renderDual(tracks);
 }
+
+/** المسار الثاني للترجمة الثنائية: يظهر فقط حين يوجد أكثر من مسار واحد. */
+function renderDual(tracks) {
+  const box = $('#dual-box');
+  const on = $('#dual-on');
+  const sel = $('#dual-track');
+  if (!box) return;
+  if (!tracks || tracks.length < 2) {
+    box.classList.add('hidden');
+    state.secondIndex = null;
+    return;
+  }
+  box.classList.remove('hidden');
+  const others = tracks.map((t, i) => i).filter((i) => i !== state.trackIndex);
+  if (!others.length) { box.classList.add('hidden'); state.secondIndex = null; return; }
+  const keep = state.secondIndex != null && others.includes(state.secondIndex) ? state.secondIndex : others[0];
+  sel.textContent = '';
+  for (const i of others) {
+    const o = document.createElement('option');
+    o.value = String(i);
+    o.textContent = (tracks[i].label || tracks[i].lang || 'مسار ' + (i + 1)).slice(0, 24);
+    sel.appendChild(o);
+  }
+  sel.value = String(keep);
+  state.secondIndex = on.checked ? keep : null;
+  $('#dual-sel').classList.toggle('hidden', !on.checked);
+  const lab = $('#dual-label');
+  if (lab) lab.classList.toggle('hidden', !on.checked);
+}
+
+$('#dual-on').addEventListener('change', () => {
+  const on = $('#dual-on').checked;
+  if (on && state.tracks) renderDual(state.tracks);
+  $('#dual-sel').classList.toggle('hidden', !on);
+  $('#dual-label').classList.toggle('hidden', !on);
+  const picked = Number($('#dual-track').value);
+  state.secondIndex = on && Number.isFinite(picked) ? picked : null;
+  if (on) toast('سيُنزَّل سطر من كل مسار');
+});
+$('#dual-track').addEventListener('change', () => {
+  const picked = Number($('#dual-track').value);
+  if ($('#dual-on').checked) state.secondIndex = Number.isFinite(picked) ? picked : null;
+});
 
 $('#format-pills').addEventListener('click', (e) => {
   const pill = e.target.closest('.format-pill');
@@ -439,6 +492,7 @@ $('#btn-download-subs').addEventListener('click', async () => {
     tracks: job.tracks,
     format: state.format,
     trackIndex: state.trackIndex,
+    secondIndex: state.secondIndex,
     baseName: baseNameFromJob(job),
     clean: $('#opt-clean').checked,
   });
@@ -1115,16 +1169,7 @@ function tvRender(reset) {
   const list = $('#tv-list');
   if (reset) { tv.hits = []; for (let i = 0; i < tv.cues.length; i++) if (!q || tv.norm[i].includes(q)) tv.hits.push(i); tv.shown = 0; list.textContent = ''; }
   const end = Math.min(tv.hits.length, tv.shown + TV_PAGE);
-  for (; tv.shown < end; tv.shown++) {
-    const c = tv.cues[tv.hits[tv.shown]];
-    const row = document.createElement('button');
-    row.type = 'button'; row.className = 'tv-row'; row.title = 'انقر لنسخ السطر';
-    const t = document.createElement('span'); t.className = 'tv-t'; t.textContent = formatDuration(c.start);
-    const x = document.createElement('span'); x.className = 'tv-x'; x.textContent = c.text.replace(/\s+/g, ' ');
-    row.append(t, x);
-    row.addEventListener('click', async () => { try { await navigator.clipboard.writeText(x.textContent); toast('نُسخ السطر'); } catch { toast('تعذّر النسخ', 'err'); } });
-    list.appendChild(row);
-  }
+  for (; tv.shown < end; tv.shown++) list.appendChild(tvRow(tv.cues[tv.hits[tv.shown]]));
   const old = list.querySelector('.tv-more'); if (old) old.remove();
   if (tv.shown < tv.hits.length) {
     const m = document.createElement('button'); m.type = 'button'; m.className = 'btn btn-ghost btn-sm tv-more';
@@ -1133,6 +1178,35 @@ function tvRender(reset) {
     list.appendChild(m);
   }
   $('#tv-stat').textContent = q ? tv.hits.length + ' من ' + tv.cues.length + ' مقطع' : tv.cues.length + ' مقطع';
+}
+const TV_COPY_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M5.2 1.5h7.3c.83 0 1.5.67 1.5 1.5v7.3c0 .83-.67 1.5-1.5 1.5h-1.2V4.8c0-.83-.67-1.5-1.5-1.5H5.2V1.5Zm-1.5 2h5.6c.83 0 1.5.67 1.5 1.5v8.5c0 .83-.67 1.5-1.5 1.5H3.7c-.83 0-1.5-.67-1.5-1.5V5c0-.83.67-1.5 1.5-1.5Z"/></svg>';
+function tvRow(c) {
+  const row = document.createElement('div'); row.className = 'tv-row';
+  const go = document.createElement('button');
+  go.type = 'button'; go.className = 'tv-t'; go.textContent = formatDuration(c.start);
+  const x = document.createElement('button');
+  x.type = 'button'; x.className = 'tv-x'; x.textContent = c.text.replace(/\s+/g, ' ');
+  const cp = document.createElement('button');
+  cp.type = 'button'; cp.className = 'tv-cp'; cp.title = 'نسخ السطر'; cp.setAttribute('aria-label', 'نسخ السطر');
+  cp.innerHTML = TV_COPY_ICON;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(x.textContent); toast('نُسخ السطر'); }
+    catch { toast('تعذّر النسخ', 'err'); }
+  };
+  const jump = async () => {
+    if (pcBest()) {
+      const r = await swSend({ type: MSG.SEEK, time: c.start });
+      if (r && r.ok) { toast('انتقل إلى ' + formatDuration(c.start)); return; }
+    }
+    copy();
+  };
+  const label = pcBest() ? 'انتقل إلى ' + formatDuration(c.start) : 'انقر لنسخ السطر';
+  go.title = label; x.title = label;
+  go.addEventListener('click', jump);
+  x.addEventListener('click', jump);
+  cp.addEventListener('click', copy);
+  row.append(go, x, cp);
+  return row;
 }
 let tvTimer = null;
 $('#tv-q').addEventListener('input', () => { clearTimeout(tvTimer); tvTimer = setTimeout(() => tvRender(true), 120); });

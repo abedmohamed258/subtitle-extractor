@@ -269,6 +269,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return false;
       }
 
+      case 'seek': {
+        // اللوحة تطلب الانتقال إلى زمن مقطع. يُرحَّل إلى كل إطارات التبويب،
+        // والإطار الذي يملك فيديو هو من يستجيب فعليًا.
+        const tid = typeof msg.tabId === 'number' ? msg.tabId : (sender && sender.tab && sender.tab.id);
+        const t = Number(msg.time);
+        if (typeof tid !== 'number') { sendResponse({ ok: false, error: 'no-tab' }); return false; }
+        if (!Number.isFinite(t) || t < 0) { sendResponse({ ok: false, error: 'bad-time' }); return false; }
+        try {
+          chrome.tabs.sendMessage(tid, { type: 'pc-seek', time: t }, (res) => {
+            const err = chrome.runtime.lastError;
+            sendResponse(res && res.ok ? res : { ok: false, error: err ? 'no-frame' : 'no-video' });
+          });
+        } catch { sendResponse({ ok: false, error: 'send-failed' }); }
+        return true;
+      }
+
       case 'probe-structure': {
         const tid = msg.tabId;
         if (typeof tid !== 'number') { sendResponse({ ok: false, error: 'no-tab' }); return false; }
@@ -285,7 +301,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // عديم الحالة: اللوحة ترسل المسارات والصيغة والفهرس عبر قناة الامتداد المباشرة.
         (async () => {
           try {
-            const text = buildSubtitleText(msg.tracks, { format: msg.format, trackIndex: msg.trackIndex || 0, clean: !!msg.clean });
+            const text = buildSubtitleText(msg.tracks, { format: msg.format, trackIndex: msg.trackIndex || 0, clean: !!msg.clean, secondIndex: msg.secondIndex == null ? null : Number(msg.secondIndex) });
             const base = sanitize(msg.baseName || 'subtitles');
             const name = base + '.' + extForFormat(msg.format);
             await downloadTextFile(name, text, SUB_MIME[msg.format] || 'text/plain');
@@ -456,7 +472,7 @@ function safeHost(url) {
   }
 }
 
-const SUB_MIME = { md: 'text/markdown', vtt: 'text/vtt', srt: 'application/x-subrip', txt: 'text/plain', txtt: 'text/plain', json: 'application/json', csv: 'text/csv' };
+const SUB_MIME = { md: 'text/markdown', vtt: 'text/vtt', srt: 'application/x-subrip', txt: 'text/plain', txtt: 'text/plain', json: 'application/json', csv: 'text/csv', ass: 'text/x-ssa' };
 
 function sanitize(name) {
   return (
