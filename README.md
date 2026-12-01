@@ -6,7 +6,7 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.26
+## Current version: 1.8.27
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
@@ -224,3 +224,7 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 - The quality polling loop can no longer be broken by a player that throws.
 - Full regression sweep of every live mock (19 scripts plus player controls, adapters, options defaults, probe, many-candidates): all pass. One test (mock_aicopy) had to open the collapsed "extra tools" fold first; that was a test change, not a code change.
 - Known flake: the very first Chrome launch after the sandbox restarts can miss the first video detection; a rerun passes.
+
+## v1.8.27
+- Invisible bidi control and zero-width characters are stripped from cue text (they polluted search and copy-for-AI). New edge-case unit test (empty, BOM, CRLF, HTML error page, hidden marks).
+- Library sweep (no code change needed): diacritic-insensitive Arabic search, hamza/ya/ta-marbuta folding, ZIP file names with illegal characters, empty titles and 400-character titles all behave. tests/live/library_edge_probe.mjs is a manual probe, not an assertion test.
