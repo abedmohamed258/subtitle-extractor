@@ -251,7 +251,7 @@ function renderCandidates() {
     if (v) drmBanner.textContent = 'هذا الفيديو يعمل بمشغّل محمي بـ DRM (' + (v.drmVendor === 'vdocipher' ? 'VdoCipher' : 'DRM') + '). لا توجد ترجمة منشورة يمكن استخراجها منه، والإضافة لا تتجاوز الحماية ولا تنزّل الفيديو. إن لم يعمل على جهازك (مثل لينكس) فهذا شرط من مزوّد الحماية: استخدم ويندوز أو ماك مع Chrome، أو اسأل دعم المنصة.';
   }
   if (!state.candidates.length) {
-    list.innerHTML = '<div class="empty"><div class="big">⏳</div><div>لم تُرصد ترجمة بعد</div><div class="tiny faint">شغّل الفيديو بضع ثوانٍ، وفعّل CC إن وُجد. إن بقيت فارغة فغالبًا لا توجد ترجمة منشورة.</div></div>';
+    list.innerHTML = '<div class="empty"><div class="big"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 14h5M7 10.5h3M15 10.5h2M15 14h2"/></svg></div><div>لم تُرصد ترجمة بعد</div><div class="tiny faint">شغّل الفيديو بضع ثوانٍ، وفعّل CC إن وُجد. إن بقيت فارغة فغالبًا لا توجد ترجمة منشورة.</div></div>';
     return;
   }
 
@@ -312,7 +312,7 @@ function groupRow(g, ctx) {
     <div class="meta-row">${badges.join('')}</div>
     <span class="cand-url" title="${escapeHtml(c.url)}">${escapeHtml(displayUrl(c.url))}</span>
     <div class="row-actions">
-      <button class="btn btn-primary btn-sm grow" data-act="extract" ${c.drmSuspected ? 'disabled title="محتوى محمي DRM"' : ''}>استخراج الترجمات</button>
+      <button class="btn ${ctx.single ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="extract" ${c.drmSuspected ? 'disabled title="محتوى محمي DRM"' : ''}>استخراج الترجمات</button>
       <button class="btn-icon" data-act="copy" title="نسخ الرابط" aria-label="نسخ الرابط">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
       </button>

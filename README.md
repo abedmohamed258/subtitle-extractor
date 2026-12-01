@@ -6,7 +6,7 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.27
+## Current version: 1.8.28
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
@@ -224,6 +224,17 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 - The quality polling loop can no longer be broken by a player that throws.
 - Full regression sweep of every live mock (19 scripts plus player controls, adapters, options defaults, probe, many-candidates): all pass. One test (mock_aicopy) had to open the collapsed "extra tools" fold first; that was a test change, not a code change.
 - Known flake: the very first Chrome launch after the sandbox restarts can miss the first video detection; a rerun passes.
+
+## v1.8.28
+- Full visual redesign of the panel, popup and options page. One paper surface with hairline section rules instead of a stack of bordered cards; 8px radii; no drop shadows except floating menus and dialogs; IBM Plex Sans Arabic with tabular numerals for every value (speed, counts, timestamps, version).
+- Every control is custom-drawn: dropdown lists, confirm dialog, switches, sliders, number fields, segmented groups, checkboxes, format pills. No native browser menus, selects or dialogs anywhere.
+- Panel: flat status strip (platform, detected items, DRM warning), candidate rows with an outline action (filled only when there is a single candidate), transcript viewer with click-to-seek and per-row copy, 8-format grid (SRT, VTT, TXT, TXT+time, JSON, CSV, ASS, Markdown), bilingual dual-track merge, AI prompt and chunk pickers, one filled primary action at the end.
+- Popup: detected-page header with host, three-step onboarding with numbered markers, supported-platform grid instead of a wall of pills, single primary action, version line in mono.
+- Options: version tag, hairline setting rows, denser per-site grid with the custom selects.
+- Dark theme retuned (deeper accent, mint fills for selected states).
+- Keyboard shortcuts: Alt+Shift+E opens/closes the panel, Alt+Shift+X starts a quick extraction, Alt+Shift+S opens the popup.
+- The popup accepts `?tab=<id>` so a specific tab can be inspected while diagnosing.
+- Screenshots for this version were taken on mock pages (panel light/dark, popup empty and detected, options light). Real-site behaviour is unchanged and still unverified where it was unverified in 1.8.27.
 
 ## v1.8.27
 - Invisible bidi control and zero-width characters are stripped from cue text (they polluted search and copy-for-AI). New edge-case unit test (empty, BOM, CRLF, HTML error page, hidden marks).

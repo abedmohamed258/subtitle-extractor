@@ -80,8 +80,10 @@ async function showWelcomeOnce() {
 async function init() {
   await loadTheme();
   showWelcomeOnce();
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
-  if (!tab || tab.id == null) return renderEmpty('تعذّر تحديد التبويب الحالي', '');
+  // ?tab=<id> يسمح بفتح النافذة كصفحة عادية على تبويب محدّد (تشخيص/اختبار)، وإلا فتبويب النافذة الحالي
+  const forced = new URLSearchParams(location.search).get('tab');
+  const tab = forced ? { id: Number(forced) } : (await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []))[0];
+  if (!tab || tab.id == null || !Number.isFinite(tab.id)) return renderEmpty('تعذّر تحديد التبويب الحالي', '');
   state.tabId = tab.id;
   const st = await send({ type: MSG.GET_STATUS, tabId: state.tabId });
   state.status = st;
@@ -109,14 +111,16 @@ function render(st) {
   $('#page-card').classList.remove('hidden');
   $('#candidates-card').classList.remove('hidden');
 
-  $('#page-title').textContent = st.context.title || st.context.url || '—';
   {
     const u = st.context.url || ''; const t = st.context.title || '';
-    let shown = '';
-    try { const x = new URL(u); shown = x.hostname; } catch { shown = ''; }
+    let host = '';
+    try { host = new URL(u).hostname; } catch { host = ''; }
+    const rawUrl = !t || t === u || /^https?:\/\//.test(t);
+    const name = (st.platform && st.platform.name) || host || '—';
+    $('#page-title').textContent = rawUrl ? name : t;
     const el = $('#page-url');
-    el.textContent = shown;
-    el.classList.toggle('hidden', !shown || t === u || t === shown);
+    el.textContent = host;
+    el.classList.toggle('hidden', !host || (!rawUrl && host === t));
   }
   $('#platform-dot').style.background = st.platform ? st.platform.color : 'var(--faint)';
   $('#status-line').textContent = st.platform ? st.platform.name : 'مدعوم';
@@ -146,11 +150,15 @@ function renderEmpty(title, sub) {
   ];
   for (const [host, name] of chips) {
     const a = document.createElement('a');
-    a.className = 'chip';
+    a.className = 'site';
     a.href = 'https://' + host + '/';
     a.target = '_blank';
     a.rel = 'noopener';
-    a.textContent = name;
+    a.title = host;
+    const nm = document.createElement('span');
+    nm.className = 'site-name';
+    nm.textContent = name;
+    a.appendChild(nm);
     $('#platform-chips').appendChild(a);
   }
 }
@@ -163,11 +171,12 @@ function renderCandidates(st) {
   if (!state.candidates.length) {
     const d = document.createElement('div');
     d.className = 'empty';
-    d.innerHTML = '<div class="big">⏳</div><div>لم يُرصد فيديو بعد</div><div class="tiny faint">شغّل الفيديو في الصفحة 5-10 ثوانٍ ثم حدّث هذه النافذة</div>';
+    d.innerHTML = '<div class="big"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 14h5M7 10.5h3M15 10.5h2M15 14h2"/></svg></div><div>لم يُرصد فيديو بعد</div><div class="tiny faint">شغّل الفيديو في الصفحة 5-10 ثوانٍ ثم حدّث هذه النافذة</div>';
     list.appendChild(d);
     return;
   }
 
+  const strong = state.candidates.length === 1;
   for (const c of state.candidates.slice(0, 5)) {
     const el = document.createElement('div');
     el.className = 'cand';
@@ -181,7 +190,7 @@ function renderCandidates(st) {
       <div class="row wrap" style="gap:5px">${badges.join('')}</div>
       <span class="cand-url">${escapeHtml(c.url)}</span>
       <div class="row-actions">
-        <button class="btn btn-primary btn-sm grow" data-act="extract" ${c.drmSuspected ? 'disabled' : ''}>استخراج الترجمات</button>
+        <button class="btn ${strong ? 'btn-primary' : 'btn-ghost'} btn-sm grow" data-act="extract" ${c.drmSuspected ? 'disabled' : ''}>استخراج الترجمات</button>
         <button class="btn-icon" data-act="copy" title="نسخ الرابط" aria-label="نسخ الرابط">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
