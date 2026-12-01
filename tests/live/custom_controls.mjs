@@ -1,0 +1,24 @@
+import puppeteer from 'puppeteer-core';
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',pipe:true,enableExtensions:[process.env.EXT],args:['--no-sandbox'],defaultViewport:{width:900,height:1200}});
+let fails=0; const ok=(n,c,x='')=>{console.log(c?'ok  ':'FAIL',n,x);if(!c)fails++}; const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const sw=await b.waitForTarget(t=>t.type()==='service_worker'&&t.url().includes('chrome-extension'));const id=new URL(sw.url()).host;
+const o=await b.newPage(); const errs=[]; o.on('pageerror',e=>errs.push(e.message)); await o.goto(`chrome-extension://${id}/ui/options/options.html`); await sleep(1000);
+ok('no page errors',errs.length===0,errs.join('|'));
+ok('all native selects hidden+replaced', await o.evaluate(()=>[...document.querySelectorAll('select')].every(s=>s.classList.contains('cs-native')&&s.nextElementSibling&&s.nextElementSibling.classList.contains('cs-btn'))));
+const n=await o.$$eval('select',e=>e.length); console.log('selects',n);
+await o.click('#opt-format + .cs-btn'); await sleep(200);
+ok('custom menu opens', await o.$('.cs-menu')!==null);
+await o.screenshot({path:'/tmp/pt/v_select_open.png'});
+const before=await o.$eval('#opt-format',e=>e.value);
+await o.keyboard.press('ArrowDown'); await o.keyboard.press('Enter'); await sleep(400);
+const after=await o.$eval('#opt-format',e=>e.value);
+ok('keyboard changes native value + closes', before!==after && (await o.$('.cs-menu'))===null, before+'→'+after);
+ok('label synced', (await o.$eval('#opt-format + .cs-btn .cs-label',e=>e.textContent)).length>0);
+await o.click('#lib-clear'); await sleep(300);
+ok('custom confirm dialog shown (no native)', await o.$('.dlg')!==null);
+await o.screenshot({path:'/tmp/pt/v_dialog.png'});
+await o.keyboard.press('Escape'); await sleep(200);
+ok('Esc cancels', await o.$('.dlg')===null);
+// dynamic site-row selects get enhanced
+ok('site-row selects enhanced', await o.evaluate(()=>[...document.querySelectorAll('#site-rows select')].length>0 && [...document.querySelectorAll('#site-rows select')].every(s=>s.dataset.cs==='1')));
+await b.close(); console.log(fails?'FAILURES':'ALL OK'); process.exit(fails?1:0);

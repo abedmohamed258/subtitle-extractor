@@ -5,6 +5,7 @@ const swt = await b.waitForTarget((t) => t.type() === 'service_worker' && t.url(
 const extId = new URL(swt.url()).host;
 const p = await b.newPage();
 const errs = [];
+p.on('dialog', (d) => d.accept());
 p.on('pageerror', (e) => errs.push(String(e)));
 await p.goto(`chrome-extension://${extId}/ui/options/options.html`);
 let fail = 0;
@@ -26,7 +27,7 @@ chk('1 hit, normalized match (tashkeel)', hits.length === 1 && /02:05/.test(hits
 chk('highlight mark present', (await p.$$('.lib-hit mark')).length >= 2);
 chk('open link is youtube with t=125s', (await p.$eval('.lib-hit a', (a) => a.href)) === 'https://www.youtube.com/watch?v=AAAAAAAAAAA&t=125s');
 // per-site
-const rows = await p.$$eval('#site-rows .opt-row', (r) => r.map((x) => x.dataset.site));
+const rows = await p.$$eval('#site-rows .site-row[data-site]', (r) => r.map((x) => x.dataset.site));
 chk('9 site rows incl youtube', rows.length === 9 && rows.includes('youtube.com'), rows.join());
 await p.select('#site-rows [data-site="youtube.com"] .site-format', 'md');
 await p.select('#site-rows [data-site="youtube.com"] .site-bubble', 'off');

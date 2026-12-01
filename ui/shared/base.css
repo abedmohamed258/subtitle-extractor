@@ -3,6 +3,14 @@
    كل الواجهات مخصصة بالكامل: لا قوائم متصفح افتراضية ولا عناصر نظام.
    ===================================================================== */
 
+@font-face { font-family: "Plex Arabic"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/plex-arabic-400.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+@font-face { font-family: "Plex Arabic"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/plex-arabic-500.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+@font-face { font-family: "Plex Arabic"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/plex-arabic-600.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+@font-face { font-family: "Plex Arabic"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/plex-arabic-700.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+@font-face { font-family: "Plex Arabic"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/plex-latin-400.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Plex Arabic"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/plex-latin-600.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Plex Arabic"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/plex-latin-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
 :root {
   --bg: #f4f1ea;
   --bg-grad: #f4f1ea;
@@ -29,7 +37,7 @@
   --shadow-sm: 0 1px 2px rgba(28, 27, 24, 0.05);
   --shadow: 0 10px 30px rgba(28, 27, 24, 0.07);
   --shadow-lg: 0 24px 64px rgba(28, 27, 24, 0.16);
-  --font: "Segoe UI", "Tahoma", "Arial", system-ui, -apple-system, sans-serif;
+  --font: "Plex Arabic", "Segoe UI", "Tahoma", "Arial", system-ui, -apple-system, sans-serif;
   --mono: "Cascadia Code", "Consolas", "Courier New", monospace;
   color-scheme: light;
 }
@@ -494,3 +502,34 @@ details.alts > .cand { margin: 8px; }
 #more-tools > summary { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 #more-tools > summary .tiny { font-weight: 400; }
 #more-tools[open] > summary .chev { transform: rotate(-90deg); }
+
+/* ===== قائمة منسدلة ونافذة تأكيد مخصصتان (ui/shared/ui.js) ===== */
+.cs-native { position: absolute !important; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.cs-btn {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; text-align: start;
+  background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 7px 10px; font: inherit; cursor: pointer; min-width: 0; background-image: none;
+}
+.cs-btn:hover { border-color: var(--text); }
+.cs-btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.cs-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.cs-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.cs-chev { width: 7px; height: 7px; border-right: 1.6px solid var(--faint); border-bottom: 1.6px solid var(--faint); border-left: 0; border-top: 0; transform: rotate(45deg) translateY(-2px); flex: none; }
+.cs-btn[aria-expanded="true"] .cs-chev { transform: rotate(-135deg) translateY(-2px); }
+.cs-menu {
+  position: fixed; z-index: 2147483000; max-height: 280px; overflow: auto; padding: 4px;
+  background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-lg); font: 13px/1.4 var(--font);
+}
+.cs-opt { padding: 7px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.cs-opt.act { background: var(--card-2); }
+.cs-opt.sel { color: var(--accent); font-weight: 700; }
+.cs-opt.sel::before { content: "✓ "; }
+.cs-opt.dis { opacity: 0.45; cursor: not-allowed; }
+.dlg-back { position: fixed; inset: 0; z-index: 2147483100; background: rgba(20, 20, 18, 0.45); display: grid; place-items: center; padding: 16px; }
+.dlg { width: min(360px, 100%); background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: 18px; font: 14px/1.6 var(--font); }
+.dlg-title { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+.dlg-msg { color: var(--muted); margin-bottom: 16px; }
+.dlg-row { display: flex; gap: 8px; justify-content: flex-start; }
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

@@ -3,6 +3,7 @@
  * كل الاتصال بالخلفية يتم عبر الرسائل (لا صلاحيات إضافية).
  */
 
+import '../shared/ui.js';
 import { MSG } from '../../core/constants.js';
 
 const $ = (s) => document.querySelector(s);

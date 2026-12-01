@@ -2,6 +2,7 @@
  * ui/options/options.js — الإعدادات وإدارة الأذونات والتشخيص.
  */
 
+import { confirmDialog } from '../shared/ui.js';
 import { MSG, STORE, DEFAULT_SETTINGS } from '../../core/constants.js';
 import { SITE_DOMAINS, sanitizeSites } from '../../core/settings.js';
 import { searchEntries, hitUrl, stampLabel, libAll, libCount, libClear, libToMarkdown, libToZipFiles } from '../../core/library.js';
@@ -122,6 +123,7 @@ $('#btn-export-diag').addEventListener('click', async () => {
 });
 
 $('#btn-clear-history').addEventListener('click', async () => {
+  if (!(await confirmDialog({ title: 'حذف سجل الاستخراج', message: 'يُحذف سجل العمليات فقط، وتبقى المكتبة كما هي.', confirmText: 'حذف السجل', danger: true }))) return;
   const res = await send({ type: MSG.CLEAR_HISTORY });
   toast(res && res.ok ? 'حُذف السجل' : 'تعذّر الحذف', res && res.ok ? 'ok' : 'err');
 });
@@ -141,13 +143,18 @@ async function renderSites() {
     if (Object.keys(o).length) all[domain] = o; else delete all[domain];
     await saveSettings({ sites: all });
   };
+  box.className = 'site-grid';
+  const head = document.createElement('div');
+  head.className = 'site-row site-head';
+  for (const t of ['الموقع', 'الفقاعة', 'الصيغة', 'اللغة']) { const h = document.createElement('div'); h.textContent = t; head.appendChild(h); }
+  box.appendChild(head);
   for (const d of SITE_DOMAINS) {
     const cur = sites[d] || {};
     const row = document.createElement('div');
-    row.className = 'opt-row';
+    row.className = 'site-row';
     row.dataset.site = d;
     const name = document.createElement('div');
-    name.className = 'grow';
+    name.className = 'site-name';
     const b = document.createElement('b');
     b.className = 'small';
     b.textContent = d;
@@ -159,9 +166,9 @@ async function renderSites() {
       sel.value = val;
       return sel;
     };
-    const bubble = mk('site-bubble', [['', 'الفقاعة: افتراضي'], ['on', 'الفقاعة: تعمل'], ['off', 'الفقاعة: متوقفة']], cur.panelAuto === true ? 'on' : cur.panelAuto === false ? 'off' : '');
-    const fmt = mk('site-format', [['', 'الصيغة: افتراضي'], ['srt', 'SRT'], ['vtt', 'VTT'], ['txt', 'TXT'], ['md', 'Markdown']], cur.defaultFormat || '');
-    const lang = mk('site-lang', [['', 'اللغة: افتراضي'], ['ar', 'العربية'], ['en', 'English'], ['auto', 'تلقائي']], cur.langHint || '');
+    const bubble = mk('site-bubble', [['', 'افتراضي'], ['on', 'تعمل'], ['off', 'متوقفة']], cur.panelAuto === true ? 'on' : cur.panelAuto === false ? 'off' : '');
+    const fmt = mk('site-format', [['', 'افتراضي'], ['srt', 'SRT'], ['vtt', 'VTT'], ['txt', 'TXT'], ['md', 'Markdown']], cur.defaultFormat || '');
+    const lang = mk('site-lang', [['', 'افتراضي'], ['ar', 'العربية'], ['en', 'English'], ['auto', 'تلقائي']], cur.langHint || '');
     bubble.addEventListener('change', () => save(d, { panelAuto: bubble.value === 'on' ? true : bubble.value === 'off' ? false : null }));
     fmt.addEventListener('change', () => save(d, { defaultFormat: fmt.value }));
     lang.addEventListener('change', () => save(d, { langHint: lang.value }));
@@ -231,7 +238,7 @@ function renderHit(h) {
 $('#lib-go').addEventListener('click', runSearch);
 $('#lib-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
 $('#lib-clear').addEventListener('click', async () => {
-  if (!confirm('حذف كل النصوص المحفوظة في المكتبة؟')) return;
+  if (!(await confirmDialog({ title: 'حذف المكتبة', message: 'سيُحذف كل ما استخرجته وحُفظ محليًا. لا يمكن التراجع.', confirmText: 'حذف المكتبة', danger: true }))) return;
   await libClear();
   $('#lib-results').innerHTML = '';
   refreshLibStat();

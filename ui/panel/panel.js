@@ -12,6 +12,7 @@
  * تجريبية — للمراجعة البصرية للتصميم (UI Review Loop).
  */
 
+import '../shared/ui.js';
 import { groupCandidates, groupTitle } from '../../core/group.js';
 import { MSG } from '../../core/constants.js';
 import { formatDuration, cuesToMarkdown, cleanCues, chunkText, AI_PROMPTS } from '../../core/format.js';
