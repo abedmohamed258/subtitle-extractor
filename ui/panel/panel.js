@@ -25,6 +25,11 @@ const $ = (s) => document.querySelector(s);
 const IS_EXT = typeof chrome !== 'undefined' && !!(chrome.runtime && chrome.runtime.id);
 const TAB_ID = Number(new URLSearchParams(location.search).get('tab') || 0) || null;
 
+function runExtract() {
+  const btn = document.querySelector('.cand [data-act="extract"]');
+  if (btn && !btn.disabled) btn.click();
+}
+
 const KIND_LABEL = { hls: 'بث HLS', dash: 'DASH', media: 'فيديو', subtitle: 'ترجمة', json: 'JSON', other: 'أخرى' };
 const LEVEL_LABEL = {
   'dom-tracks': 'مسارات المشغّل المضمنة',
@@ -91,6 +96,8 @@ function onPush(msg) {
   } else if (msg.type === MSG.CANDIDATES) {
     state.candidates = msg.candidates || [];
     renderCandidates();
+  } else if (msg.type === 'panel-extract') {
+    runExtract();
   } else if (msg.type === MSG.BATCH_UPDATE && msg.batch) {
     if (msg.batch.kind === 'yt') renderYtBatch(msg.batch);
     else renderBatchUpdate(msg.batch);
@@ -1210,3 +1217,13 @@ function tvRow(c) {
 }
 let tvTimer = null;
 $('#tv-q').addEventListener('input', () => { clearTimeout(tvTimer); tvTimer = setTimeout(() => tvRender(true), 120); });
+
+/* فتح اللوحة باختصار لوحة المفاتيح مع بدء الاستخراج فورًا (panel.html?auto=1) */
+if (IS_EXT && new URLSearchParams(location.search).get('auto') === '1') {
+  const tryStart = (tries) => {
+    const btn = document.querySelector('.cand [data-act="extract"]');
+    if (btn && !btn.disabled) { btn.click(); return; }
+    if (tries > 0) setTimeout(() => tryStart(tries - 1), 800);
+  };
+  setTimeout(() => tryStart(6), 1200);
+}

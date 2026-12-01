@@ -63,6 +63,19 @@
     }
   },
   "options_page": "ui/options/options.html",
+  "commands": {
+    "toggle-panel": {
+      "suggested_key": { "default": "Alt+Shift+E" },
+      "description": "فتح لوحة المستخرج أو طيّها"
+    },
+    "quick-extract": {
+      "suggested_key": { "default": "Alt+Shift+X" },
+      "description": "فتح اللوحة وبدء استخراج الترجمة الأولى"
+    },
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+S" }
+    }
+  },
   "content_scripts": [
     {
       "matches": [

@@ -53,6 +53,22 @@ chrome.storage.onChanged.addListener((ch, area) => {
 // يُنفَّذ عند كل إقلاع بارد للخدمة (إقلاع المتصفح أو الاستيقاظ).
 syncSessionRules().catch((e) => console.warn('[SubExtract] فشل مزامنة قواعد الجلسة:', e));
 
+/* ============ اختصارات لوحة المفاتيح ============ */
+chrome.commands.onCommand.addListener((command) => {
+  chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+    if (!tab || typeof tab.id !== 'number') return;
+    try {
+      if (command === 'toggle-panel') {
+        chrome.tabs.sendMessage(tab.id, { type: 'subex-toggle-panel' }, () => void chrome.runtime.lastError);
+      } else if (command === 'quick-extract') {
+        // إن كانت اللوحة مفتوحة، اطلب منها الاستخراج عبر منفذ الإضافة فقط (لا قناة عبر الصفحة).
+        if (panelPorts.has(tab.id)) pushToPanel(tab.id, { type: 'panel-extract' });
+        else chrome.tabs.sendMessage(tab.id, { type: 'subex-quick-extract' }, () => void chrome.runtime.lastError);
+      }
+    } catch { /* تبويب بلا سكربت محتوى */ }
+  });
+});
+
 chrome.tabs.onRemoved.addListener((tabId) => {
   store.pruneTab(tabId);
   pruneTabJobs(tabId);

@@ -324,6 +324,23 @@
       injectPanel(true);
       return false;
     }
+    // اختصار لوحة المفاتيح: طي/فتح اللوحة
+    if (msg.type === 'subex-toggle-panel' && isTop) {
+      if (panelFrame && panelFrame.isConnected && !panelFrame.classList.contains('collapsed')) {
+        hidePanel();
+        showBubble(lastBubbleCount);
+      } else {
+        injectPanel(true);
+      }
+      sendResponse({ ok: true });
+      return false;
+    }
+    // اختصار لوحة المفاتيح: فتح اللوحة مع بدء الاستخراج مباشرة
+    if (msg.type === 'subex-quick-extract' && isTop) {
+      injectPanel(true, true);
+      sendResponse({ ok: true });
+      return false;
+    }
     if (msg.type === 'subex-probe' && isTop) {
       try { sendResponse({ ok: true, data: subexProbe() }); } catch (e) { sendResponse({ ok: false, error: String(e && e.message || e).slice(0, 120) }); }
       return false;
@@ -376,26 +393,27 @@
     (document.head || document.documentElement).appendChild(st);
   };
 
-  const panelUrl = () => {
+  const panelUrl = (auto) => {
     try {
       const base = chrome.runtime.getURL('ui/panel/panel.html');
-      return myTabId != null ? base + '?tab=' + myTabId : base;
+      if (myTabId == null) return base;
+      return base + '?tab=' + myTabId + (auto ? '&auto=1' : '');
     } catch {
       return '';
     }
   };
 
-  function injectPanel(force) {
+  function injectPanel(force, auto) {
     if (!isTop) return;
     injectStyle();
     if (panelFrame && panelFrame.isConnected) {
       panelFrame.classList.remove('collapsed');
       // حدّث معرّف التبويب إن تأخر whoami عن أول حقن
-      const wanted = panelUrl();
+      const wanted = panelUrl(auto);
       if (myTabId != null && panelFrame.src !== wanted) panelFrame.src = wanted;
       return;
     }
-    const src = panelUrl();
+    const src = panelUrl(auto);
     if (!src) return;
     panelFrame = document.createElement('iframe');
     panelFrame.className = 'subex-panel';

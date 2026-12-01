@@ -1,7 +1,7 @@
 /* ui/options/options.css */
 
 body { padding: 24px 16px 48px; }
-.wrap { max-width: 640px; margin: 0 auto; }
+.wrap { max-width: 760px; margin: 0 auto; }
 
 .opt-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 
@@ -44,8 +44,11 @@ mark { background: #fde68a; color: inherit; border-radius: 3px; padding: 0 2px; 
 
 /* جدول إعدادات المواقع */
 .site-grid { display: flex; flex-direction: column; }
-.site-row { display: grid; grid-template-columns: minmax(130px, 1.5fr) repeat(3, minmax(84px, 1fr)); gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.site-row { display: grid; grid-template-columns: minmax(150px, 1.6fr) repeat(3, minmax(96px, 1fr)); gap: 10px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--border); border-radius: 6px; }
+.site-row:nth-child(odd) { background: color-mix(in srgb, var(--card-2) 45%, transparent); }
+.site-row:hover { background: var(--card-2); }
+.site-row .site-name { font-weight: 600; font-size: 12.5px; direction: ltr; text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .site-row:last-child { border-bottom: 0; }
-.site-head { font-size: 11px; color: var(--faint); font-weight: 600; padding-bottom: 6px; }
+.site-head { font-size: 11px; color: var(--faint); font-weight: 600; padding: 0 8px 6px; border-bottom: 1px solid var(--border); }
 .site-name b { direction: ltr; unicode-bidi: plaintext; font-weight: 600; }
 .site-row .cs-btn, .site-row .select { min-width: 0; width: 100%; padding: 5px 9px; font-size: 12.5px; background: var(--card); }
