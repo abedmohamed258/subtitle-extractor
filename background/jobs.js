@@ -18,7 +18,7 @@
 import { LIMITS, MSG, STORE, DEFAULT_SETTINGS } from '../core/constants.js';
 import { urlKind, parseM3u8, toWindowsUA, arabicRatio } from '../core/classify.js';
 import { createPipeline } from '../core/pipeline.js';
-import { parseSubtitle, parseTimestampMap, applyTimestampMap, mergeCues, cuesToSrt, cuesToVtt, cuesToTxt, cuesToMarkdown, cleanCues } from '../core/format.js';
+import { parseSubtitle, parseTimestampMap, applyTimestampMap, mergeCues, cuesToSrt, cuesToVtt, cuesToTxt, cuesToTxtTimed, cuesToJson, cuesToCsv, cuesToMarkdown, cleanCues } from '../core/format.js';
 import { getProfileForUrl } from '../core/profiles.js';
 import { suggestModel, INITIAL_PROMPTS, TRANSCRIBE_PARAMS, MODEL_MATRIX } from '../core/models.js';
 import * as store from './sniffer_store.js';
@@ -523,6 +523,9 @@ export function buildSubtitleText(tracks, { format = 'srt', trackIndex = 0, clea
   if (clean) track = { ...track, cues: cleanCues(track.cues) };
   if (format === 'vtt') return cuesToVtt(track.cues);
   if (format === 'txt') return cuesToTxt(track.cues);
+  if (format === 'txtt') return cuesToTxtTimed(track.cues);
+  if (format === 'json') return cuesToJson(track.cues);
+  if (format === 'csv') return cuesToCsv(track.cues);
   if (format === 'md') return cuesToMarkdown(track.cues, (track.title || track.label || 'Transcript'));
   return cuesToSrt(track.cues);
 }

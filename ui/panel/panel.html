@@ -78,7 +78,7 @@
     <section class="card" id="pc-card">
       <div class="card-title">التحكم بالفيديو</div>
       <div class="small muted" id="pc-status">لم يُكتشف فيديو في هذه الصفحة بعد.</div>
-      <div class="pc-row"><span class="pc-label">السرعة</span><div class="seg" id="pc-speed" role="group" aria-label="السرعة"></div></div>
+      <div class="pc-row"><span class="pc-label">السرعة</span><div class="seg wrap" id="pc-speed" role="group" aria-label="السرعة"></div></div>
       <div class="pc-fine"><input type="range" id="pc-speed-range" min="0.25" max="4" step="0.01" aria-label="السرعة بدقة" /><input type="number" id="pc-speed-num" min="0.25" max="4" step="0.01" dir="ltr" aria-label="قيمة السرعة" /><span class="tiny muted">x</span></div>
       <div class="pc-row"><span class="pc-label">تضخيم الصوت</span><div class="seg" id="pc-boost" role="group" aria-label="تضخيم الصوت"></div></div>
       <div class="pc-fine"><input type="range" id="pc-boost-range" min="100" max="300" step="1" aria-label="التضخيم بدقة" /><input type="number" id="pc-boost-num" min="100" max="300" step="1" dir="ltr" aria-label="قيمة التضخيم" /><span class="tiny muted">%</span></div>
@@ -197,11 +197,20 @@
           <span id="cue-duration">—</span>
         </div>
         <div class="tiny" id="cue-preview" dir="auto" style="margin:-4px 0 10px;color:var(--muted);max-height:4.8em;overflow:hidden;border-inline-start:3px solid var(--accent);padding-inline-start:8px"></div>
+        <details class="tv" id="tv">
+          <summary><span>عرض النص والبحث فيه</span><span class="chev" aria-hidden="true">‹</span></summary>
+          <input id="tv-q" class="tv-q" type="search" placeholder="ابحث داخل هذا الدرس" aria-label="بحث داخل النص" />
+          <div class="tiny muted" id="tv-stat"></div>
+          <div id="tv-list" class="tv-list" dir="auto"></div>
+        </details>
         <div class="format-pills" id="format-pills" role="radiogroup" aria-label="صيغة الملف">
           <div class="format-pill active" data-format="srt" role="radio" aria-checked="true" tabindex="0">SRT</div>
           <div class="format-pill" data-format="vtt" role="radio" aria-checked="false" tabindex="0">VTT</div>
           <div class="format-pill" data-format="txt" role="radio" aria-checked="false" tabindex="0">TXT</div>
-          <div class="format-pill" data-format="md" role="radio" aria-checked="false" tabindex="0">MD (Obsidian / AI)</div>
+          <div class="format-pill" data-format="txtt" role="radio" aria-checked="false" tabindex="0">TXT وقت</div>
+          <div class="format-pill" data-format="json" role="radio" aria-checked="false" tabindex="0">JSON</div>
+          <div class="format-pill" data-format="csv" role="radio" aria-checked="false" tabindex="0">CSV</div>
+          <div class="format-pill" data-format="md" role="radio" aria-checked="false" tabindex="0" title="Markdown لـ Obsidian أو الذكاء الاصطناعي">Markdown</div>
         </div>
         <label class="tiny" style="display:flex;align-items:center;gap:6px;margin-top:10px;cursor:pointer">
           <input type="checkbox" id="opt-clean" checked />

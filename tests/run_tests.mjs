@@ -67,6 +67,13 @@ test("edge: BOM/CRLF/خردة HTML/علامات اتجاه خفية لا تكس�
   const c = fmt.parseSubtitle("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n\u202Bمرحبا\u202C\u200B\n", "");
   eq(c[0].text, "مرحبا");
 });
+test("formats: TXT+وقت و JSON و CSV صحيحة (BOM، اقتباس، امتداد)", () => {
+  const cues = [{ start: 1.5, end: 3, text: 'مرحبا "بكم"\nسطر ثانٍ' }, { start: 65, end: 70, text: 'x, y' }];
+  eq(fmt.cuesToTxtTimed(cues), '[00:01] مرحبا "بكم" سطر ثانٍ\n[01:05] x, y\n');
+  const j = JSON.parse(fmt.cuesToJson(cues)); eq(j.length, 2); eq(j[0].start, 1.5);
+  const csv = fmt.cuesToCsv(cues); eq(csv.charCodeAt(0), 0xFEFF); eq(csv.split('\r\n')[1], '1.500,3.000,"مرحبا ""بكم"" سطر ثانٍ"');
+  eq(fmt.extForFormat('txtt'), 'txt'); eq(fmt.extForFormat('json'), 'json'); eq(fmt.extForFormat('weird'), 'srt');
+});
 test("zip + dedupe + retry + eta", () => {
   eq(zipm.crc32(new TextEncoder().encode("123456789")), 0xCBF43926);
   const z = zipm.makeZip([{ name: "a/ب.md", text: "مرحبا" }]);

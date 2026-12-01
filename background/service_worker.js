@@ -22,7 +22,7 @@ import { runYtBatch, cancelYtBatch, fetchYtCaptions } from './yt_batch.js';
 import { getProfileForUrl } from '../core/profiles.js';
 import { effectiveSettings } from '../core/settings.js';
 import { libPut } from '../core/library.js';
-import { cuesToVtt } from '../core/format.js';
+import { cuesToVtt, extForFormat } from '../core/format.js';
 
 /* ============ التهيئة ============ */
 
@@ -287,7 +287,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           try {
             const text = buildSubtitleText(msg.tracks, { format: msg.format, trackIndex: msg.trackIndex || 0, clean: !!msg.clean });
             const base = sanitize(msg.baseName || 'subtitles');
-            const name = base + '.' + (msg.format || 'srt');
+            const name = base + '.' + extForFormat(msg.format);
             await downloadTextFile(name, text, SUB_MIME[msg.format] || 'text/plain');
             try {
               const tr = msg.tracks[Math.min(msg.trackIndex || 0, msg.tracks.length - 1)];
@@ -456,7 +456,7 @@ function safeHost(url) {
   }
 }
 
-const SUB_MIME = { md: 'text/markdown', vtt: 'text/vtt', srt: 'application/x-subrip', txt: 'text/plain' };
+const SUB_MIME = { md: 'text/markdown', vtt: 'text/vtt', srt: 'application/x-subrip', txt: 'text/plain', txtt: 'text/plain', json: 'application/json', csv: 'text/csv' };
 
 function sanitize(name) {
   return (

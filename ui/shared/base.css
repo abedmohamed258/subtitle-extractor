@@ -400,7 +400,9 @@ code, .cmd { font-family: var(--mono); direction: ltr; unicode-bidi: embed; }
 .accordion > .acc-body { padding: 12px; border-top: 1px solid var(--border); }
 
 /* ============ شبكة اختيار الصيغة (حبوب) ============ */
-.format-pills { display: flex; gap: 8px; }
+.format-pills { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#format-pills .format-pill { white-space: nowrap; padding: 8px 2px; border-radius: var(--radius-sm); font-size: 12px; }
+.format-pills[aria-label="صيغة الملف"] .format-pill { flex: none; }
 .format-pill {
   flex: 1;
   text-align: center;
@@ -447,15 +449,20 @@ code, .cmd { font-family: var(--mono); direction: ltr; unicode-bidi: embed; }
 /* ============ تحكم قطعي: مجموعات أزرار واضحة الحالة ============ */
 .pc-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
 .pc-label { min-width: 84px; font-size: 12px; font-weight: 700; color: var(--muted); }
-.seg { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; flex: 1; gap: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--card); }
+.seg.wrap { display: grid; grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
 .seg-b {
-  flex: 1 1 auto; min-width: 44px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm);
-  background: var(--card); color: var(--muted); font: 600 12px/1.2 inherit; cursor: pointer;
+  min-width: 0; padding: 7px 6px; border: 0; border-inline-start: 1px solid var(--border); border-radius: 0; margin-top: -1px; box-shadow: 0 1px 0 var(--border);
+  background: transparent; color: var(--muted); font-weight: 600; font-size: 12px; line-height: 1.2; cursor: pointer;
 }
+.seg-b:first-child { border-inline-start: 0; }
+.seg.wrap .seg-b { border-inline-start: 1px solid var(--border); }
+.seg.wrap .seg-b:nth-child(3n+1) { border-inline-start: 0; }
+.seg.wrap .seg-b:nth-child(n+4) { border-top: 1px solid var(--border); box-shadow: none; margin-top: 0; }
 .seg-b:hover { background: var(--card-2); color: var(--text); }
-.seg-b[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.seg-b[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .seg-b:disabled { opacity: .5; cursor: not-allowed; }
-.seg-b:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.seg-b:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
 
 /* صيغة التنزيل: المختارة مُعبّأة بالكامل، والتحويم محايد */
 .format-pill:hover { border-color: var(--text); color: var(--text); background: var(--card-2); }
@@ -481,11 +488,16 @@ input[type="checkbox"]:checked { background: var(--accent); border-color: var(--
 input[type="checkbox"]:checked::after { opacity: 1; }
 input[type="checkbox"]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
-.pc-fine { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.pc-fine input[type="range"] { flex: 1; accent-color: var(--accent); height: 20px; cursor: pointer; }
+.pc-fine { display: flex; align-items: center; gap: 10px; margin-top: 8px; direction: ltr; }
+button, input, select, textarea { font-family: inherit; }
+input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; height: 22px; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--border); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--accent); border: 2px solid var(--card); box-shadow: 0 0 0 1px var(--accent); }
+input[type="range"]:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }
+.pc-fine input[type="range"] { flex: 1; }
 .pc-fine input[type="number"] {
   width: 68px; padding: 5px 6px; border: 1px solid var(--border); border-radius: var(--radius-sm);
-  background: var(--card); color: var(--text); font: 600 12px/1.2 inherit; text-align: center;
+  background: var(--card); color: var(--text); font-weight: 600; font-size: 12px; line-height: 1.2; text-align: center;
 }
 .pc-fine input[type="number"]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 #more-tools > .card { margin: 8px; box-shadow: none; }
@@ -533,3 +545,18 @@ details.alts > .cand { margin: 8px; }
 .dlg-row { display: flex; gap: 8px; justify-content: flex-start; }
 input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
 input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* عارض النص */
+.tv { border: 1px solid var(--border); border-radius: var(--radius-sm); margin: 0 0 10px; }
+.tv > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; font-size: 12.5px; font-weight: 600; }
+.tv > summary::-webkit-details-marker { display: none; }
+.tv > summary .chev { margin-inline-start: auto; transition: transform .18s ease; color: var(--faint); }
+.tv[open] > summary .chev { transform: rotate(-90deg); }
+.tv-q { display: block; width: calc(100% - 20px); margin: 0 10px 6px; padding: 7px 10px; font: inherit; font-size: 12.5px; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.tv-q:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+#tv-stat { padding: 0 10px 6px; }
+.tv-list { max-height: 240px; overflow: auto; border-top: 1px solid var(--border); }
+.tv-row { display: flex; gap: 10px; width: 100%; text-align: start; padding: 6px 10px; background: transparent; border: 0; border-bottom: 1px solid var(--border); color: var(--text); font: inherit; font-size: 12.5px; line-height: 1.55; cursor: pointer; }
+.tv-row:hover { background: var(--card-2); }
+.tv-t { flex: none; color: var(--faint); font-family: var(--mono); font-size: 11px; direction: ltr; padding-top: 2px; min-width: 38px; }
+.tv-more { margin: 8px 10px; }

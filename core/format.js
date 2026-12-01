@@ -278,6 +278,31 @@ export function cuesToTxt(cues) {
   return out.join('\n') + '\n';
 }
 
+/** نص مع طوابع زمنية [mm:ss] في بداية كل سطر. */
+export function cuesToTxtTimed(cues) {
+  return cues
+    .map((c) => {
+      const t = c.text.split('\n').map((x) => x.trim()).filter(Boolean).join(' ');
+      return t ? '[' + stampLabel(c.start) + '] ' + t : '';
+    })
+    .filter(Boolean)
+    .join('\n') + '\n';
+}
+
+/** JSON: مصفوفة {start,end,text} بالثواني. */
+export function cuesToJson(cues) {
+  return JSON.stringify(cues.map((c) => ({ start: Math.round(c.start * 1000) / 1000, end: Math.round(c.end * 1000) / 1000, text: c.text })), null, 2) + '\n';
+}
+
+/** CSV (RFC 4180) مع BOM كي يفتح Excel العربية صحيحة. */
+export function cuesToCsv(cues) {
+  const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
+  return '\uFEFF' + 'start,end,text\r\n' + cues.map((c) => [c.start.toFixed(3), c.end.toFixed(3), q(c.text.replace(/\n/g, ' '))].join(',')).join('\r\n') + '\r\n';
+}
+
+/** امتداد الملف لكل صيغة تصدير. */
+export function extForFormat(format) { return format === 'txtt' ? 'txt' : (['srt', 'vtt', 'txt', 'md', 'json', 'csv'].includes(format) ? format : 'srt'); }
+
 /** دمج مجموعات مؤقتات: فرز زمني + إزالة التطابق التام. */
 export function mergeCues(arraysOrCues) {
   const flat = Array.isArray(arraysOrCues[0]) ? arraysOrCues.flat() : arraysOrCues.slice();

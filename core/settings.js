@@ -5,7 +5,7 @@
 import { PLATFORM_DOMAINS } from './constants.js';
 
 export const SITE_DOMAINS = [...PLATFORM_DOMAINS, 'youtube.com'];
-const FORMATS = ['srt', 'vtt', 'txt', 'md'];
+const FORMATS = ['srt', 'vtt', 'txt', 'txtt', 'md', 'json', 'csv'];
 const LANGS = ['ar', 'en', 'auto'];
 
 export function siteKeyForHost(host) {

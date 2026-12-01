@@ -16,6 +16,7 @@ import '../shared/ui.js';
 import { groupCandidates, groupTitle } from '../../core/group.js';
 import { MSG } from '../../core/constants.js';
 import { formatDuration, cuesToMarkdown, cleanCues, chunkText, AI_PROMPTS } from '../../core/format.js';
+import { normalizeText } from '../../core/library.js';
 import { suggestModel, MODEL_MATRIX } from '../../core/models.js';
 import { GRADE_LABEL } from '../../core/learndash.js';
 
@@ -201,7 +202,7 @@ function renderStatus(st) {
   const lang = (st.settings && st.settings.langHint) || 'ar';
   state.langHint = lang;
   $('#lang-chip').lastChild.textContent = lang === 'ar' ? 'عربي' : lang === 'en' ? 'English' : 'تلقائي';
-  if (st.settings && st.settings.defaultFormat && ['srt', 'vtt', 'txt', 'md'].includes(st.settings.defaultFormat)) {
+  if (st.settings && st.settings.defaultFormat && ['srt', 'vtt', 'txt', 'txtt', 'md', 'json', 'csv'].includes(st.settings.defaultFormat)) {
     state.format = st.settings.defaultFormat;
     for (const p of $('#format-pills').children) {
       p.classList.toggle('active', p.dataset.format === state.format);
@@ -379,6 +380,7 @@ function renderJob() {
     const last = track.cues[track.cues.length - 1];
     $('#cue-duration').textContent = 'حتى ' + formatDuration(last ? last.end : 0);
     $('#cue-preview').textContent = track.cues.slice(0, 3).map((c) => c.text.replace(/\s+/g, ' ')).join(' · ');
+    tvSet(track.cues);
     const warn = $('#result-warning');
     if (job.warning) {
       warn.textContent = job.warning;
@@ -956,7 +958,7 @@ $('#btn-probe-copy').addEventListener('click', async () => {
 
 
 /* ============ التحكم بالفيديو ============ */
-const PC_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+const PC_SPEEDS = [0.75, 1, 1.25, 1.5, 2, 3];
 const PC_BOOSTS = [[1, 'إيقاف'], [1.5, '150%'], [2, '200%'], [3, '300%']];
 const r2 = (x) => Math.round(Number(x) * 100) / 100;
 const PC_Q_LABEL_OLD = { auto: 'تلقائي', tiny: '144p', small: '240p', medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '4K', highres: 'أعلى' };
@@ -1097,3 +1099,40 @@ setTimeout(pcInit, 600);
   if (!more || !pr) return;
   new MutationObserver(() => { if (!pr.classList.contains('hidden')) more.open = true; }).observe(pr, { attributes: true, attributeFilter: ['class'] });
 })();
+
+
+/* ============ عارض النص مع بحث ============ */
+const tv = { cues: [], norm: [], shown: 0, hits: [] };
+const TV_PAGE = 60;
+function tvSet(cues) {
+  if (tv.cues === cues) return;
+  tv.cues = cues;
+  tv.norm = cues.map((c) => normalizeText(c.text));
+  tvRender(true);
+}
+function tvRender(reset) {
+  const q = normalizeText($('#tv-q').value);
+  const list = $('#tv-list');
+  if (reset) { tv.hits = []; for (let i = 0; i < tv.cues.length; i++) if (!q || tv.norm[i].includes(q)) tv.hits.push(i); tv.shown = 0; list.textContent = ''; }
+  const end = Math.min(tv.hits.length, tv.shown + TV_PAGE);
+  for (; tv.shown < end; tv.shown++) {
+    const c = tv.cues[tv.hits[tv.shown]];
+    const row = document.createElement('button');
+    row.type = 'button'; row.className = 'tv-row'; row.title = 'انقر لنسخ السطر';
+    const t = document.createElement('span'); t.className = 'tv-t'; t.textContent = formatDuration(c.start);
+    const x = document.createElement('span'); x.className = 'tv-x'; x.textContent = c.text.replace(/\s+/g, ' ');
+    row.append(t, x);
+    row.addEventListener('click', async () => { try { await navigator.clipboard.writeText(x.textContent); toast('نُسخ السطر'); } catch { toast('تعذّر النسخ', 'err'); } });
+    list.appendChild(row);
+  }
+  const old = list.querySelector('.tv-more'); if (old) old.remove();
+  if (tv.shown < tv.hits.length) {
+    const m = document.createElement('button'); m.type = 'button'; m.className = 'btn btn-ghost btn-sm tv-more';
+    m.textContent = 'عرض المزيد (' + (tv.hits.length - tv.shown) + ')';
+    m.addEventListener('click', () => tvRender(false));
+    list.appendChild(m);
+  }
+  $('#tv-stat').textContent = q ? tv.hits.length + ' من ' + tv.cues.length + ' مقطع' : tv.cues.length + ' مقطع';
+}
+let tvTimer = null;
+$('#tv-q').addEventListener('input', () => { clearTimeout(tvTimer); tvTimer = setTimeout(() => tvRender(true), 120); });
