@@ -68,8 +68,10 @@ for(const kind of only){
   }
   if(kind==='hls') await pp.screenshot({path:'/tmp/pt/v_q_hls.png'});
  }
- await pp.close(); await p.close();
+ // الإغلاق قد يتزامن مع تنقل جارٍ بعد reload؛ فشل الإغلاق لا يفشل الاختبار
+ try { await pp.close(); } catch {}
+ try { await p.close(); } catch {}
  // wipe prefs so adapters do not influence each other
- await (await sw.worker()).evaluate(()=>chrome.storage.local.remove('playerPrefs'));
+ try { await (await sw.worker()).evaluate(()=>chrome.storage.local.remove('playerPrefs')); } catch {}
 }
-await b.close(); console.log(fails?'FAILURES '+fails:'ALL OK'); process.exit(fails?1:0);
+try { await b.close(); } catch {} console.log(fails?'FAILURES '+fails:'ALL OK'); process.exit(fails?1:0);
