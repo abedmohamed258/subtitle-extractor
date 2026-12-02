@@ -6,7 +6,7 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.29
+## Current version: 1.8.30
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
@@ -224,6 +224,12 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 - The quality polling loop can no longer be broken by a player that throws.
 - Full regression sweep of every live mock (19 scripts plus player controls, adapters, options defaults, probe, many-candidates): all pass. One test (mock_aicopy) had to open the collapsed "extra tools" fold first; that was a test change, not a code change.
 - Known flake: the very first Chrome launch after the sandbox restarts can miss the first video detection; a rerun passes.
+
+## v1.8.30
+
+- **YouTube transcript route actually works again on live YouTube.** `timedtext` returns an empty file to a plain request now, so the transcript panel is the only route that still works, and the panel scraper was giving up too early: it waited for the player but not for the page UI, looked for "Show transcript" exactly once, and returned "no captions" when the button had not been drawn yet. It now expands the description and keeps looking for up to 14 s, and re-clicks once if the panel opens empty.
+- Verified end to end in real Chrome against a live video with captions: 24 cues read from the panel, SRT built through the normal export path (2,896 bytes, correct timestamps). Before the fix the same video returned zero cues.
+- Still unverified: lessons whose video is unlisted behind a YouTube login (a real course lesson returned `LOGIN_REQUIRED` from the watch page in this sandbox, and the lesson's embed announced no caption tracks at all).
 
 ## v1.8.29
 

@@ -28,14 +28,19 @@ async function panelScraper() {
     if (!out.dur && v && isFinite(v.duration)) out.dur = Math.round(v.duration);
     out.title = (document.title || '').replace(/ - YouTube$/, '');
     const finder = () => [...document.querySelectorAll('button, yt-button-shape button')].find((b) => /show transcript|عرض النص|إظهار النص|النص المكتوب/i.test((b.getAttribute('aria-label') || '') + ' ' + (b.innerText || '')));
+    let clickedBtn = null;
     if (!rowsEl().length) {
       let btn = finder();
-      if (!btn) {
+      // زر «عرض النص» يُرسم متأخرًا عن المشغّل: ننتظر ونوسّع الوصف بدل محاولة واحدة
+      for (let i = 0; i < 20 && !btn; i++) {
         const more = document.querySelector('#description-inline-expander #expand, tp-yt-paper-button#expand, #expand');
-        if (more) { more.click(); await sleep(800); btn = finder(); }
+        if (more && !more.__subexExpanded) { more.__subexExpanded = true; try { more.click(); } catch { /* لا شيء */ } }
+        await sleep(700);
+        btn = finder();
       }
       if (!btn) { out.reason = 'no-transcript-button'; return out; }
       btn.click();
+      clickedBtn = btn;
     }
     let last = -1;
     let stable = 0;
@@ -44,6 +49,8 @@ async function panelScraper() {
       const n = rowsEl().length;
       if (n > 0 && n === last) { stable++; if (stable >= 3) break; } else stable = 0;
       last = n;
+      // النقرة الأولى قد تذهب لتفعيل اللوحة فقط: نعيدها مرة واحدة إن بقيت اللوحة فارغة
+      if (n === 0 && i === 12 && clickedBtn) { try { clickedBtn.click(); } catch { /* لا شيء */ } }
     }
     out.rows = rowsEl().map((e) => e.innerText);
     out.picker = 'not-needed';
