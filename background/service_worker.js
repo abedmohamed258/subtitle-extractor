@@ -116,7 +116,9 @@ function scheduleCandidatesPush(tabId) {
   const t = setTimeout(() => {
     pushTimers.delete(tabId);
     const candidates = store.getCandidates(tabId);
-    const msg = { type: MSG.CANDIDATES, count: candidates.length, candidates };
+    // الفقاعة تعدّ الترجمات فقط: HLS/DASH/فيديو ليست ترجمة، والوعد بعددها كان مضلّلًا
+    const captions = candidates.filter((c) => c.kind === 'subtitle' || c.source === 'track');
+    const msg = { type: MSG.CANDIDATES, count: captions.length, candidates };
     try {
       chrome.tabs.sendMessage(tabId, msg, () => void chrome.runtime.lastError);
     } catch {

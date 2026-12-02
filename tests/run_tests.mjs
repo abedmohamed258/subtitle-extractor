@@ -623,6 +623,23 @@ test('setDom: دمج إطارات فرعية بلا استبدال تقرير ا
   ok(cands.some((c) => c.url.endsWith('iframe.m3u8')), 'فيديو الإطار الفرعي مدمج');
 });
 
+test('ضجيج فارس عامر: JSON الإعدادات لا يُضاف، والرابط النسبي يصير مطلقًا', () => {
+  store.setContext(3, { url: 'https://faresaamer.com/my-courses/7b76', isTop: true });
+  store.addNet(3, [
+    { kind: 'fetch', url: 'https://faresaamer.com/config.json', ct: 'application/json', status: 200, body: '{"api":"https://x"}' },
+    { kind: 'resource', url: '/maintenance-status.json?_=1', ct: 'application/json', status: 200, body: '{"on":false}' },
+    { kind: 'resource', url: '/i18n/ar.json', ct: 'application/json', status: 200, body: '{"hello":"مرحبا"}' },
+  ]);
+  eq(store.getCandidates(3).length, 0, 'لا مرشّحات من JSON الإعدادات');
+  store.addNet(3, [{ kind: 'fetch', url: 'https://faresaamer.com/api/lessons/12/captions.json', ct: 'application/json', status: 200, body: '{"cues":[{"start":0,"end":1.2,"text":"hi"}]}' }]);
+  const c = store.getCandidates(3);
+  eq(c.length, 1, 'JSON الترجمة يبقى');
+  ok(/captions\.json$/.test(c[0].url), 'مسار الترجمة صحيح');
+  store.addNet(3, [{ kind: 'resource', url: '/subs/lesson-1.vtt', ct: 'text/vtt', status: 200 }]);
+  const v = store.getCandidates(3).find((x) => /lesson-1\.vtt$/.test(x.url));
+  ok(v && v.url === 'https://faresaamer.com/subs/lesson-1.vtt', 'الرابط النسبي صار مطلقًا');
+});
+
 test('tزامن content_main مع classify: الامتدادات والاستبعادات', () => {
   for (const ext of ['m3u8', 'mpd', 'vtt', 'srt', 'ass', 'ttml', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'm4s', 'ts', 'mp3', 'm4a', 'aac', 'wav', 'ogg', 'json']) {
     ok(contentMainSrc.includes(ext), `content_main ينقصه امتداد ${ext}`);
@@ -653,6 +670,13 @@ test('DRM vendor: VdoCipher يُعرَّف ويُعلَّم، وضجيج YouTube
   if (cl.isNoiseUrl('https://elabakra.com/api/lessons/12/captions.json', 'json')) throw new Error('real caption json must stay');
   if (cl.isNoiseUrl('https://elabakra.com/api/lesson/12', 'json')) throw new Error('unknown api json stays');
   if (cl.isNoiseUrl('https://player.vimeo.com/texttrack/1.vtt', 'subtitle')) throw new Error('vimeo track stays');
+  // ضجيج حقيقي من فارس عامر: إعدادات/حالة صيانة/i18n بروابط نسبية كانت تتسرّب كمرشّحات
+  if (!cl.isNoiseUrl('/i18n/ar.json', 'json')) throw new Error('relative i18n');
+  if (!cl.isNoiseUrl('https://faresaamer.com/config.json', 'json')) throw new Error('config json');
+  if (!cl.isNoiseUrl('https://faresaamer.com/maintenance-status.json?_=1', 'json')) throw new Error('maintenance json');
+  if (cl.jsonLooksLikeCaptions('https://x.com/config.json', '{"a":1}')) throw new Error('config is not captions');
+  if (!cl.jsonLooksLikeCaptions('https://x.com/api/lessons/12/captions.json', '')) throw new Error('captions hint');
+  if (!cl.jsonLooksLikeCaptions('https://x.com/api/t', '{"cues":[{"start":0,"end":1,"text":"a"}]}')) throw new Error('body hint');
 });
 
 /* ================================================================

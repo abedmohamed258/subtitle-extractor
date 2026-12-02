@@ -6,7 +6,7 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.28
+## Current version: 1.8.29
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
@@ -224,6 +224,15 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 - The quality polling loop can no longer be broken by a player that throws.
 - Full regression sweep of every live mock (19 scripts plus player controls, adapters, options defaults, probe, many-candidates): all pass. One test (mock_aicopy) had to open the collapsed "extra tools" fold first; that was a test change, not a code change.
 - Known flake: the very first Chrome launch after the sandbox restarts can miss the first video detection; a rerun passes.
+
+## v1.8.29
+
+- **No more phantom captions on real course pages.** A real logged-in run on faresaamer.com (Angular course player) showed the bubble claiming "4 captions available" while the panel listed four JSON files: `config.json`, `maintenance-status.json` and `i18n/ar.json`. Three separate causes, all fixed at the source:
+  - Relative URLs (`/i18n/ar.json`) broke URL parsing, so the noise filter silently passed them; the store now resolves every entry against the tab URL before classifying, and stores absolute URLs (a relative candidate could never be fetched anyway).
+  - JSON is now a candidate only when it can actually carry captions (`jsonLooksLikeCaptions`: caption/subtitle/cue/transcript hint in the path, or timed cues in the body). `parseSubtitle` has no JSON reader, so every other JSON was pure noise. Config/status/settings endpoints are also on the noise list.
+  - The bubble count is captions only (subtitle entries and `<track>` sources), not every captured request. On that page it now reads 0 and stays hidden.
+- Same run: panel showed platform "—" for faresaamer (no profile yet) — unchanged, tracked for the next version.
+- Unit suite 60/60 (three new assertions cover the relative-URL and JSON-gate cases plus the real-site payload).
 
 ## v1.8.28
 - Full visual redesign of the panel, popup and options page. One paper surface with hairline section rules instead of a stack of bordered cards; 8px radii; no drop shadows except floating menus and dialogs; IBM Plex Sans Arabic with tabular numerals for every value (speed, counts, timestamps, version).

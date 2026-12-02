@@ -11,7 +11,7 @@
  */
 
 import { LIMITS } from '../core/constants.js';
-import { urlKind, isSensitiveUrl, isNoiseUrl, drmVendorOf } from '../core/classify.js';
+import { urlKind, isSensitiveUrl, isNoiseUrl, drmVendorOf, jsonLooksLikeCaptions } from '../core/classify.js';
 
 const MAX_BODY_BYTES_PER_TAB = 4 * 1024 * 1024;
 
@@ -75,14 +75,24 @@ export function getBody(tabId, id) {
 export function addNet(tabId, entries) {
   const t = touch(tabId);
   let changed = false;
+  const base = t.context && t.context.url ? t.context.url : undefined;
   for (const e of entries || []) {
     if (!e || typeof e.url !== 'string' || !e.url) continue;
-    const kind = urlKind(e.url, e.ct);
-    if (kind === 'sensitive' || kind === 'other' || isNoiseUrl(e.url, kind)) continue;
-    const id = hash32(kind + '|' + e.url);
+    // الروابط النسبية (performance/resources) تُحوّل لروابط مطلقة: وإلا لا يمكن جلبها ولا تصفيتها
+    let url = e.url;
+    try {
+      url = new URL(e.url, base).href;
+    } catch {
+      /* تبقى كما هي */
+    }
+    const kind = urlKind(url, e.ct);
+    if (kind === 'sensitive' || kind === 'other' || isNoiseUrl(url, kind, base)) continue;
+    // JSON لا يُعرض كمرشّح إلا إذا كان قد يحمل ترجمة (وإلا فهو إعدادات/واجهة)
+    if (kind === 'json' && !jsonLooksLikeCaptions(url, e.body)) continue;
+    const id = hash32(kind + '|' + url);
     const exists = t.net.get(id);
     if (!exists) {
-      const entry = { id, url: e.url, kind, ct: e.ct || '', status: e.status || 0, source: e.kind === 'resource' ? 'resource' : 'net', ts: Date.now(), size: e.size || 0, hasBody: false };
+      const entry = { id, url, kind, ct: e.ct || '', status: e.status || 0, source: e.kind === 'resource' ? 'resource' : 'net', ts: Date.now(), size: e.size || 0, hasBody: false };
       if (typeof e.title === 'string' && e.title) entry.title = e.title.slice(0, 120);
       t.net.set(id, entry);
       if (typeof e.body === 'string' && e.body) {
@@ -161,28 +171,41 @@ export function getCandidates(tabId) {
     out.push({ id: e.id, url: e.url, kind: e.kind, ct: e.ct, status: e.status, source: e.source, ts: e.ts, hasBody: e.hasBody, size: e.size, title: e.title });
   }
 
+  const base = t.context && t.context.url ? t.context.url : undefined;
+  const abs = (u) => {
+    try {
+      return new URL(u, base).href;
+    } catch {
+      return u;
+    }
+  };
+
   // فيديوهات DOM من كل الإطارات (مدمجة في setDom)
   for (const v of t.domVideos || []) {
     if (!v.src) continue;
-    const kind = urlKind(v.src);
-    if (kind === 'sensitive' || kind === 'other' || isNoiseUrl(v.src, kind)) continue;
-    const id = hash32('dom|' + kind + '|' + v.src);
+    const src = abs(v.src);
+    const kind = urlKind(src);
+    if (kind === 'sensitive' || kind === 'other' || isNoiseUrl(src, kind, base)) continue;
+    if (kind === 'json') continue; // JSON ليس فيديو ولا ترجمة هنا
+    const id = hash32('dom|' + kind + '|' + src);
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, url: v.src, kind, ct: '', status: 0, source: 'dom', ts: t.context ? t.context.ts || Date.now() : Date.now(), hasBody: false, meta: { duration: v.duration, width: v.width, height: v.height, frameUrl: v.frameUrl || '' } });
+    out.push({ id, url: src, kind, ct: '', status: 0, source: 'dom', ts: t.context ? t.context.ts || Date.now() : Date.now(), hasBody: false, meta: { duration: v.duration, width: v.width, height: v.height, frameUrl: v.frameUrl || '' } });
   }
   // مسارات <track> من كل الإطارات
   for (const v of t.domVideos || []) {
     for (const tr of v.tracks || []) {
       if (!tr.src) continue;
-      const kind = urlKind(tr.src);
+      const src = abs(tr.src);
+      const kind = urlKind(src);
       if (kind === 'sensitive') continue;
-      const id = hash32('track|' + tr.src);
+      if (isNoiseUrl(src, kind === 'other' || kind === 'json' ? 'subtitle' : kind, base)) continue;
+      const id = hash32('track|' + src);
       if (seen.has(id)) continue;
       seen.add(id);
       out.push({
         id,
-        url: tr.src,
+        url: src,
         kind: kind === 'other' || kind === 'json' ? 'subtitle' : kind,
         ct: '',
         status: 0,

@@ -146,19 +146,39 @@ export function dashIsProtected(text) {
 
 /** ضجيج واجهة YouTube/جوجل (أصوات، إيموجي، صور): لا يُعرض كمرشّح. الفيديو نفسه (googlevideo) لا يُعرض أيضًا. */
 const NOISE_HOST = /(^|\.)(gstatic\.com|ggpht\.com|googleusercontent\.com|googlevideo\.com|ytimg\.com|doubleclick\.net|google-analytics\.com|googletagmanager\.com|googleapis\.com|iconify\.design|simplesvg\.com|unisvg\.com|openfpcdn\.io|fpjs\.io|sentry\.io|clarity\.ms|hotjar\.com|facebook\.net|cloudflareinsights\.com|jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|plyr\.io)$/i;
-/** مسارات JSON واجهة (أيقونات/خطوط/ترجمة الواجهة/تحليلات): ليست ترجمة فيديو. */
-const NOISE_JSON_PATH = /(\/(icons?|lucide|fonts?|locales?|i18n|lang|analytics|telemetry|collect|beacon|tracking|pixel)\b|manifest\.json|\/lucide[.\-])/i;
-export function isNoiseUrl(url, kind) {
+/** مسارات JSON واجهة (أيقونات/خطوط/ترجمة الواجهة/إعدادات الموقع/حالة الصيانة/تحليلات): ليست ترجمة فيديو. */
+const NOISE_JSON_PATH = /(\/(icons?|lucide|fonts?|locales?|i18n|lang|analytics|telemetry|collect|beacon|tracking|pixel)\b|manifest\.json|config\.json|site-?settings|feature-?flags|maintenance|version\.json|env\.json|\/lucide[.\-])/i;
+
+/**
+ * هل هذا الـJSON قد يحمل ترجمة أصلًا؟ أي JSON آخر (إعدادات، i18n، حالة صيانة، أعلام ميزات)
+ * لا يُضاف كمرشّح إطلاقًا: parseSubtitle لا يعرف JSON، فهو ضجيج يعدّ ترجمات وهمية.
+ * التلميح إما من المسار أو من جسم الاستجابة (مفاتيح كابشن/مقاطع بزمن).
+ */
+const CAPTION_HINT = /(caption|subtitle|subtitles|closed-?caption|timed?text|transcript|webvtt|\.vtt|cues?\b)/i;
+export function jsonLooksLikeCaptions(url, body) {
+  if (CAPTION_HINT.test(String(url || ''))) return true;
+  const s = String(body || '');
+  if (!s) return false;
+  if (/"(captions?|subtitles?|cues?|transcript|timedtext)"\s*:/.test(s)) return true;
+  const timed = /"(start|begin|from|offset|startTime)"\s*:\s*[\d"]/.test(s) && /"(end|to|dur|duration|endTime)"\s*:/.test(s);
+  return timed && /"(text|content|caption|line)"\s*:/.test(s);
+}
+
+/** ضجيج الرابط؛ يقبل روابط نسبية إذا مُرِّر baseUrl (سياق التبويب). */
+export function isNoiseUrl(url, kind, baseUrl) {
+  let u = null;
   try {
-    const u = new URL(url);
-    if (NOISE_HOST.test(u.hostname)) return true;
-    if (kind === 'json' && NOISE_JSON_PATH.test(u.pathname)) return true;
-    if (/(^|\.)youtube(-nocookie)?\.com$/i.test(u.hostname)) {
-      if (kind === 'subtitle') return false;
-      return true; // على YouTube لا نعرض إلا مسارات الترجمة
-    }
+    u = new URL(String(url || ''), baseUrl || undefined);
   } catch {
-    /* لا شيء */
+    u = null; // رابط نسبي بلا أساس: نكمل بمطابقة النص كما هو
+  }
+  const host = u ? u.hostname : '';
+  const path = u ? u.pathname : String(url || '');
+  if (host && NOISE_HOST.test(host)) return true;
+  if (kind === 'json' && NOISE_JSON_PATH.test(path)) return true;
+  if (host && /(^|\.)youtube(-nocookie)?\.com$/i.test(host)) {
+    if (kind === 'subtitle') return false;
+    return true; // على YouTube لا نعرض إلا مسارات الترجمة
   }
   return false;
 }
