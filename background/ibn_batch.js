@@ -5,9 +5,10 @@
  */
 import { buildPlaylistMarkdown } from '../core/ytplaylist.js';
 import { parseIbnCourseUrl, classifyIbnPlayer, ibnCollectLessonsInPage, arabicError, retryAsync, etaSeconds, isTransientError } from '../core/ibn.js';
-import { safeFileName } from '../core/learndash.js';
+import { safeFileName } from '../core/format.js';
 import { libPut, libCuesForVideo } from '../core/library.js';
 import { fetchYtCaptions } from './yt_batch.js';
+import { waitForTabLoad } from './tab_wait.js';
 import { downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 
 const cancelled = new Set();
@@ -23,17 +24,10 @@ export function cancelIbnBatch(id) {
   return true;
 }
 
-const tabLoaded = (tabId, timeoutMs) => new Promise((resolve) => {
-  const t = setTimeout(() => { chrome.tabs.onUpdated.removeListener(fn); resolve(false); }, timeoutMs);
-  const fn = (id, info) => { if (id === tabId && info.status === 'complete') { clearTimeout(t); chrome.tabs.onUpdated.removeListener(fn); resolve(true); } };
-  chrome.tabs.onUpdated.addListener(fn);
-  chrome.tabs.get(tabId).then((tab) => { if (tab && tab.status === 'complete') { clearTimeout(t); chrome.tabs.onUpdated.removeListener(fn); resolve(true); } }).catch(() => {});
-});
-
 async function withTab(url, fn) {
   const tab = await chrome.tabs.create({ url, active: false });
   try {
-    await tabLoaded(tab.id, 25000);
+    await waitForTabLoad(tab.id, 25000);
     return await fn(tab.id);
   } finally {
     try { await chrome.tabs.remove(tab.id); } catch { /* أُغلق */ }
@@ -73,13 +67,18 @@ export async function runIbnBatch(input, onUpdate, { politenessMs = 600, retryMs
       return r && r.result;
     });
     if (!found || !found.lessons.length) throw new Error('لم أجد دروسًا: سجّل الدخول في ابن الأزهر داخل متصفحك وتأكد أنك مشترك في الكورس ثم أعد المحاولة');
+    const courseOrigin = new URL(course.url).origin;
+    const validLessons = found.lessons.filter((l) => {
+      try { const u = new URL(l.url); return u.protocol === 'https:' && u.origin === courseOrigin; } catch { return false; }
+    });
+    if (!validLessons.length) throw new Error('لم أجد روابط دروس صالحة داخل المنصة');
     state.title = found.title || 'كورس ' + course.id;
-    state.lessonsTotal = found.lessons.length;
+    state.lessonsTotal = validLessons.length;
     state.phase = 'video';
     const entries = [];
-    for (let i = 0; i < found.lessons.length; i++) {
+    for (let i = 0; i < validLessons.length; i++) {
       if (cancelled.has(id)) { state.phase = 'cancelled'; break; }
-      const l = found.lessons[i];
+      const l = validLessons[i];
       state.current = { lessonTitle: l.title, index: i + 1 };
       push();
       const entry = { title: l.title, url: l.url, cues: null, error: null };

@@ -2,31 +2,31 @@
  * background/yt_batch.js — دفعة قائمة تشغيل YouTube (ترجمات فقط، بجلسة المستخدم داخل متصفحه).
  */
 import { PLATFORM_MATCH_RE } from '../core/constants.js';
-import { parseVtt } from '../core/format.js';
+import { parseVtt, safeFileName } from '../core/format.js';
 import {
   parsePlaylistId, playlistUrl, watchUrl, parsePlaylistHtml, extractPlayerResponse,
   pickCaptionTrack, isTimedtextUrl, buildPlaylistMarkdown, MAX_PLAYLIST_VIDEOS,
 } from '../core/ytplaylist.js';
-import { safeFileName } from '../core/learndash.js';
 import { libPut } from '../core/library.js';
-import { arabicError, retryAsync, etaSeconds, isTransientError } from '../core/ibn.js';
+import { isIbnHost, arabicError, retryAsync, etaSeconds, isTransientError } from '../core/ibn.js';
 import { fetchYtTranscriptPanel } from './yt_panel.js';
-import { fetchText, downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
+import { HTTPError, fetchText, downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 
 /** يجلب ترجمة فيديو YouTube واحد بجلسة المتصفح: {title, cues, source, error}. */
 export async function fetchYtCaptions(videoId) {
   const out = { title: '', cues: null, source: null, error: null };
+  let skipFallback = false;
   try {
     const w = await fetchText(watchUrl(videoId));
     const pr = extractPlayerResponse(w.text);
     if (!pr) throw new Error('تعذر قراءة صفحة الفيديو');
     if (pr.videoDetails && pr.videoDetails.title) out.title = pr.videoDetails.title;
     const status = pr.playabilityStatus && pr.playabilityStatus.status;
-    if (status && status !== 'OK') throw new Error('غير متاح: ' + status);
+    if (status && status !== 'OK') { skipFallback = true; throw new Error('غير متاح: ' + status); }
     const tracks = pr.captions && pr.captions.playerCaptionsTracklistRenderer && pr.captions.playerCaptionsTracklistRenderer.captionTracks;
     const t = pickCaptionTrack(tracks);
     if (!t) { out.error = 'لا توجد ترجمة'; return out; }
-    if (!isTimedtextUrl(t.baseUrl)) throw new Error('مسار ترجمة غير متوقع');
+    if (!isTimedtextUrl(t.baseUrl)) { skipFallback = true; throw new Error('مسار ترجمة غير متوقع'); }
     const u = new URL(t.baseUrl);
     u.searchParams.set('fmt', 'vtt');
     const sub = await fetchText(u.toString(), { timeout: 15000 });
@@ -34,10 +34,12 @@ export async function fetchYtCaptions(videoId) {
     if (cues.length) { out.cues = cues; out.source = (t.kind === 'asr' ? 'تلقائي ' : '') + (t.languageCode || ''); }
     else out.error = 'ترجمة فارغة';
   } catch (e) {
+    if (e instanceof HTTPError && e.status === 404) skipFallback = true;
+    if (e instanceof TypeError) skipFallback = true;
     out.error = (e && e.message) || String(e);
   }
   // YouTube يعيد ملف الترجمة فارغًا لطلب مباشر: نقرأ لوحة النص كما يفعل المشاهد
-  if (!out.cues && out.error !== 'لا توجد ترجمة' && !/^غير متاح/.test(out.error || '')) {
+  if (!out.cues && !skipFallback && out.error !== 'لا توجد ترجمة' && !/^غير متاح|^معرّف/.test(out.error || '')) {
     const pn = await fetchYtTranscriptPanel(videoId);
     if (pn.cues) { out.cues = pn.cues; out.source = pn.source; out.error = null; out.duration = pn.duration; if (!out.title) out.title = pn.title; }
     else if (!out.error) out.error = pn.error;
@@ -70,7 +72,7 @@ export async function runYtBatch(input, onUpdate, { politenessMs = 400, retryMs 
     state.phase = 'error';
     let host = '';
     try { host = new URL(String(input)).hostname; } catch { /* لا شيء */ }
-    state.error = PLATFORM_MATCH_RE.test(host) && !/(^|\.)(ibnalazhar|ahmed-elgohary)\.com$/i.test(host)
+    state.error = PLATFORM_MATCH_RE.test(host) && !isIbnHost(host)
       ? 'الرابط لا يمثل قائمة تشغيل أو كورس دفعة جاهز. افتح الدرس نفسه داخل المنصة واضغط «استخراج الترجمة الآن».'
       : 'الرابط لا يحتوي على قائمة تشغيل YouTube (`list=…`).';
     push();

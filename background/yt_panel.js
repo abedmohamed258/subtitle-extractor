@@ -5,6 +5,7 @@
  * نفتح اللوحة ونقرأ صفوفها، ثم نغلق التبويب. لا تنزيل فيديو ولا تسجيل ولا تجاوز حماية.
  */
 import { rowsToCues } from '../core/ytpanel.js';
+import { waitForTabLoad } from './tab_wait.js';
 
 /* تُحقن داخل صفحة الفيديو: يجب أن تكون ذاتية بلا أي مرجع خارجي. */
 async function panelScraper() {
@@ -84,15 +85,6 @@ async function panelScraper() {
   return out;
 }
 
-const tabLoaded = (tabId, timeoutMs) => new Promise((resolve) => {
-  let done = false;
-  const fin = () => { if (!done) { done = true; chrome.tabs.onUpdated.removeListener(l); clearTimeout(t); resolve(); } };
-  const l = (id, info) => { if (id === tabId && info.status === 'complete') fin(); };
-  chrome.tabs.onUpdated.addListener(l);
-  const t = setTimeout(fin, timeoutMs);
-  chrome.tabs.get(tabId, (tab) => { if (tab && tab.status === 'complete') fin(); });
-});
-
 let busy = Promise.resolve();
 
 /** يقرأ نص فيديو واحد: {title, cues, source, duration, error}. يُسلسل الطلبات (تبويب واحد في كل مرة). */
@@ -107,7 +99,7 @@ export function fetchYtTranscriptPanel(videoId, { timeoutMs = 65000 } = {}) {
       const tab = await chrome.tabs.create({ url: 'https://www.youtube.com/watch?v=' + videoId, active: false });
       helperTabs.add(tab.id);
       tabId = tab.id;
-      await tabLoaded(tabId, 20000);
+      await waitForTabLoad(tabId, 20000);
       const exec = await Promise.race([
         chrome.scripting.executeScript({ target: { tabId }, func: panelScraper, world: 'MAIN' }),
         new Promise((_, rej) => setTimeout(() => rej(new Error('مهلة قراءة اللوحة')), timeoutMs)),

@@ -12,11 +12,13 @@
 
 import { LIMITS } from '../core/constants.js';
 import { urlKind, isSensitiveUrl, isNoiseUrl, drmVendorOf, jsonLooksLikeCaptions } from '../core/classify.js';
+import { isPrivateHost } from '../core/settings.js';
 
 const MAX_BODY_BYTES_PER_TAB = 4 * 1024 * 1024;
 
 const tabs = new Map();
 const persistTimers = new Map();
+const hydrating = new Map();
 const EMBED_HOST_RE = /(youtube|youtu\.be|vimeo|bunny|mediadelivery|vdocipher|wistia|dailymotion|loom|jwplayer|cloudflarestream|mux)/i;
 
 function hasSessionStorage() {
@@ -48,22 +50,29 @@ function schedulePersist(tabId) {
 
 export async function hydrateTab(tabId) {
   if (tabs.has(tabId) || !hasSessionStorage()) return;
-  try {
-    const key = 'store:' + tabId;
-    const res = await chrome.storage.session.get(key);
-    const snap = res && res[key];
-    if (!snap || tabs.has(tabId)) return;
-    const t = touch(tabId);
-    t.context = snap.context || null;
-    t.domVideos = Array.isArray(snap.domVideos) ? snap.domVideos : [];
-    t.domIframes = Array.isArray(snap.domIframes) ? snap.domIframes : [];
-    t.domYtIds = Array.isArray(snap.domYtIds) ? snap.domYtIds : [];
-    t.domYtLinks = Array.isArray(snap.domYtLinks) ? snap.domYtLinks : [];
-    t.eme = Array.isArray(snap.eme) ? snap.eme : [];
-    for (const e of snap.net || []) {
-      if (e && e.id && e.url) t.net.set(e.id, e);
+  if (hydrating.has(tabId)) return hydrating.get(tabId);
+  const p = (async () => {
+    try {
+      const key = 'store:' + tabId;
+      const res = await chrome.storage.session.get(key);
+      const snap = res && res[key];
+      if (!snap || tabs.has(tabId)) return;
+      const t = touch(tabId);
+      t.context = snap.context || null;
+      t.domVideos = Array.isArray(snap.domVideos) ? snap.domVideos : [];
+      t.domIframes = Array.isArray(snap.domIframes) ? snap.domIframes : [];
+      t.domYtIds = Array.isArray(snap.domYtIds) ? snap.domYtIds : [];
+      t.domYtLinks = Array.isArray(snap.domYtLinks) ? snap.domYtLinks : [];
+      t.eme = Array.isArray(snap.eme) ? snap.eme : [];
+      for (const e of snap.net || []) {
+        if (e && e.id && e.url) t.net.set(e.id, e);
+      }
+    } catch { /* اختياري */ } finally {
+      hydrating.delete(tabId);
     }
-  } catch { /* اختياري */ }
+  })();
+  hydrating.set(tabId, p);
+  return p;
 }
 
 function touch(tabId) {
@@ -114,6 +123,8 @@ function putBody(t, id, body) {
     const oldest = t.bodies.keys().next().value;
     t.bodyBytes -= t.bodies.get(oldest).length;
     t.bodies.delete(oldest);
+    const evicted = t.net.get(oldest);
+    if (evicted) evicted.hasBody = false;
   }
   if (t.bodyBytes + size > MAX_BODY_BYTES_PER_TAB) return false;
   t.bodies.set(id, body);
@@ -145,9 +156,12 @@ export function addNet(tabId, entries) {
     // الروابط النسبية (performance/resources) تُحوّل لروابط مطلقة: وإلا لا يمكن جلبها ولا تصفيتها
     let url = e.url;
     try {
-      url = new URL(e.url, base).href;
+      const parsed = new URL(e.url, base);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
+      if (isPrivateHost(parsed.hostname) && (!base || parsed.origin !== new URL(base).origin)) continue;
+      url = parsed.href;
     } catch {
-      /* تبقى كما هي */
+      continue;
     }
     const kind = urlKind(url, e.ct);
     if (kind === 'sensitive' || kind === 'other' || isNoiseUrl(url, kind, base)) continue;
@@ -163,9 +177,13 @@ export function addNet(tabId, entries) {
         entry.hasBody = putBody(t, id, e.body); // علم الجسم يتبع نجاح التخزين فعليًا
       }
       changed = true;
-    } else if (!exists.hasBody && typeof e.body === 'string' && e.body) {
-      exists.hasBody = putBody(t, id, e.body);
-      if (exists.hasBody) changed = true;
+    } else if (typeof e.body === 'string' && e.body) {
+      const prevLen = (t.bodies.get(id) || '').length;
+      const shouldUpdateTrack = exists.url.includes('/__textTrack/') && e.body.length !== prevLen;
+      if (!exists.hasBody || shouldUpdateTrack) {
+        exists.hasBody = putBody(t, id, e.body);
+        if (exists.hasBody) changed = true;
+      }
     }
   }
   // إخلاء قديم عند تجاوز الحد
@@ -194,8 +212,10 @@ export function addNet(tabId, entries) {
  */
 export function setDom(tabId, report) {
   const t = touch(tabId);
-  if (!report) return true;
+  if (!report) return false;
+  let changed = false;
   if (report.isTop !== false) {
+    if (!t.dom || t.dom.url !== report.url || t.dom.title !== report.title) changed = true;
     t.dom = report;
   }
   t.domVideos = t.domVideos || [];
@@ -207,17 +227,18 @@ export function setDom(tabId, report) {
     const existing = t.domVideos.find((x) => (x.src || '') === src && (x.frameUrl || '') === frameUrl);
     if (!existing) {
       t.domVideos.push({ ...v, src, tracks: vTracks.slice(), frameUrl });
+      changed = true;
     } else {
-      if (v.duration && !existing.duration) existing.duration = v.duration;
-      if (v.width && !existing.width) { existing.width = v.width; existing.height = v.height; }
+      if (v.duration && !existing.duration) { existing.duration = v.duration; changed = true; }
+      if (v.width && !existing.width) { existing.width = v.width; existing.height = v.height; changed = true; }
       existing.tracks = existing.tracks || [];
       for (const tr of vTracks) {
         if (!tr || !tr.src) continue;
         const prev = existing.tracks.find((pt) => pt.src === tr.src);
-        if (!prev) existing.tracks.push({ ...tr });
+        if (!prev) { existing.tracks.push({ ...tr }); changed = true; }
         else {
-          if (tr.lang && !prev.lang) prev.lang = tr.lang;
-          if (tr.label && !prev.label) prev.label = tr.label;
+          if (tr.lang && !prev.lang) { prev.lang = tr.lang; changed = true; }
+          if (tr.label && !prev.label) { prev.label = tr.label; changed = true; }
         }
       }
     }
@@ -226,22 +247,24 @@ export function setDom(tabId, report) {
   for (const rawSrc of report.iframes || []) {
     if (!rawSrc) continue;
     let absSrc = rawSrc;
-    try { absSrc = new URL(rawSrc, frameUrl || t.context?.url).href; } catch { /* كما هو */ }
-    if (!t.domIframes.includes(absSrc) && t.domIframes.length < 30) t.domIframes.push(absSrc);
+    try { absSrc = new URL(rawSrc, frameUrl || t.context?.url).href; } catch { continue; }
+    if (isSensitiveUrl(absSrc)) continue;
+    if (!t.domIframes.includes(absSrc) && t.domIframes.length < 30) { t.domIframes.push(absSrc); changed = true; }
   }
   t.domYtIds = t.domYtIds || [];
   for (const vid of report.ytIds || []) {
-    if (/^[\w-]{11}$/.test(vid) && !t.domYtIds.includes(vid) && t.domYtIds.length < 10) t.domYtIds.push(vid);
+    if (/^[\w-]{11}$/.test(vid) && !t.domYtIds.includes(vid) && t.domYtIds.length < 10) { t.domYtIds.push(vid); changed = true; }
   }
   t.domYtLinks = t.domYtLinks || [];
   for (const link of report.ytLinks || []) {
     const vid = link && link.id;
     if (/^[\w-]{11}$/.test(vid) && !t.domYtLinks.some((x) => x.id === vid) && t.domYtLinks.length < 15) {
       t.domYtLinks.push({ id: vid, title: String((link && link.title) || '').slice(0, 80) });
+      changed = true;
     }
   }
-  schedulePersist(tabId);
-  return true;
+  if (changed) schedulePersist(tabId);
+  return changed;
 }
 
 export function setEme(tabId, ks) {
@@ -249,7 +272,9 @@ export function setEme(tabId, ks) {
   if (typeof ks === 'string' && ks && !t.eme.includes(ks)) {
     t.eme.push(ks);
     schedulePersist(tabId);
+    return true;
   }
+  return false;
 }
 
 export function getEme(tabId) {
@@ -407,23 +432,46 @@ export function getCandidates(tabId) {
   return out.slice(0, 40);
 }
 
-/** تصدير تشخيصي كامل (لتطوير ملفات تعريف المنصات) — بفلترة حساسة لروابط الإطارات. */
+function redactUrl(raw) {
+  try {
+    const u = new URL(String(raw || ''));
+    u.username = '';
+    u.password = '';
+    if (/\/api\/timedtext/i.test(u.pathname)) {
+      const kept = new URLSearchParams();
+      for (const k of ['v', 'lang', 'kind', 'fmt', 'tlang']) {
+        if (u.searchParams.has(k)) kept.set(k, u.searchParams.get(k));
+      }
+      u.search = kept.toString() ? '?' + kept.toString() : '';
+    } else if (u.search) {
+      u.search = '';
+    }
+    return u.href;
+  } catch {
+    return String(raw || '').split('?')[0];
+  }
+}
+
+/** تصدير تشخيصي كامل (لتطوير ملفات تعريف المنصات) — يستبعد الصفحات الحساسة ويُزيل مفاتيح الاستعلام. */
 export function exportAll() {
   const tabsOut = [];
   for (const [tabId, t] of tabs) {
+    if (t.context?.url && isSensitiveUrl(t.context.url)) continue;
+    const context = t.context ? { ...t.context, url: redactUrl(t.context.url) } : null;
     const dom = t.dom
       ? {
           ...t.dom,
-          iframes: (t.dom.iframes || []).filter((u) => !isSensitiveUrl(u)),
+          url: t.dom.url ? redactUrl(t.dom.url) : '',
+          iframes: (t.dom.iframes || []).filter((u) => !isSensitiveUrl(u)).map(redactUrl),
         }
       : null;
     tabsOut.push({
       tabId,
-      context: t.context,
+      context,
       eme: t.eme,
       dom,
-      domVideos: t.domVideos || [],
-      net: [...t.net.values()].map((e) => ({ ...e, hasBody: t.bodies.has(e.id) })),
+      domVideos: (t.domVideos || []).map((v) => ({ ...v, src: redactUrl(v.src), frameUrl: v.frameUrl ? redactUrl(v.frameUrl) : '', tracks: (v.tracks || []).map((tr) => ({ ...tr, src: redactUrl(tr.src) })) })),
+      net: [...t.net.values()].map((e) => ({ ...e, url: redactUrl(e.url), hasBody: t.bodies.has(e.id) })),
       bodyBytes: t.bodyBytes,
     });
   }

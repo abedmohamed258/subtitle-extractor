@@ -1,140 +1,128 @@
 /**
- * background/rules_engine.js — قواعد declarativeNetRequest الديناميكية (session)
- * وتسجيل سكربت التوافق عند document_start للمواقع المحددة أو عالميًا.
+ * background/rules_engine.js — قواعد التوافق مع Windows (User-Agent + Client Hints + platform).
+ *
+ * تُفعَّل عندما يختار المستخدم "توافق Linux" للموقع أو عامًا في الإعدادات.
+ * لا يغش الموقع ولا يتجاوز أي قيد — يطبّق فقط ما يطلبه المستخدم لتوافق المتصفح.
  */
 
-import { PLATFORM_DOMAINS, STORE } from '../core/constants.js';
+import { STORE, DEFAULT_SETTINGS } from '../core/constants.js';
 import { toWindowsUA } from '../core/classify.js';
-import { normalizeHost, isValidHost } from '../core/settings.js';
+import { collectCompatDomains } from '../core/settings.js';
 
 const SITE_RULE_BASE = 100;
 const TEMP_RULE_BASE = 9000;
+const MAX_COMPAT_DOMAINS = 60;
+const EXCLUDED_AUTH_HOSTS = ['accounts.google.com', 'accounts.youtube.com', 'youtube.com', 'www.youtube.com', 'youtube-nocookie.com'];
+const EXCLUDED_MATCHES = ['*://accounts.google.com/*', '*://accounts.youtube.com/*', '*://*.youtube.com/*', '*://youtube-nocookie.com/*'];
 const COMPAT_SCRIPT_ID = 'subex-compat-force';
-const EXCLUDED_AUTH_HOSTS = ['accounts.google.com', 'login.microsoftonline.com', 'appleid.apple.com', 'youtube.com', 'www.youtube.com'];
-const EXCLUDED_MATCHES = ['*://accounts.google.com/*', '*://login.microsoftonline.com/*', '*://appleid.apple.com/*', '*://youtube.com/*', '*://*.youtube.com/*'];
+
+let syncChain = Promise.resolve();
 
 function isLinuxRuntime() {
-  const ua = navigator.userAgent || '';
-  return /linux/i.test(navigator.platform || '') && !/android/i.test(ua);
+  return /linux/i.test(navigator.platform || '') && !/android/i.test(navigator.userAgent || '');
 }
 
-function windowsHeaders() {
-  const ua = toWindowsUA(navigator.userAgent || '');
+function buildSpoofHeaders() {
+  const realUA = navigator.userAgent || '';
+  const winUA = toWindowsUA(realUA);
+  const cm = /Chrome\/(\d+)/.exec(realUA);
+  const major = cm ? cm[1] : '136';
   return [
-    { header: 'User-Agent', operation: 'set', value: ua },
+    { header: 'user-agent', operation: 'set', value: winUA },
     { header: 'sec-ch-ua-platform', operation: 'set', value: '"Windows"' },
-    { header: 'sec-ch-ua-mobile', operation: 'set', value: '?0' },
-    { header: 'sec-ch-ua-platform-version', operation: 'set', value: '15.0.0.0' },
+    { header: 'sec-ch-ua', operation: 'set', value: `"Chromium";v="${major}", "Google Chrome";v="${major}", "Not.A/Brand";v="24"` },
+    { header: 'sec-ch-ua-platform-version', operation: 'set', value: '"15.0.0.0"' },
   ];
 }
 
-function collectCompatDomains(settings, userSites) {
-  const set = new Set();
-  if (settings && settings.compatMode === true) {
-    for (const d of PLATFORM_DOMAINS) set.add(normalizeHost(d));
-  }
-  const sites = (settings && settings.sites) || {};
-  for (const [host, cfg] of Object.entries(sites)) {
-    const h = normalizeHost(host);
-    if (!h || !isValidHost(h)) continue;
-    if (cfg && cfg.compatMode === true) set.add(h);
-    else if (cfg && cfg.compatMode === false) set.delete(h);
-  }
-  if (Array.isArray(userSites)) {
-    for (const u of userSites) {
-      const h = normalizeHost(u && u.host);
-      if (!h || !isValidHost(h)) continue;
-      if (u.compatMode === true) set.add(h);
-    }
-  }
-  return [...set];
+function domainPatterns(domains) {
+  return domains.flatMap((d) => [`*://${d}/*`, `*://*.${d}/*`]);
 }
 
-async function syncCompatContentScript(active, globalOn, domains) {
-  const sc = typeof chrome !== 'undefined' && chrome.scripting;
-  if (!sc || !sc.registerContentScripts) return;
-  try {
-    await sc.unregisterContentScripts({ ids: [COMPAT_SCRIPT_ID] });
-  } catch { /* غير مسجّل */ }
-  if (!active) return;
-  const matches = globalOn
-    ? ['http://*/*', 'https://*/*']
-    : domains.flatMap((d) => [`https://${d}/*`, `https://*.${d}/*`, `http://${d}/*`, `http://*.${d}/*`]).slice(0, 120);
+async function syncCompatContentScript(active, globalOn, excluded) {
+  if (!chrome.scripting?.registerContentScripts) return;
+  try { await chrome.scripting.unregisterContentScripts({ ids: [COMPAT_SCRIPT_ID] }); } catch { /* غير مسجل */ }
+  const matches = globalOn ? ['http://*/*', 'https://*/*'] : domainPatterns(active);
   if (!matches.length) return;
+  const excludeMatches = [...EXCLUDED_MATCHES, ...(globalOn ? domainPatterns(excluded) : [])];
   try {
-    await sc.registerContentScripts([{
+    await chrome.scripting.registerContentScripts([{
       id: COMPAT_SCRIPT_ID,
-      matches,
-      excludeMatches: EXCLUDED_MATCHES,
       js: ['content/compat_force.js'],
-      runAt: 'document_start',
+      matches,
+      excludeMatches,
       world: 'MAIN',
+      runAt: 'document_start',
       allFrames: true,
     }]);
   } catch (e) {
-    console.warn('[SubExtract] تعذر تسجيل compat_force:', e);
+    console.warn('[SubExtract] register compat_force تعذر:', e);
   }
 }
 
-/** مزامنة القواعد مع بيئة التشغيل الحالية. تُستدعى عند إقلاع الخدمة. */
-export async function syncSessionRules() {
-  const dnr = chrome.declarativeNetRequest;
-  const current = await dnr.getSessionRules();
-  const persistentTemp = current.filter((r) => r.id >= TEMP_RULE_BASE).map((r) => r.id);
-  const siteIds = current.filter((r) => r.id >= SITE_RULE_BASE && r.id < TEMP_RULE_BASE).map((r) => r.id);
+async function runSyncSessionRules() {
+  const current = await chrome.declarativeNetRequest.getSessionRules();
+  const removeRuleIds = current.filter((r) => r.id >= SITE_RULE_BASE).map((r) => r.id);
+  const o = await chrome.storage.local.get([STORE.SETTINGS, STORE.USER_SITES]);
+  const settings = { ...DEFAULT_SETTINGS, ...(o[STORE.SETTINGS] || {}) };
+  const userSites = Array.isArray(o[STORE.USER_SITES]) ? o[STORE.USER_SITES] : [];
+  const globalOn = isLinuxRuntime() && settings.compatMode === true;
+  const { enabled, excluded } = collectCompatDomains(settings, userSites);
+  const active = isLinuxRuntime() ? enabled.slice(0, MAX_COMPAT_DOMAINS) : [];
+  const excludedForGlobal = globalOn ? excluded.slice(0, MAX_COMPAT_DOMAINS) : [];
 
-  const stored = await chrome.storage.local.get([STORE.SETTINGS, STORE.USER_SITES]);
-  const settings = stored[STORE.SETTINGS] || {};
-  const userSites = stored[STORE.USER_SITES] || [];
-  const globalOn = settings.compatMode === true;
-  const domains = collectCompatDomains(settings, userSites);
-  const shouldRun = isLinuxRuntime() && (globalOn || domains.length > 0);
-
-  if (!shouldRun) {
-    if (siteIds.length) await dnr.updateSessionRules({ removeRuleIds: siteIds });
-    await syncCompatContentScript(false, false, []);
-    return { active: false, siteRules: 0, tempRules: persistentTemp.length };
+  if (!globalOn && !active.length) {
+    if (removeRuleIds.length) await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds });
+    await syncCompatContentScript([], false, []);
+    return;
   }
 
-  const rules = globalOn
-    ? [{
-        id: SITE_RULE_BASE,
+  const headers = buildSpoofHeaders();
+  const addRules = [];
+  let nextId = SITE_RULE_BASE;
+
+  if (globalOn) {
+    addRules.push({
+      id: nextId++,
+      priority: 1,
+      action: { type: 'modifyHeaders', requestHeaders: headers },
+      condition: {
+        excludedRequestDomains: [...EXCLUDED_AUTH_HOSTS, ...excludedForGlobal],
+        resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest', 'media', 'other'],
+      },
+    });
+  } else {
+    addRules.push(
+      {
+        id: nextId++,
+        priority: 2,
+        action: { type: 'modifyHeaders', requestHeaders: headers },
+        condition: { requestDomains: active, excludedRequestDomains: EXCLUDED_AUTH_HOSTS, resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest', 'media', 'other'] },
+      },
+      {
+        id: nextId++,
         priority: 1,
-        condition: {
-          excludedRequestDomains: EXCLUDED_AUTH_HOSTS,
-          resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest', 'media', 'script', 'other'],
-        },
-        action: { type: 'modifyHeaders', requestHeaders: windowsHeaders() },
-      }]
-    : [
-        {
-          id: SITE_RULE_BASE,
-          priority: 1,
-          condition: { requestDomains: domains },
-          action: { type: 'modifyHeaders', requestHeaders: windowsHeaders() },
-        },
-        {
-          id: SITE_RULE_BASE + 1,
-          priority: 1,
-          condition: {
-            initiatorDomains: domains,
-            excludedRequestDomains: EXCLUDED_AUTH_HOSTS,
-            resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest', 'media', 'script', 'other'],
-          },
-          action: { type: 'modifyHeaders', requestHeaders: windowsHeaders() },
-        },
-      ];
+        action: { type: 'modifyHeaders', requestHeaders: headers },
+        condition: { initiatorDomains: active, excludedRequestDomains: EXCLUDED_AUTH_HOSTS, resourceTypes: ['sub_frame', 'xmlhttprequest', 'media', 'other'] },
+      }
+    );
+  }
 
-  await dnr.updateSessionRules({ removeRuleIds: siteIds, addRules: rules });
-  await syncCompatContentScript(true, globalOn, domains);
-  return { active: true, siteRules: globalOn ? 'global' : domains.length, tempRules: persistentTemp.length };
+  await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds, addRules });
+  await syncCompatContentScript(active, globalOn, excludedForGlobal);
 }
 
-/** إزالة كل قواعد CDN المؤقتة. */
-export async function clearTempDomainRules() {
-  const dnr = chrome.declarativeNetRequest;
-  const current = await dnr.getSessionRules();
-  const ids = current.filter((r) => r.id >= TEMP_RULE_BASE).map((r) => r.id);
-  if (ids.length) await dnr.updateSessionRules({ removeRuleIds: ids });
-  return ids.length;
+/** مزامنة قواعد التوافق مع نظام Linux (User-Agent + Client Hints) بشكل متسلسل يمنع التضارب. */
+export function syncSessionRules() {
+  syncChain = syncChain.then(runSyncSessionRules, runSyncSessionRules);
+  return syncChain;
+}
+
+export function clearTempDomainRules() {
+  syncChain = syncChain.then(async () => {
+    const current = await chrome.declarativeNetRequest.getDynamicRules();
+    const ids = current.filter((r) => r.id >= TEMP_RULE_BASE).map((r) => r.id);
+    if (ids.length) await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: ids });
+  }, () => {});
+  return syncChain;
 }
