@@ -1,12 +1,11 @@
 /**
- * core/ibn.js — دوال نقية لمنصة ابن الأزهر (ibnalazhar.com): فهم روابط الكورس والدروس ومشغّل الدرس.
- * الواجهة: تطبيق SPA. صفحة الكورس /userprofile/courses/course/N فيها أزرار أقسام "(x/50)"،
- * ويكشف الضغط على القسم روابط الدروس /sections/S/video/V. صفحة الدرس فيها iframe لـ YouTube أو Bunny.
+ * core/ibn.js — دوال نقية لمنصتي ابن الأزهر والجوهري (ibnalazhar.com / ahmed-elgohary.com):
+ * فهم روابط الكورس والدروس ومشغّل الدرس.
  */
 export function parseIbnCourseUrl(input) {
   try {
     const u = new URL(String(input || '').trim());
-    if (!/(^|\.)ibnalazhar\.com$/.test(u.hostname)) return null;
+    if (!/(^|\.)(ibnalazhar|ahmed-elgohary)\.com$/.test(u.hostname)) return null;
     const m = /\/userprofile\/courses?\/course\/(\d+)/.exec(u.pathname) || /\/userprofile\/course\/(\d+)/.exec(u.pathname);
     if (!m) return null;
     return { id: m[1], url: 'https://' + u.hostname + '/userprofile/courses/course/' + m[1] };
@@ -15,12 +14,13 @@ export function parseIbnCourseUrl(input) {
   }
 }
 
-/** يصنّف iframe الدرس: {kind:'youtube', videoId} | {kind:'bunny'} | {kind:'other'}. */
+/** يصنّف مشغّل الدرس: {kind:'youtube', videoId} | {kind:'bunny'} | {kind:'drm', vendor} | {kind:'other'}. */
 export function classifyIbnPlayer(src) {
   const s = String(src || '');
-  const y = /^https:\/\/(?:www\.)?youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})(?:[?#/]|$)/.exec(s);
-  if (y) return { kind: 'youtube', videoId: y[1] };
-  if (/^https:\/\/iframe\.mediadelivery\.net\//.test(s)) return { kind: 'bunny' };
+  const y = /^https:\/\/(?:www\.|m\.)?youtube(?:-nocookie)?\.com\/(?:embed\/([\w-]{11})|watch\?(?:[^#]*&)?v=([\w-]{11}))|^https:\/\/youtu\.be\/([\w-]{11})(?:[?#/]|$)/.exec(s);
+  if (y) return { kind: 'youtube', videoId: y[1] || y[2] || y[3] };
+  if (/^https:\/\/(?:iframe|player)\.mediadelivery\.net\//.test(s)) return { kind: 'bunny' };
+  if (/^https:\/\/(?:[^/]+\.)?vdocipher\.com\//i.test(s)) return { kind: 'drm', vendor: 'vdocipher' };
   return { kind: 'other' };
 }
 
@@ -30,20 +30,35 @@ export async function ibnCollectLessonsInPage() {
   const all = new Map();
   const clicked = new Set();
   const norm = (t) => String(t || '').replace(/\s+/g, ' ').trim();
-  const grab = () => document.querySelectorAll('button').forEach((b) => {
-    const a = b.querySelector('a[href*="/video/"]');
-    if (a && !all.has(a.href)) all.set(a.href, norm(b.innerText).replace(/\s*مشاهدة\s*$/, ''));
+  const grab = () => document.querySelectorAll('a[href*="/video/"]').forEach((a) => {
+    if (all.has(a.href)) return;
+    const btn = a.closest('button');
+    const raw = norm((btn ? btn.innerText : a.parentElement?.innerText) || a.innerText).replace(/\s*(?:مشاهدة|عرض)\s*$/, '');
+    all.set(a.href, raw || 'درس');
   });
-  for (let i = 0; i < 80; i++) {
-    const btn = [...document.querySelectorAll('button')].find((b) => /\(\d+\/\d+\)/.test(b.innerText) && !clicked.has(norm(b.innerText)));
+  for (let i = 0; i < 140; i++) {
+    const btns = [...document.querySelectorAll('button')];
+    // 1) أزرار الأقسام مثل (13/115) أو أزرار الشرح/المذاكرة/حل المطوية (بلا "عرض المزيد/أقل" ولا الكتاب)
+    let btn = btns.find((b) => /\(\d+\/\d+\)/.test(b.innerText) && !clicked.has('sec:' + norm(b.innerText)) && b.getAttribute('aria-expanded') !== 'true');
     if (!btn) {
-      const more = [...document.querySelectorAll('button')].find((b) => /^عرض المزيد/.test(norm(b.innerText)) && !clicked.has('more'));
-      if (more) { clicked.add('more'); more.click(); await sleep(1500); continue; }
+      btn = btns.find((b) => {
+        const txt = norm(b.innerText);
+        if (!txt || b.getAttribute('aria-expanded') !== 'false') return false;
+        if (/^(عرض المزيد|عرض أقل)$|عرض باقي التفاصيل|الكتاب/.test(txt)) return false;
+        if (!/(الشرح|المذاكرة|حل |مراجعة|ورشة|محاضرة)/.test(txt)) return false;
+        return !clicked.has('sub:' + i + ':' + txt) && !b.dataset.subexClicked;
+      });
+    }
+    if (!btn) {
+      const more = btns.find((b) => /^عرض المزيد/.test(norm(b.innerText)) && !b.dataset.subexMore);
+      if (more) { more.dataset.subexMore = '1'; more.click(); await sleep(1500); grab(); continue; }
       break;
     }
-    clicked.add(norm(btn.innerText));
+    const label = norm(btn.innerText);
+    clicked.add('sec:' + label);
+    btn.dataset.subexClicked = '1';
     btn.click();
-    await sleep(2200);
+    await sleep(1600);
     grab();
   }
   grab();

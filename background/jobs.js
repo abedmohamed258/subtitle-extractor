@@ -23,6 +23,7 @@ import { videoKey } from '../core/group.js';
 import { getProfileForUrl } from '../core/profiles.js';
 import { suggestModel, INITIAL_PROMPTS, TRANSCRIBE_PARAMS, MODEL_MATRIX } from '../core/models.js';
 import * as store from './sniffer_store.js';
+import { fetchYtCaptions } from './yt_batch.js';
 
 class HTTPError extends Error {
   constructor(status, url) {
@@ -305,15 +306,40 @@ function buildLevels(ctx) {
         return null;
       },
     },
+    'yt-watch': {
+      id: 'yt-watch',
+      label: 'قراءة ترجمة فيديو YouTube المضمن أو المرتبط',
+      async run() {
+        const exp = ctx.explicitCandidate;
+        let vid = null;
+        if (exp) {
+          const vk = videoKey(exp.url);
+          if (!vk.startsWith('yt:')) return null; // نقر على مصدر غير يوتيوب لا ينبغي أن ينفّذ YouTube بديلًا
+          vid = vk.slice(3);
+        } else {
+          const cands = store.getCandidates(ctx.tabId);
+          for (const c of cands) {
+            const vk = videoKey(c.url);
+            if (vk.startsWith('yt:')) { vid = vk.slice(3); break; }
+          }
+        }
+        if (!vid || !/^[\w-]{11}$/.test(vid)) return null;
+        const yt = await fetchYtCaptions(vid);
+        if (!yt || !yt.cues || !yt.cues.length) return null;
+        return { cues: yt.cues, tracks: [{ lang: '', label: yt.source || 'YouTube', cues: yt.cues }], meta: { count: 1 } };
+      },
+    },
   };
 
-  let order = ['dom-tracks', 'sniffed-subs', 'hls-subs', 'platform-api'];
+  let order = ['dom-tracks', 'sniffed-subs', 'hls-subs', 'platform-api', 'yt-watch'];
   const exp = ctx.explicitCandidate;
   if (exp) {
     if ((exp.kind === 'subtitle' || exp.kind === 'json') && exp.source !== 'track') {
-      order = ['sniffed-subs', 'dom-tracks', 'hls-subs', 'platform-api'];
+      order = ['sniffed-subs', 'dom-tracks', 'hls-subs', 'platform-api', 'yt-watch'];
     } else if (exp.kind === 'hls') {
-      order = ['hls-subs', 'dom-tracks', 'sniffed-subs', 'platform-api'];
+      order = ['hls-subs', 'dom-tracks', 'sniffed-subs', 'platform-api', 'yt-watch'];
+    } else if (exp.source === 'embed' && videoKey(exp.url).startsWith('yt:')) {
+      order = ['sniffed-subs', 'dom-tracks', 'yt-watch', 'hls-subs', 'platform-api'];
     }
   }
   return order.map((id) => levelMap[id]);
@@ -456,18 +482,23 @@ export async function buildHandoff(tabId, { candidateId } = {}) {
   const hls = prefer((c) => c.kind === 'hls');
   let videoPlan;
 
-  if (direct) {
+  const drmVendors = cands.filter((c) => c.drmVendor).map((c) => c.drmVendor);
+  const drmLabel = [...new Set([...eme, ...drmVendors])].filter(Boolean).join(', ') || 'DRM';
+
+  if (direct && !direct.url.startsWith('https://www.youtube.com/watch?')) {
     videoPlan = { mode: 'fetch', url: direct.url, filename: filenameFromUrl(direct.url), meta: direct.meta || null };
   } else if (hls) {
     if (hls.drmSuspected) {
-      videoPlan = { mode: 'blocked', reason: 'المحتوى محمي بـ DRM (رُصد ' + eme.join(', ') + ') — لا يمكن استخراجه أو تنزيله، وهذا التصميم مقصود: لا نتجاوز الحمايات.' };
+      videoPlan = { mode: 'blocked', reason: 'المحتوى محمي بـ DRM (' + drmLabel + ') — لا يمكن استخراجه أو تنزيله، وهذا التصميم مقصود: لا نتجاوز الحمايات.' };
     } else {
       videoPlan = { mode: 'ytdlp', url: hls.url, reason: 'بث HLS: استخدم yt-dlp للتنزيل ثم ارفع الملف إلى Colab.' };
     }
   } else if (chosen && chosen.drmSuspected) {
-    videoPlan = { mode: 'blocked', reason: 'المرشّح المختار محتوى محمي بـ DRM — لا يمكن تنزيله.' };
-  } else if (eme.length) {
-    videoPlan = { mode: 'blocked', reason: 'رُصد استخدام ' + eme.join(', ') + ' ولا يوجد مصدر فيديو قابل للتنزيل — المحتوى محمي.' };
+    videoPlan = { mode: 'blocked', reason: 'المرشّح المختار محتوى محمي بـ DRM (' + drmLabel + ') — لا يمكن تنزيله.' };
+  } else if (eme.length || drmVendors.length) {
+    videoPlan = { mode: 'blocked', reason: 'رُصد استخدام ' + drmLabel + ' ولا يوجد مصدر فيديو قابل للتنزيل — المحتوى محمي.' };
+  } else if (direct) {
+    videoPlan = { mode: 'ytdlp', url: direct.url, reason: 'هذا الفيديو بلا ترجمة منشورة — افتح أداة التفريغ الصوتي (Colab) أو فرّغه يدويًا.' };
   } else {
     videoPlan = { mode: 'none', reason: 'لم يُرصد أي فيديو بعد — شغّل الفيديو في الصفحة بضع ثوانٍ ثم أعد المحاولة.' };
   }
@@ -479,14 +510,16 @@ export async function buildHandoff(tabId, { candidateId } = {}) {
   }
   const model = suggestModel(langHint, 'accurate', 15);
 
-  const targetUrl = (direct || hls || chosen || {}).url || '';
+  const originOf = (u) => { try { return u ? new URL(u).origin + '/' : ''; } catch { return ''; } };
+  const targetUrl = (hls || direct || chosen || {}).url || '';
+  const refererUrl = profile ? 'https://' + profile.domains[0] + '/' : (originOf(chosen?.meta?.frameUrl) || originOf(context?.url));
   const ytDlpCmd = isSafeCommandUrl(targetUrl)
     ? 'yt-dlp --add-header "User-Agent: ' + effectiveUA() + '" --referer ' +
-      shellQuote(profile ? 'https://' + profile.domains[0] + '/' : '') +
+      shellQuote(refererUrl) +
       ' -o ' + shellQuote('lesson.%(ext)s') + ' ' + shellQuote(targetUrl)
     : 'yt-dlp -o ' + shellQuote('lesson.%(ext)s') + ' ' + shellQuote('الصق رابط الفيديو هنا');
 
-  const extVersion = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getManifest && chrome.runtime.getManifest().version) || '1.8.31';
+  const extVersion = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getManifest && chrome.runtime.getManifest().version) || '1.8.32';
   const jobJson = {
     app: 'SubExtract',
     version: extVersion,

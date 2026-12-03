@@ -195,6 +195,8 @@ function renderCandidates(st) {
     const badges = [`<span class="badge-kind k-${escapeHtml(c.kind)}">${escapeHtml(KIND_LABEL[c.kind] || c.kind)}</span>`];
     if (c.drmSuspected) badges.push('<span class="chip chip-danger"><bdi>DRM</bdi></span>');
     if (c.source === 'track') badges.push('<span class="chip">مسار مضمّن</span>');
+    if (c.source === 'embed') badges.push('<span class="chip"><bdi>YouTube</bdi></span>');
+    if (c.source === 'iframe') badges.push('<span class="chip">إطار مضمّن</span>');
     if (c.source === 'dom') badges.push('<span class="chip"><bdi>DOM</bdi></span>');
     if (c.meta && c.meta.width) badges.push(`<span class="chip"><bdi dir="ltr">${Number(c.meta.width)}×${Number(c.meta.height)}</bdi></span>`);
     if (c.hasBody) badges.push('<span class="chip chip-ok">جسم ملتقط</span>');

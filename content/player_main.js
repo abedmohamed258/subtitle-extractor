@@ -18,9 +18,28 @@
   const YT_REV = Object.fromEntries(Object.entries(YT).map(([k, v]) => [v, k]));
   const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
 
+  function queryVideos() {
+    const out = [];
+    const stack = [document];
+    const seen = new Set();
+    let guard = 0;
+    while (stack.length && guard++ < 300) {
+      const root = stack.pop();
+      if (!root || seen.has(root)) continue;
+      seen.add(root);
+      try {
+        out.push(...root.querySelectorAll('video'));
+        for (const el of root.querySelectorAll('*')) {
+          if (el.shadowRoot && !seen.has(el.shadowRoot)) stack.push(el.shadowRoot);
+        }
+      } catch { /* لا شيء */ }
+    }
+    return out;
+  }
+
   function primaryVideo() {
     let best = null, area = -1;
-    for (const v of document.querySelectorAll('video')) {
+    for (const v of queryVideos()) {
       const a = (v.videoWidth || 0) * (v.videoHeight || 0);
       if (a > area) { best = v; area = a; }
     }
@@ -95,6 +114,29 @@
       levels: (p) => (p.getAvailableQualityLevels() || []).filter((q) => YT[q]).map((q) => ({ id: q, h: YT[q] })),
       cur: (p) => ({ h: YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0, auto: false }),
       set: (p, lv) => { if (!lv) p.setPlaybackQualityRange && p.setPlaybackQualityRange('', ''); else { p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id); p.setPlaybackQuality && p.setPlaybackQuality(lv.id); } } },
+    { name: 'Bunny / MediaChrome',
+      find: () => {
+        const m = document.querySelector('bunny-rendition-menu, media-rendition-menu');
+        const sr = m && m.shadowRoot;
+        return sr && sr.querySelectorAll('[role="menuitemradio"]').length > 1 ? sr : null;
+      },
+      levels: (sr) => [...sr.querySelectorAll('[role="menuitemradio"]')]
+        .map((el) => ({ id: el.getAttribute('value') || '', el, h: num((el.textContent || '').match(/(\d{3,4})p/i)?.[1]) }))
+        .filter((l) => l.h > 0),
+      cur: (sr) => {
+        const a = sr.querySelector('[role="menuitemradio"][aria-checked="true"]');
+        if (!a) return { h: 0, auto: true };
+        const auto = a.getAttribute('value') === 'auto';
+        const txt = a.getAttribute('data-description') || a.textContent || '';
+        return { h: num((txt.match(/(\d{3,4})p/i) || [])[1]), auto };
+      },
+      set: (sr, lv) => {
+        const items = [...sr.querySelectorAll('[role="menuitemradio"]')];
+        const target = !lv
+          ? items.find((el) => el.getAttribute('value') === 'auto')
+          : items.find((el) => num((el.textContent || '').match(/(\d{3,4})p/i)?.[1]) === lv.h);
+        if (target) target.click();
+      } },
   ];
 
   /* ---------- الحالة والتطبيق ---------- */
@@ -164,6 +206,7 @@
     if (d.force || changed) { appliedKey = ''; attempts = 0; apply(true); } else apply(false);
     setTimeout(report, 700);
   });
+  try { apply(false); report(); } catch { /* لا شيء */ }
   setInterval(() => { try { apply(false); } catch { /* مشغّل يرمي: لا نكسر الدورة */ } try { report(); } catch { /* لا شيء */ } }, 2500);
   window.__subexPlayerProbe = () => ({ adapter: lastAdapter }); // للاختبار فقط
 })();

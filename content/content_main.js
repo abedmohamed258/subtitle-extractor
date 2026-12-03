@@ -153,24 +153,57 @@
   }
 
   /* ============ 4) مراقبة DOM ============ */
+  const queryDeep = (selector) => {
+    const out = [];
+    const stack = [document];
+    const seen = new Set();
+    let guard = 0;
+    while (stack.length && guard++ < 400) {
+      const root = stack.pop();
+      if (!root || seen.has(root)) continue;
+      seen.add(root);
+      try {
+        out.push(...root.querySelectorAll(selector));
+        for (const el of root.querySelectorAll('*')) {
+          if (el.shadowRoot && !seen.has(el.shadowRoot)) stack.push(el.shadowRoot);
+        }
+      } catch {
+        /* لا شيء */
+      }
+    }
+    return out;
+  };
+
+  const SUB_NOISE_RE = /\/(?:thumbnails?|thumbs?|storyboards?|sprites?)(?:[-_.]?\w*)?\.(?:vtt|srt)(?:$|[?#])/i;
+
   const collectDom = () => {
     const videos = [];
     try {
-      for (const v of document.querySelectorAll('video')) {
+      for (const v of queryDeep('video')) {
         const tracks = [];
         for (const t of v.querySelectorAll('track')) {
+          const kind = (t.kind || '').toLowerCase();
+          if (kind && kind !== 'subtitles' && kind !== 'captions') continue;
+          const tSrc = t.src || '';
+          const tLabel = t.label || '';
+          if (SUB_NOISE_RE.test(tSrc) || /^(thumbnails?|thumbs?|storyboard|sprites?)$/i.test(tLabel.trim())) continue;
           tracks.push({
             // خاصية src (لا السمة) تعيد عنوانًا مطلقًا دائمًا
-            src: t.src || '',
+            src: tSrc,
             kind: t.kind || '',
             lang: t.srclang || t.getAttribute('srclang') || t.getAttribute('lang') || '',
-            label: t.label || '',
+            label: tLabel,
           });
         }
         let vSrc = v.currentSrc || v.src || '';
         if (!vSrc) {
           const srcEl = v.querySelector('source[src]');
           if (srcEl) vSrc = srcEl.src || '';
+        }
+        if ((!vSrc || vSrc.startsWith('blob:')) && v.getRootNode) {
+          const host = v.getRootNode().host;
+          const hostSrc = host && (t_attr(host, 'content-src') || t_attr(host, 'src'));
+          if (hostSrc && /\.(m3u8|mpd|mp4|webm|mkv)/i.test(hostSrc)) vSrc = hostSrc;
         }
         videos.push({
           src: vSrc,
@@ -186,14 +219,32 @@
     }
     const iframes = [];
     try {
-      for (const f of document.querySelectorAll('iframe')) {
+      for (const f of queryDeep('iframe')) {
         const src = t_attr(f, 'src') || t_attr(f, 'data-src');
         if (src) iframes.push(src);
       }
     } catch {
       /* لا شيء */
     }
-    return { url: location.href, isTop, videos, iframes };
+    const ytIds = [];
+    try {
+      if (!/(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname)) {
+        const addYt = (id) => { if (id && /^[\w-]{11}$/.test(id) && !ytIds.includes(id) && ytIds.length < 6) ytIds.push(id); };
+        for (const el of document.querySelectorAll('[data-video-id]')) addYt(t_attr(el, 'data-video-id'));
+        for (const fSrc of iframes) {
+          const m = /youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})/i.exec(fSrc);
+          if (m) addYt(m[1]);
+        }
+        for (const a of document.querySelectorAll('a[href]')) {
+          const h = a.href || '';
+          const m = /youtube\.com\/watch\?(?:[^#]*&)?v=([\w-]{11})|youtu\.be\/([\w-]{11})/i.exec(h);
+          if (m) addYt(m[1] || m[2]);
+        }
+      }
+    } catch {
+      /* لا شيء */
+    }
+    return { url: location.href, isTop, videos, iframes, ytIds };
   };
 
   function t_attr(el, name) {
@@ -221,7 +272,7 @@
         for (const n of m.addedNodes) {
           if (n.nodeType !== 1) continue;
           const tag = n.tagName;
-          if (tag === 'VIDEO' || tag === 'TRACK' || tag === 'IFRAME' || tag === 'SOURCE' || (n.querySelector && n.querySelector('video,track,iframe,source'))) {
+          if (tag === 'VIDEO' || tag === 'TRACK' || tag === 'IFRAME' || tag === 'SOURCE' || tag.includes('-') || (n.querySelector && n.querySelector('video,track,iframe,source,a[href*="youtu"]'))) {
             scheduleDom();
             return;
           }
@@ -353,7 +404,7 @@
       return false;
     }
     if (msg.type === 'candidates-updated' && isTop) {
-      maybeBubble(msg.count || 0);
+      maybeBubble(msg);
       return false;
     }
     return false;
@@ -469,25 +520,37 @@
     }
   }
 
-  function showBubble(count, noCaps) {
+  let lastBubbleMode = 'captions';
+  function showBubble(count, mode) {
     if (!isTop) return;
     injectStyle();
+    const resolvedMode = mode === true ? 'noCaps' : mode || 'captions';
+    lastBubbleMode = resolvedMode;
     lastBubbleCount = typeof count === 'number' && count > 0 ? count : lastBubbleCount;
     if (bubbleEl && bubbleEl.isConnected) {
       const countEl = bubbleEl.querySelector('.subex-count');
-      if (!noCaps && countEl) {
+      if (resolvedMode === 'captions' && countEl && bubbleEl.dataset.mode === 'captions') {
         countEl.textContent = String(lastBubbleCount);
         return;
       }
-      if (noCaps && !countEl) return;
+      if (resolvedMode !== 'captions' && bubbleEl.dataset.mode === resolvedMode) return;
       bubbleEl.remove();
       bubbleEl = null;
     }
     bubbleEl = document.createElement('button');
     bubbleEl.className = 'subex-bubble';
     bubbleEl.type = 'button';
+    bubbleEl.dataset.mode = resolvedMode;
+    const textMap = {
+      playlist: 'اسحب ترجمات قائمة YouTube',
+      noCaps: 'لا توجد ترجمة لهذا الفيديو',
+      drm: 'فيديو محمي DRM',
+      video: 'مشغّل الفيديو جاهز',
+      captions: 'ترجمات الفيديو متاحة',
+    };
+    const showCount = resolvedMode === 'captions';
     bubbleEl.innerHTML =
-      '<span class="subex-dot" aria-hidden="true"></span><span>' + (noCaps === 'playlist' ? 'اسحب ترجمات قائمة YouTube' : noCaps ? 'لا توجد ترجمة لهذا الفيديو' : 'ترجمات الفيديو متاحة') + '</span>' + (noCaps ? '' : '<span class="subex-count">' + lastBubbleCount + '</span>');
+      '<span class="subex-dot" aria-hidden="true"></span><span>' + (textMap[resolvedMode] || textMap.captions) + '</span>' + (showCount ? '<span class="subex-count">' + lastBubbleCount + '</span>' : '');
     bubbleEl.addEventListener('click', () => {
       injectPanel(true);
     });
@@ -499,8 +562,8 @@
     window.addEventListener('subex-yt-status', (ev) => {
       try {
         const d = JSON.parse(ev.detail || '{}');
-        if (d.captions === 0 && !bubbleShown && !(panelFrame && panelFrame.isConnected)) {
-          const go = () => showBubble(0, true);
+        if (d.captions === 0 && lastBubbleMode !== 'captions' && !(panelFrame && panelFrame.isConnected)) {
+          const go = () => { bubbleShown = true; showBubble(0, 'noCaps'); };
           if (document.body) go();
           else document.addEventListener('DOMContentLoaded', go, { once: true });
         }
@@ -532,11 +595,17 @@
     }
   }
 
-  function maybeBubble(count) {
-    if (count <= 0 || (panelFrame && panelFrame.isConnected)) return;
-    lastBubbleCount = count;
+  function maybeBubble(input) {
+    const info = typeof input === 'object' && input ? input : { count: Number(input) || 0, videoCount: 0, drmBlocked: false };
+    const count = info.count || 0;
+    const videoCount = info.videoCount || 0;
+    const drmBlocked = !!info.drmBlocked;
+    const mode = count > 0 ? 'captions' : drmBlocked ? 'drm' : videoCount > 0 ? 'video' : null;
+    if (!mode || (panelFrame && panelFrame.isConnected)) return;
+    if (mode !== 'captions' && lastBubbleMode === 'noCaps' && bubbleEl && bubbleEl.isConnected) return;
+    if (count > 0) lastBubbleCount = count;
     if (bubbleShown) {
-      if (bubbleEl && bubbleEl.isConnected) showBubble(count);
+      if (bubbleEl && bubbleEl.isConnected) showBubble(count, mode);
       return;
     }
     try {
@@ -552,8 +621,8 @@
         const ts = panelDismissed[host] || 0;
         if (ts && Date.now() - ts < DISMISS_TTL_DAYS * 86400000) return;
         bubbleShown = true;
-        if (document.body) showBubble(count);
-        else document.addEventListener('DOMContentLoaded', () => showBubble(count), { once: true });
+        if (document.body) showBubble(count, mode);
+        else document.addEventListener('DOMContentLoaded', () => showBubble(count, mode), { once: true });
       });
     } catch {
       /* لا شيء */

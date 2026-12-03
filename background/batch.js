@@ -75,24 +75,44 @@ export async function coursesForTab(tabId) {
   }
 }
 
-/** كتالوج الدورات: REST أولًا، وعند الفشل (401 شائع) صفحة حساب الطالب = الدورات المفعّلة له فقط. */
+/** كتالوج الدورات: دورات الطالب المفعّلة من صفحة الحساب أولًا (حتى لا تضيع وسط كتالوج عام)، أو REST مع مطابقة العناوين. */
 async function getCatalog(origin) {
-  try {
-    const c = await listCourses(origin, fetchJsonWithSession);
-    if (c && c.length) return c;
-  } catch {
-    /* ننتقل لصفحة الحساب */
-  }
+  let profileCourses = [];
   for (const path of ['/user-profile2/', '/user-profile/', '/']) {
     try {
       const r = await fetchText(origin + path, { timeout: LIMITS.FETCH_TIMEOUT_MS });
       const c = parseProfileCourses(r.text, origin);
-      if (c.length) return c;
+      if (c.length) { profileCourses = c; break; }
     } catch {
       /* التالي */
     }
   }
-  throw new Error('تعذر جلب دوراتك — سجّل الدخول في تبويب المنصة ثم أعد المحاولة');
+  let restCourses = [];
+  try {
+    const c = await listCourses(origin, fetchJsonWithSession);
+    if (c && c.length) restCourses = c;
+  } catch {
+    /* نكتفي بصفحة الحساب عند 401 */
+  }
+  if (!profileCourses.length && !restCourses.length) {
+    throw new Error('تعذر جلب دوراتك — سجّل الدخول في تبويب المنصة ثم أعد المحاولة');
+  }
+  if (!profileCourses.length) return restCourses;
+  if (!restCourses.length) return profileCourses;
+  const pathKey = (u) => { try { return decodeURIComponent(new URL(u, origin).pathname).replace(/\/+$/, ''); } catch { return u; } };
+  const restByPath = new Map(restCourses.map((c) => [pathKey(c.url), c]));
+  const merged = [];
+  const usedIds = new Set();
+  for (const pc of profileCourses) {
+    const match = restByPath.get(pathKey(pc.url));
+    const item = match ? { ...match, fromProfile: true } : pc;
+    usedIds.add(item.id);
+    merged.push(item);
+  }
+  for (const rc of restCourses) {
+    if (!usedIds.has(rc.id)) merged.push(rc);
+  }
+  return merged;
 }
 
 /* ============ تشغيل الدفعة ============ */
@@ -226,10 +246,15 @@ export async function runBatch(tabId, { courseIds, format = 'txt', perLessonSrt 
             }
           }
 
-          // مشغّل YouTube المغلّف (data-video-id): نقرأ ترجمة الفيديو المعلنة بجلسة المستخدم
+          // مشغّل YouTube المغلّف (data-video-id أو embed أو watch link): نقرأ ترجمة الفيديو المعلنة بجلسة المستخدم
           let ytNoSubs = false;
           if (!best) {
-            const ytIds = [...new Set([...pageRes.text.matchAll(/data-video-id="([\w-]{11})"/g)].map((m) => m[1]))].slice(0, 4);
+            const ytMatches = [
+              ...pageRes.text.matchAll(/data-video-id="([\w-]{11})"/g),
+              ...pageRes.text.matchAll(/youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?(?:[^"'\s]*&)?v=)([\w-]{11})/gi),
+              ...pageRes.text.matchAll(/youtu\.be\/([\w-]{11})/gi),
+            ].map((m) => m[1]);
+            const ytIds = [...new Set(ytMatches)].slice(0, 4);
             const parts = [];
             let ytSource = null;
             for (const vid of ytIds) {

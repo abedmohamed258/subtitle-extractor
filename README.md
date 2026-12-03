@@ -6,14 +6,14 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.31
+## Current version: 1.8.32
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
 **What it does now**
 - Single lesson: floating bubble, side panel, formats SRT / VTT / TXT / Markdown, copy for AI.
-- YouTube: transcripts through the transcript panel (YouTube's caption file returns empty), playlists, embeds inside course pages, Arabic picked automatically on multi-track videos when possible.
-- Ibn Al-Azhar: paste a course link, it opens each lesson in a background tab inside your own signed-in browser and writes one Markdown file. Bunny lessons are reported as having no readable captions.
+- YouTube: transcripts through the player's own timedtext XHR/fetch capture (`json3`/`vtt`) and transcript-panel fallback, playlists, embeds inside course pages (`youtube.com/embed/?enablejsapi=1` included), Arabic picked automatically on multi-track videos when possible.
+- Multi-platform course & player support: Ibn Al-Azhar & Ahmed El-Gohary (`youtube.com/watch` links, embeds, nested course sections, VdoCipher DRM notice), Mohamed Atef (LearnDash `"Continue Study"` enrolled courses + pre-play `data-video-id`), Fares Amer (dynamic `enablejsapi` YouTube player), and Roshdy Lab (`player.mediadelivery.net` Bunny Stream Shadow DOM speed/audio boost/quality controls + sprite `thumbnails.vtt` filtering).
 - Library: every extraction is saved locally; Arabic search ignoring diacritics, with jump-to-time links. Per-site settings. Resume after stop. Settings and library survive browser restarts and upgrades.
 
 **Verified (real Chrome, scripted)**: video controls on mock pages (speed, boost graph, YouTube quality bridge against a stand-in player API), page-structure probe, batch flows, stop/resume, error paths, persistence, in-place upgrade from 1.8.3, export formats on 71 real transcripts, UI screenshots. The Ibn Al-Azhar lesson discovery was also run unchanged on the real site.
@@ -22,6 +22,20 @@ Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-ver
 More: auto-retry on transient failures in batches, ETA and retry count in the progress chip, library export as one .md or a ZIP (one file per lesson, optional numbered names, duplicates merged), chunked copy for AI chat. Web version plan: [`docs/WEB_PLAN.md`](docs/WEB_PLAN.md).
 
 Tests: `node tests/run_tests.mjs` (unit) and the real-Chrome scripts in `tests/live/` (need puppeteer-core and Chrome).
+
+## v1.8.32
+
+- **Shadow DOM & Bunny Stream (`player.mediadelivery.net` v1.3.42 / `roshdylab.com`)**:
+  - Traversed open `shadowRoot`s in `content_main.js`, `player_controls.js`, and `player_main.js` so `<bunny-stream-video>` `<video>` elements get full Speed, Audio Boost (`300%`), Click-to-Seek, and DOM discovery, plus added a `Bunny / MediaChrome` quality adapter reading `<bunny-rendition-menu>`.
+  - Filtered Bunny storyboard sprite tracks (`<track kind="metadata">`, `thumbnails.vtt`, and `#xywh=` image-sprite cues) in `content_main.js`, `sniffer_store.js`, `classify.js`, `format.js`, and `learndash.js`.
+  - Grouped `b-cdn.net` streams with their `mediadelivery.net` embed UUID in `core/group.js`, and surfaced a `'video'` bubble (`"مشغّل الفيديو جاهز"`) or `'drm'` bubble when a player exists without captions yet.
+- **Instant YouTube capture & multi-player SPA support (`ibnalazhar.com`, `faresaamer.com`, `mrmohamedatef.com`, `ahmed-elgohary.com`)**:
+  - Hooked both `fetch` and `XMLHttpRequest` in `content/yt_embed.js` for `/youtubei/v1/(player|embedded_player)` and live `/api/timedtext` responses (`fmt=json3` / `vtt`) plus `<video>` `loadeddata` lecture switches inside dynamic `youtube.com/embed/?enablejsapi=1` players.
+  - Added DOM YouTube hint extraction (`[data-video-id]`, `embed/ID`, and lesson `youtube.com/watch` links) plus a `yt-watch` extraction level in `background/jobs.js` so pre-play embeds and YouTube lesson links extract directly from the platform page.
+  - Detected `vdocipher` DRM iframes in `sniffer_store.getCandidates()` so DRM notices appear reliably instead of empty candidate lists.
+- **Course batch fixes (`ahmed-elgohary.com` & `mrmohamedatef.com`)**:
+  - Extended `core/ibn.js` and `background/ibn_batch.js` to support `ahmed-elgohary.com` courses (nested sub-buttons, `youtube.com/watch` lesson links, DRM vendor labels).
+  - Updated `core/learndash.js` (`Continue Study` / `afتح الحصه` slug fallback) and `background/batch.js` (prioritize `/user-profile2/` enrolled courses before full REST catalog; match embed/watch YouTube URLs alongside `data-video-id`).
 
 ## v1.8.31
 

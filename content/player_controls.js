@@ -37,6 +37,25 @@
   let ytState = null;
   const nodes = new WeakMap(); // video -> { ctx, gain, src, status }
 
+  function queryVideos() {
+    const out = [];
+    const stack = [document];
+    const seen = new Set();
+    let guard = 0;
+    while (stack.length && guard++ < 300) {
+      const root = stack.pop();
+      if (!root || seen.has(root)) continue;
+      seen.add(root);
+      try {
+        out.push(...root.querySelectorAll('video'));
+        for (const el of root.querySelectorAll('*')) {
+          if (el.shadowRoot && !seen.has(el.shadowRoot)) stack.push(el.shadowRoot);
+        }
+      } catch { /* لا شيء */ }
+    }
+    return out;
+  }
+
   function effective() {
     const g = (prefs && prefs.global) || {};
     const s = (prefs && prefs.sites && prefs.sites[HOST]) || {};
@@ -110,7 +129,7 @@
 
   function applyAll(force) {
     const e = effective();
-    for (const v of document.querySelectorAll('video')) {
+    for (const v of queryVideos()) {
       hook(v);
       applySpeed(v, true);
       applyBoost(v, e.boost);
@@ -149,7 +168,7 @@
   document.addEventListener('fullscreenchange', () => { lifeAt = Date.now(); setTimeout(() => applyAll(true), 250); }, true);
 
   function snapshot() {
-    const vids = [...document.querySelectorAll('video')];
+    const vids = queryVideos();
     let best = null;
     for (const v of vids) {
       const area = (v.videoWidth || 0) * (v.videoHeight || 0);
@@ -195,7 +214,7 @@
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || msg.type !== 'pc-seek') return;
     let v = null, area = -1;
-    for (const el of document.querySelectorAll('video')) {
+    for (const el of queryVideos()) {
       const a = (el.videoWidth || 0) * (el.videoHeight || 0);
       if (a > area) { v = el; area = a; }
     }
@@ -214,15 +233,27 @@
   });
 
   let hadVideo = false;
+  const observedRoots = new WeakSet();
+  const scanWatchRoots = (mo) => {
+    for (const el of document.querySelectorAll('*')) {
+      if (el.shadowRoot && !observedRoots.has(el.shadowRoot)) {
+        observedRoots.add(el.shadowRoot);
+        try { mo.observe(el.shadowRoot, { childList: true, subtree: true }); } catch { /* لا شيء */ }
+      }
+    }
+  };
   const start = () => {
-    new MutationObserver(() => {
-      const has = !!document.querySelector('video');
+    const mo = new MutationObserver(() => {
+      scanWatchRoots(mo);
+      const has = queryVideos().length > 0;
       if (has) { hadVideo = true; applyAll(); schedule(); }
       else if (hadVideo) { hadVideo = false; schedule(); }
-    }).observe(document.documentElement, { childList: true, subtree: true });
-    if (document.querySelector('video')) hadVideo = true;
+    });
+    mo.observe(document.documentElement, { childList: true, subtree: true });
+    scanWatchRoots(mo);
+    if (queryVideos().length) hadVideo = true;
     applyAll();
-    setInterval(() => { if (document.querySelector('video')) report(); }, 4000);
+    setInterval(() => { if (queryVideos().length) { applyAll(false); report(); } }, 4000);
   };
   if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
 })();

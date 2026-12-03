@@ -890,6 +890,36 @@ test('cancelBatch/YtBatch/IbnBatch: ترجع false عند عدم وجود دفع
   eq(ibnBatchMod.cancelIbnBatch('nonexistent'), false);
 });
 
+test('Bunny thumbnails.vtt و#xywh= وأسماء الجوهري/عاطف وVdoCipher iframe', () => {
+  ok(cls.isNoiseUrl('https://player.mediadelivery.net/video/1/id/thumbnails.vtt?referer=x', 'subtitle'), 'يستبعد thumbnails.vtt');
+  eq(fmt.parseVtt('WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nhttps://x.b-cdn.net/seek/_0.jpg#xywh=0,0,300,168.75\n').length, 0, 'يرفض سطور الصور المصغرة');
+  eq(grp.videoKey('https://vz-abc.b-cdn.net/0a1b2c3d-1111-2222-3333-444455556666/playlist.m3u8'), 'bunny:0a1b2c3d-1111-2222-3333-444455556666');
+
+  const gCourse = ibn.parseIbnCourseUrl('https://ahmed-elgohary.com/userprofile/course/31');
+  ok(gCourse && gCourse.id === '31' && gCourse.url.endsWith('/userprofile/courses/course/31'), 'الجوهري مدعوم في دفعة الكورس');
+  eq(ibn.classifyIbnPlayer('https://www.youtube.com/watch?v=4prkVnSrWUc').videoId, '4prkVnSrWUc');
+  eq(ibn.classifyIbnPlayer('https://player.vdocipher.com/v2/?otp=x').kind, 'drm');
+
+  const ldProf = ldMod.parseProfileCourses('<a href="/courses/m11/">Continue Study</a><a href="/courses/locked/">Enroll Now</a>', 'https://mrmohamedatef.com');
+  eq(ldProf.length, 1);
+  const ldLes = ldMod.parseCourseLessons('<a href="/courses/m11/lessons/%d8%a7%d9%84%d8%ad%d8%b5%d9%87-1/">افتح الحصه</a>', 'https://mrmohamedatef.com');
+  eq(ldLes[0].title, 'الحصه 1');
+
+  store.setContext(101, { url: 'https://ibnalazhar.com/userprofile/courses/course/74/sections/192/video/10894', isTop: true });
+  store.setDom(101, {
+    url: 'https://ibnalazhar.com/userprofile/courses/course/74/sections/192/video/10894',
+    isTop: true,
+    videos: [{ src: 'blob:https://x', tracks: [{ src: 'https://player.mediadelivery.net/video/1/id/thumbnails.vtt', kind: 'metadata', label: 'thumbnails' }] }],
+    iframes: ['https://player.vdocipher.com/v2/?otp=x'],
+    ytIds: ['4prkVnSrWUc'],
+  });
+  const cands = store.getCandidates(101);
+  ok(!cands.some((c) => c.source === 'track'), 'لا يُحفظ <track kind="metadata">');
+  ok(cands.some((c) => c.drmVendor === 'vdocipher' && c.drmSuspected), 'يرصد VdoCipher داخل iframe');
+  ok(cands.some((c) => c.source === 'embed' && c.url.includes('4prkVnSrWUc')), 'يرصد YouTube DOM/link');
+  store.pruneTab(101);
+});
+
 /* ================================================================
  * النتيجة النهائية (تُطبع بعد جميع الاختبارات)
  * ================================================================ */

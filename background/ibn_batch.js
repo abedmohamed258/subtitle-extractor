@@ -42,7 +42,14 @@ async function withTab(url, fn) {
 
 async function readPlayerSrc(tabId) {
   for (let i = 0; i < 12; i++) {
-    const [r] = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: () => [...document.querySelectorAll('iframe')].map((f) => f.src).filter(Boolean) });
+    const [r] = await chrome.scripting.executeScript({
+      target: { tabId },
+      world: 'MAIN',
+      func: () => [
+        ...[...document.querySelectorAll('iframe')].map((f) => f.src).filter(Boolean),
+        ...[...document.querySelectorAll('a[href*="youtube.com/watch"], a[href*="youtu.be/"]')].map((a) => a.href).filter(Boolean),
+      ],
+    });
     const srcs = (r && r.result) || [];
     const hit = srcs.map(classifyIbnPlayer).find((c) => c.kind !== 'other');
     if (hit) return hit;
@@ -56,7 +63,7 @@ export async function runIbnBatch(input, onUpdate, { politenessMs = 600, retryMs
   const id = 'ibn-' + Date.now().toString(36);
   const state = { id, kind: 'ibn', phase: 'list', lessonsDone: 0, lessonsTotal: 0, current: null, results: [], counts: { withSubs: 0, withoutSubs: 0, failed: 0 }, files: [], startedAt: Date.now(), etaSec: null };
   const push = () => onUpdate && onUpdate(JSON.parse(JSON.stringify(state)));
-  if (!course) { state.phase = 'error'; state.error = 'رابط الكورس غير مفهوم (المتوقع ibnalazhar.com/userprofile/courses/course/رقم)'; push(); return state; }
+  if (!course) { state.phase = 'error'; state.error = 'رابط الكورس غير مفهوم (المتوقع .../userprofile/courses/course/رقم من ابن الأزهر أو الجوهري)'; push(); return state; }
   try {
     active.add(id);
     startKeepAlive();
@@ -90,6 +97,8 @@ export async function runIbnBatch(input, onUpdate, { politenessMs = 600, retryMs
           } else { entry.error = yt.error || 'لا توجد ترجمة'; state.counts.withoutSubs++; }
         } else if (player.kind === 'bunny') {
           entry.error = 'لا توجد ترجمة مقروءة (مشغّل Bunny بلا تحكم ترجمة)'; state.counts.withoutSubs++;
+        } else if (player.kind === 'drm') {
+          entry.error = 'محتوى محمي DRM (' + (player.vendor || 'DRM') + ') — غير قابل للاستخراج'; state.counts.withoutSubs++;
         } else {
           entry.error = 'لم أجد مشغّلًا مدعومًا في الدرس'; state.counts.failed++;
         }

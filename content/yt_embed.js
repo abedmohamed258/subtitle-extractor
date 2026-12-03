@@ -79,17 +79,59 @@
     }
   }
 
+  function emitLiveTimedtext(rawUrl, body) {
+    try {
+      if (typeof body !== 'string' || !body || body.length >= 2 * 1024 * 1024) return;
+      const u = new URL(rawUrl, location.origin);
+      if (!/\/api\/timedtext\b/i.test(u.pathname)) return;
+      const vid = u.searchParams.get('v');
+      if (!vid || !/^[\w-]{11}$/.test(vid)) return;
+      const lang = String(u.searchParams.get('lang') || 'und').replace(/[^\w-]/g, '');
+      const kind = u.searchParams.get('kind') === 'asr' ? 'auto' : 'manual';
+      const fmt = (u.searchParams.get('fmt') || '').toLowerCase();
+      const trimmed = body.trim();
+      const isJson = fmt === 'json3' || trimmed.startsWith('{');
+      if (isJson ? !/"events"\s*:/.test(trimmed) : !/(WEBVTT|-->|<text\b|<p\b)/i.test(trimmed)) return;
+      const liveKey = 'live:' + vid + ':' + lang + ':' + kind;
+      if (seen.has(liveKey)) return;
+      seen.add(liveKey);
+      let vtitle = '';
+      try {
+        const pr = document.querySelector('#movie_player')?.getPlayerResponse?.();
+        vtitle = String((pr && pr.videoDetails && pr.videoDetails.title) || document.title || '').replace(/ - YouTube$/, '').slice(0, 120);
+      } catch { /* لا شيء */ }
+      post({
+        kind: 'fetch',
+        url: 'https://www.youtube.com/api/timedtext/' + vid + '.' + lang + '.' + kind + (isJson ? '.json3' : '.vtt'),
+        status: 200,
+        ct: isJson ? 'application/json' : 'text/vtt',
+        body,
+        title: vtitle,
+      });
+    } catch {
+      /* لا شيء */
+    }
+  }
+
+  function inspectNetworkPayload(url, textOrJsonFn) {
+    try {
+      if (/\/youtubei\/v1\/(?:player|embedded_player)(\?|$)/.test(url)) {
+        textOrJsonFn('json').then(handlePlayerResponse).catch(() => {});
+      } else if (/\/api\/timedtext\b/.test(url)) {
+        textOrJsonFn('text').then((txt) => emitLiveTimedtext(url, txt)).catch(() => {});
+      }
+    } catch {
+      /* لا شيء */
+    }
+  }
+
   if (origFetch) {
     window.fetch = async function subexYtFetch(input, init) {
       const res = await origFetch(input, init);
       try {
         const url = typeof input === 'string' ? input : input && input.url ? input.url : '';
-        if (/\/youtubei\/v1\/player(\?|$)/.test(url)) {
-          res
-            .clone()
-            .json()
-            .then(handlePlayerResponse)
-            .catch(() => {});
+        if (url && res.ok) {
+          inspectNetworkPayload(url, (mode) => (mode === 'json' ? res.clone().json() : res.clone().text()));
         }
       } catch {
         /* لا شيء */
@@ -97,6 +139,32 @@
       return res;
     };
   }
+  try {
+    const XHR = window.XMLHttpRequest;
+    if (XHR && XHR.prototype && XHR.prototype.open && XHR.prototype.send) {
+      const origOpen = XHR.prototype.open;
+      const origSend = XHR.prototype.send;
+      XHR.prototype.open = function subexYtOpen(_m, url) {
+        try { this.__subexUrl = typeof url === 'string' ? url : String(url || ''); } catch { /* لا شيء */ }
+        return origOpen.apply(this, arguments);
+      };
+      XHR.prototype.send = function subexYtSend() {
+        try {
+          this.addEventListener('load', () => {
+            try {
+              const u = this.__subexUrl || '';
+              if (!u || this.status < 200 || this.status >= 300) return;
+              if (this.responseType && this.responseType !== '' && this.responseType !== 'text') return;
+              const txt = this.responseText || '';
+              if (/\/youtubei\/v1\/(?:player|embedded_player)(\?|$)/.test(u)) handlePlayerResponse(JSON.parse(txt));
+              else if (/\/api\/timedtext\b/.test(u)) emitLiveTimedtext(u, txt);
+            } catch { /* لا شيء */ }
+          }, { once: true });
+        } catch { /* لا شيء */ }
+        return origSend.apply(this, arguments);
+      };
+    }
+  } catch { /* لا شيء */ }
   const tryInitial = () => {
     try {
       if (window.ytInitialPlayerResponse) handlePlayerResponse(window.ytInitialPlayerResponse);
@@ -121,5 +189,10 @@
     }, 1000);
   };
   startPoll();
-  window.addEventListener('yt-navigate-finish', startPoll);
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('yt-navigate-finish', startPoll);
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('loadeddata', (e) => {
+      if (e && e.target && e.target.tagName === 'VIDEO') tryInitial();
+    }, true);
+  }
 })();

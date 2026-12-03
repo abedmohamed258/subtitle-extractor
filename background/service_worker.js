@@ -123,9 +123,10 @@ function scheduleCandidatesPush(tabId) {
   const t = setTimeout(() => {
     pushTimers.delete(tabId);
     const candidates = store.getCandidates(tabId);
-    // الفقاعة تعدّ الترجمات فقط (بما فيها JSON المُتحقَّق من احتوائه ترجمات): HLS/DASH/فيديو ليست ترجمة
+    // الفقاعة تعدّ الترجمات فقط (بما فيها JSON المُتحقَّق من احتوائه ترجمات)، مع تمرير عدد الفيديوهات وحالة DRM
     const captions = candidates.filter((c) => c.kind === 'subtitle' || c.kind === 'json' || c.source === 'track');
-    const msg = { type: MSG.CANDIDATES, count: captions.length, candidates };
+    const drmBlocked = candidates.some((c) => c.drmSuspected) || store.getEme(tabId).length > 0;
+    const msg = { type: MSG.CANDIDATES, count: captions.length, videoCount: candidates.length, drmBlocked, candidates };
     try {
       chrome.tabs.sendMessage(tabId, msg, () => void chrome.runtime.lastError);
     } catch {

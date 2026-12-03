@@ -148,6 +148,8 @@ export function dashIsProtected(text) {
 const NOISE_HOST = /(^|\.)(gstatic\.com|ggpht\.com|googleusercontent\.com|googlevideo\.com|ytimg\.com|doubleclick\.net|google-analytics\.com|googletagmanager\.com|googleapis\.com|iconify\.design|simplesvg\.com|unisvg\.com|openfpcdn\.io|fpjs\.io|sentry\.io|clarity\.ms|hotjar\.com|facebook\.net|cloudflareinsights\.com|jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|plyr\.io)$/i;
 /** مسارات JSON واجهة (أيقونات/خطوط/ترجمة الواجهة/إعدادات الموقع/حالة الصيانة/تحليلات): ليست ترجمة فيديو. */
 const NOISE_JSON_PATH = /(\/(icons?|lucide|fonts?|locales?|i18n|lang|analytics|telemetry|collect|beacon|tracking|pixel)\b|manifest\.json|config\.json|site-?settings|feature-?flags|maintenance|version\.json|env\.json|\/lucide[.\-])/i;
+/** ملفات VTT للصور المصغرة (مثل Bunny thumbnails.vtt) ليست ترجمة ناطقة. */
+const NOISE_SUB_PATH = /(?:^|\/)(?:thumbnails?|thumbs?|storyboards?|sprites?)(?:[-_.]?\w*)?\.(?:vtt|srt)(?:$|[?#])/i;
 
 /**
  * هل هذا الـJSON قد يحمل ترجمة أصلًا؟ أي JSON آخر (إعدادات، i18n، حالة صيانة، أعلام ميزات)
@@ -176,6 +178,7 @@ export function isNoiseUrl(url, kind, baseUrl) {
   const host = u ? u.hostname : '';
   const path = u ? u.pathname : String(url || '');
   if (host && NOISE_HOST.test(host)) return true;
+  if (kind === 'subtitle' && NOISE_SUB_PATH.test(path)) return true;
   if (kind === 'json' && NOISE_JSON_PATH.test(path)) return true;
   if (host && /(^|\.)youtube(-nocookie)?\.com$/i.test(host)) {
     if (kind === 'subtitle' || (kind === 'json' && /\/api\/timedtext/i.test(path))) return false;

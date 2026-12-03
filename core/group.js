@@ -22,8 +22,12 @@ export function videoKey(url) {
     if (m) return 'vimeo:' + (m[1] || m[2]);
   }
   if (/mediadelivery\.net$/.test(host)) {
-    const m = p.match(/\/(?:embed|play)\/\d+\/([0-9a-f-]{36})/i);
+    const m = p.match(/\/(?:embed|play|video)\/\d+\/([0-9a-f-]{36})/i);
     if (m) return 'bunny:' + m[1].toLowerCase();
+  }
+  if (/b-cdn\.net$/.test(host)) {
+    const m = p.match(ID_RE);
+    if (m) return 'bunny:' + m[0].toLowerCase();
   }
   const id = p.match(ID_RE);
   if (id) return 'id:' + id[0].toLowerCase();
@@ -45,7 +49,7 @@ export function scoreCandidate(c, langHint) {
   return s;
 }
 
-const captionish = (c) => c.kind === 'subtitle' || c.kind === 'json' || c.kind === 'hls';
+const captionish = (c) => c.kind === 'subtitle' || c.kind === 'json' || c.kind === 'hls' || (c.source === 'embed' && videoKey(c.url).startsWith('yt:'));
 
 /**
  * @returns {{videos: Array, others: Array}}

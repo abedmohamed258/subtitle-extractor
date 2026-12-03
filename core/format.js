@@ -72,6 +72,12 @@ function parseBlocks(text) {
     .filter((lines) => lines.length > 0);
 }
 
+/** تجاهل أسطر VTT الخاصة بمعاينة الصور المصغرة (مثل thumbnails.jpg#xywh=...). */
+function isSpriteCueText(t) {
+  return /(?:^|\s)[^\s]+\.(?:jpe?g|png|webp|avif)#xywh=\d+,\d+,\d+,\d+/i.test(t) ||
+    /^(?:https?:\/\/|\/)?[^\s]+\.(?:jpe?g|png|webp|avif)(?:#xywh=[\d.,]+)?$/i.test(t);
+}
+
 /** تحليل WebVTT — يدوس NOTE/STYLE/REGION ومعرّفات المؤقتات وX-TIMESTAMP-MAP في الترويسة. */
 export function parseVtt(text) {
   const cues = [];
@@ -88,7 +94,7 @@ export function parseVtt(text) {
     const end = toSeconds(m[2]);
     if (!isFinite(start) || !isFinite(end) || end < start) continue;
     const t = cleanCueText(lines.slice(i + 1).join('\n'));
-    if (t) cues.push({ start, end, text: t });
+    if (t && !isSpriteCueText(t)) cues.push({ start, end, text: t });
   }
   return dedupeRolling(cues);
 }
@@ -135,7 +141,7 @@ export function parseSrt(text) {
     const end = toSeconds(m[2]);
     if (!isFinite(start) || !isFinite(end) || end < start) continue;
     const t = cleanCueText(lines.slice(i + 1).join('\n'));
-    if (t) cues.push({ start, end, text: t });
+    if (t && !isSpriteCueText(t)) cues.push({ start, end, text: t });
   }
   return dedupeRolling(cues);
 }

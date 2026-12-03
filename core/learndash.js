@@ -320,13 +320,17 @@ export function parseLessonDoc(html, baseUrl) {
     }
   };
 
-  // مسارات <track> المضمنة في المشغل
+  const isSubNoise = (u) => /\/(?:thumbnails?|thumbs?|storyboards?|sprites?)(?:[-_.]?\w*)?\.(?:vtt|srt)(?:$|[?#])/i.test(String(u || ''));
+
+  // مسارات <track> المضمنة في المشغل (تستبعد metadata/chapters وملفات المصغرات)
   for (const m of html.matchAll(/<track\b[^>]*>/gi)) {
     const tag = m[0];
     const src = attr(tag, 'src');
     if (!src) continue;
     if (attr(tag, 'kind') && !/subtitles|captions/i.test(attr(tag, 'kind'))) continue;
-    out.tracks.push({ src: abs(src), lang: attr(tag, 'srclang') || '', label: attr(tag, 'label') || '' });
+    const absUrl = abs(src);
+    if (isSubNoise(absUrl)) continue;
+    out.tracks.push({ src: absUrl, lang: attr(tag, 'srclang') || '', label: attr(tag, 'label') || '' });
   }
 
   // إطارات المشغلات
@@ -345,13 +349,13 @@ export function parseLessonDoc(html, baseUrl) {
   const subRe = /["'(=\s]((?:https?:\/\/|\/)[^\s"'()<>]*?\.(?:vtt|srt))(?=[\s"'<>?)&]|$)/gi;
   for (const m of html.matchAll(subRe)) {
     const u = abs(m[1]);
-    if (!out.subtitleUrls.includes(u)) out.subtitleUrls.push(u);
+    if (!isSubNoise(u) && !out.subtitleUrls.includes(u)) out.subtitleUrls.push(u);
   }
 
   // بيانات مشغلات JSON (VdoCipher/bunny ونحوها تظهر أحيانًا في نصوص)
   for (const m of html.matchAll(/"(https?:\\?\/\\?\/[^"\\]*?\.(?:vtt|srt))"/gi)) {
     const u = m[1].replace(/\\\//g, '/').replace(/\\u002f/gi, '/');
-    if (!out.subtitleUrls.includes(u)) out.subtitleUrls.push(u);
+    if (!isSubNoise(u) && !out.subtitleUrls.includes(u)) out.subtitleUrls.push(u);
   }
 
   return out;
@@ -397,7 +401,7 @@ export function parseProfileCourses(html, origin) {
   const re = /<a\b[^>]*href=["']([^"']*\/courses\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let m;
   while ((m = re.exec(text))) {
-    if (!/شوف الكورس|عرض الكورس|ادخل الكورس/.test(m[2].replace(/<[^>]+>/g, ' '))) continue;
+    if (!/(?:شوف الكورس|عرض الكورس|ادخل الكورس|Continue\s*Study|Resume\s*Course|Start\s*Course|متابعة)/i.test(m[2].replace(/<[^>]+>/g, ' '))) continue;
     let url;
     try {
       url = new URL(m[1], origin).href;
@@ -433,7 +437,9 @@ export function parseCourseLessons(html, courseUrl) {
     url = url.split('#')[0];
     if (seen.has(url) || /\/topics?\//.test(url)) continue;
     seen.add(url);
-    const title = m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() || decodeURIComponent(url.split('/lessons/')[1] || '').replace(/[/-]+/g, ' ').trim();
+    const rawText = m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const genericCta = /^(افتح الحص[ةه]|افتح الدرس|فتح|عرض|مشاهدة|continue study|view lesson)$/i.test(rawText);
+    const title = (!genericCta && rawText) || decodeURIComponent(url.split('/lessons/')[1] || '').replace(/[/-]+/g, ' ').trim();
     out.push({ id: out.length + 1, title, url });
   }
   return out;

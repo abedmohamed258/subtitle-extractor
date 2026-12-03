@@ -157,6 +157,17 @@ export function setDom(tabId, report) {
       }
     }
   }
+  t.domIframes = t.domIframes || [];
+  for (const rawSrc of report.iframes || []) {
+    if (!rawSrc) continue;
+    let absSrc = rawSrc;
+    try { absSrc = new URL(rawSrc, frameUrl || t.context?.url).href; } catch { /* كما هو */ }
+    if (!t.domIframes.includes(absSrc) && t.domIframes.length < 30) t.domIframes.push(absSrc);
+  }
+  t.domYtIds = t.domYtIds || [];
+  for (const vid of report.ytIds || []) {
+    if (/^[\w-]{11}$/.test(vid) && !t.domYtIds.includes(vid) && t.domYtIds.length < 10) t.domYtIds.push(vid);
+  }
   return true;
 }
 
@@ -213,6 +224,8 @@ export function getCandidates(tabId) {
   for (const v of t.domVideos || []) {
     for (const tr of v.tracks || []) {
       if (!tr.src) continue;
+      const trKind = (tr.kind || '').toLowerCase();
+      if (trKind && trKind !== 'subtitles' && trKind !== 'captions') continue;
       const src = abs(tr.src);
       const kind = urlKind(src);
       if (kind === 'sensitive') continue;
@@ -232,6 +245,23 @@ export function getCandidates(tabId) {
         meta: { lang: tr.lang, label: tr.label, trackKind: tr.kind, frameUrl: v.frameUrl || '' },
       });
     }
+  }
+
+  // مشغّلات DRM المضمنة داخل iframes (مثل VdoCipher) وروابط/إطارات YouTube قبل التشغيل
+  for (const fSrc of t.domIframes || []) {
+    const vendor = drmVendorOf(fSrc);
+    if (!vendor) continue;
+    const id = hash32('iframe|' + fSrc);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, url: fSrc, kind: 'dash', ct: '', status: 0, source: 'iframe', ts: t.context ? t.context.ts || Date.now() : Date.now(), hasBody: false, drmVendor: vendor, drmSuspected: true });
+  }
+  for (const vid of t.domYtIds || []) {
+    const url = 'https://www.youtube.com/watch?v=' + vid;
+    const id = hash32('embed|' + vid);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, url, kind: 'media', ct: '', status: 0, source: 'embed', ts: t.context ? t.context.ts || Date.now() : Date.now(), hasBody: false, meta: { ytId: vid } });
   }
 
   const eme = t.eme.length > 0;

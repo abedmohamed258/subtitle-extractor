@@ -262,21 +262,23 @@ function renderCandidates() {
   }
 
   const { videos, others } = groupCandidates(state.candidates, { langHint: state.langHint });
-  $('#cand-count').textContent = String(videos.length || others.length);
-  const single = videos.length === 1;
+  const mainList = videos.length ? videos : others;
+  const extraOthers = videos.length ? others : [];
+  $('#cand-count').textContent = String(mainList.length);
+  const single = mainList.length === 1;
   const ctx = { pageTitle: window.__pcTitle || '', single };
   const FIRST = 5;
-  videos.slice(0, FIRST).forEach((g) => list.appendChild(groupRow(g, ctx)));
-  if (videos.length > FIRST) {
+  mainList.slice(0, FIRST).forEach((g) => list.appendChild(groupRow(g, ctx)));
+  if (mainList.length > FIRST) {
     const d = document.createElement('details'); d.className = 'alts more-videos';
-    d.innerHTML = `<summary>فيديوهات أخرى (${videos.length - FIRST})</summary>`;
-    videos.slice(FIRST).forEach((g) => d.appendChild(groupRow(g, ctx)));
+    d.innerHTML = `<summary>فيديوهات أخرى (${mainList.length - FIRST})</summary>`;
+    mainList.slice(FIRST).forEach((g) => d.appendChild(groupRow(g, ctx)));
     list.appendChild(d);
   }
-  if (others.length) {
+  if (extraOthers.length) {
     const d = document.createElement('details'); d.className = 'alts';
-    d.innerHTML = `<summary>ملفات وسائط بلا ترجمة ظاهرة (${others.length})</summary>`;
-    others.forEach((g) => d.appendChild(groupRow(g, { pageTitle: '', single: false })));
+    d.innerHTML = `<summary>ملفات وسائط بلا ترجمة ظاهرة (${extraOthers.length})</summary>`;
+    extraOthers.forEach((g) => d.appendChild(groupRow(g, { pageTitle: '', single: false })));
     list.appendChild(d);
   }
 }
@@ -289,6 +291,8 @@ function candBadges(c) {
   ];
   if (c.drmSuspected) badges.push('<span class="chip chip-danger"><bdi>DRM</bdi></span>');
   if (c.source === 'track') badges.push('<span class="chip">مسار مضمّن</span>');
+  if (c.source === 'embed') badges.push('<span class="chip"><bdi>YouTube</bdi></span>');
+  if (c.source === 'iframe') badges.push('<span class="chip">إطار مضمّن</span>');
   if (c.source === 'dom') badges.push('<span class="chip"><bdi>DOM</bdi></span>');
   if (w && h) badges.push(`<span class="chip"><bdi dir="ltr">${w}×${h}</bdi></span>`);
   if (c.meta && c.meta.lang) badges.push(`<span class="chip"><bdi>${escapeHtml(c.meta.lang)}</bdi></span>`);
