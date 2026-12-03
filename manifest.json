@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "مستخرج الترجمات — Subtitle Extractor",
-  "short_name": "SubExtract",
-  "version": "2.1.1",
-  "description": "استخرج ترجمات أي كورس أو فيديو تشترك فيه (SRT/VTT/TXT/Markdown) من أي منصة تعليمية، مع تحكم بالسرعة والجودة والصوت ومختصرات منصاتك وWhisper على Colab.",
+  "name": "ستوديو الكورسات — CourseStudio | تحكّم بالفيديو والترجمات",
+  "short_name": "CourseStudio",
+  "version": "2.2.0",
+  "description": "تحكّم شامل بفيديو أي منصة تعليمية (سرعة، تضخيم صوت 300%، جودة وتثبيت HLS، تكرار A-B، علامات زمنية، وPiP) مع استخراج الترجمات SRT/VTT/TXT/Markdown للـ AI.",
   "minimum_chrome_version": "116",
   "author": "SubExtract Project",
   "icons": {
@@ -27,7 +27,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "مستخرج الترجمات",
+    "default_title": "ستوديو الكورسات — تحكّم بالفيديو والترجمات",
     "default_popup": "ui/popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",

@@ -1118,6 +1118,18 @@ await test('player_main & panel_ports: proxy capture on existing globals, reset 
   }
 });
 
+test('CourseStudio v2.2.0: الهوية الجديدة، PC_ACTION، العلامات الزمنية، وحماية السياق عند إعادة التحميل', async () => {
+  const cons = await import(path.join(ROOT, 'core/constants.js'));
+  const mf = JSON.parse(readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  ok(mf.short_name === 'CourseStudio' && mf.name.includes('ستوديو الكورسات'), 'اسم الإضافة يعكس التحكم بالفيديو والترجمات');
+  eq(cons.MSG.PC_ACTION, 'pc-action');
+  eq(cons.STORE.BOOKMARKS, 'videoBookmarks');
+  const pcSrc = readFileSync(path.join(ROOT, 'content/player_controls.js'), 'utf8');
+  const cmSrc = readFileSync(path.join(ROOT, 'content/content_main.js'), 'utf8');
+  ok(pcSrc.includes('isExtAlive') && pcSrc.includes("msg.type === 'pc-action'") && pcSrc.includes('ab-b'), 'player_controls محمي بعد إعادة التحميل ويدعم A-B loop');
+  ok(cmSrc.includes('isExtAlive'), 'content_main محمي بعد إعادة التحميل');
+});
+
 /* ================================================================
  * النتيجة النهائية (تُطبع بعد جميع الاختبارات)
  * ================================================================ */

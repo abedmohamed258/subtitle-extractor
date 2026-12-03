@@ -1,14 +1,25 @@
-# Subtitle Extractor (مستخرج الترجمات)
+# CourseStudio — ستوديو الكورسات (تحكّم بالفيديو والترجمات)
 
-A Chrome (MV3) extension that extracts **captions and transcripts from courses you are subscribed to**, so you can study them, search them, or paste them into an AI chat. Exports SRT, VTT, TXT and Markdown (for Obsidian or AI).
+A Chrome (MV3) extension that gives you complete playback control (precision speed `0.25–4×`, volume boost up to `300%`, quality switching & locked HLS pinning, `A-B` loop, instant `±10s` seek, timestamp bookmarks, Picture-in-Picture) **plus** extracting captions and transcripts (SRT/VTT/TXT/Markdown for AI) from courses you are subscribed to across any platform.
 
-> **Scope, on purpose:** captions and transcripts only. It does not download videos, does not break DRM or any content protection, and does not open content your account cannot already open. It only reads what your own logged-in session is allowed to see.
+> **Scope, on purpose:** playback controls + captions and transcripts only. It does not download videos, does not break DRM or any content protection, and does not open content your account cannot already open. It only reads what your own logged-in session is allowed to see.
 
-امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
+امتداد كروم متكامل للتحكم الاحترافي بفيديو أي منصة تعليمية (سرعة دقيقة `0.25–4×`، تضخيم صوت حتى `300%`، تبديل الجودة وتثبيت مسار HLS، تكرار جزء محدد `A-B Loop`، علامات زمنية بالثانية، ونافذة عائمة PiP) مع استخراج الترجمات والنصوص للكورسات **المشترك بها فقط** للمذاكرة الشخصية بالصيغ: SRT / VTT / TXT / Markdown للذكاء الاصطناعي. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 2.1.1
+## Current version: 2.2.0
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
+
+## v2.2.0
+
+- **Rebrand to `ستوديو الكورسات — CourseStudio`**: Updated extension title, Popup, Panel, and Options branding across all views to reflect complete video-control + study-transcript capabilities (preserving internal `subex_*` / `settings` / `userSites` storage keys so upgrades never lose user data).
+- **Quick Playback Bar, A-B Loop & Lesson Timestamp Bookmarks (`content/player_controls.js`, `ui/panel/player_controls_view.js`, `background/handlers/player.js`)**:
+  - Added instant `-10s` / `Play-Pause` / `+10s` transport buttons and live `currentTime / duration` readout right in the Panel.
+  - Added non-intrusive **A-B Loop** (`تحديد A` / `تحديد B` / `إلغاء A-B`) so students can continuously repeat tricky explanation segments on any player.
+  - Added **Lesson Timestamp Bookmarks** (`videoBookmarks` in `chrome.storage.local`) with optional notes, 1-click seek-to-second, and Markdown copy.
+- **Reload & Extension-Context Resilience (`background/rules_engine.js`, `content/player_controls.js`, `content/content_main.js`)**:
+  - Coalesced concurrent `syncSessionRules()` triggers (60ms debounce) during install/startup/reload to eliminate `unregisterContentScripts`/`registerContentScripts` churn.
+  - Guarded all content-script `chrome.*` calls and periodic timers with `isExtAlive()` cleanup so open tabs never emit `Extension context invalidated` when the extension is reloaded.
 
 ## v2.1.1
 
