@@ -53,7 +53,7 @@ async function pcSave(key, value) {
   }
   pc.prefs = p;
   await chrome.storage.local.set({ playerPrefs: p });
-  swSend({ type: MSG.PC_APPLY }, state.tabId).catch(() => {});
+  swSend({ type: MSG.PC_APPLY, host: host || undefined }, state.tabId).catch(() => {});
   pcRender(true);
 }
 
@@ -230,8 +230,12 @@ function renderQualitySection(best, e, host) {
       return [multi ? x.h + '@' + x.b : x.h, x.h + 'p' + (multi ? ' · ' + (x.b / 1e6).toFixed(2) + 'M' : '')];
     })];
     pcSeg(qEl, items, cur, (v) => pcSave('quality', v === 'auto' ? 'auto' : (String(v).includes('@') ? String(v) : Number(v))));
-    if (q.pinFallback) {
-      qn.textContent = 'المشغّل مغلق المصدر (بدون واجهة جودات): اختر الجودة ثم اضغط «تطبيق الجودة وإعادة تشغيل المشغّل» لتثبيتها.';
+    const wantedNum = cur === 'auto' ? 0 : Number(String(cur).split('@')[0]);
+    const mismatchPin = Boolean(q.hasHlsPin && wantedNum > 0 && q.current && wantedNum !== q.current);
+    if (q.pinFallback || mismatchPin) {
+      qn.textContent = q.pinFallback
+        ? 'المشغّل مغلق المصدر: اختر الجودة ثم اضغط «تطبيق الجودة وإعادة تشغيل المشغّل» لتثبيتها.'
+        : `المشغّل: ${q.adapter} · الآن: ${q.current}p (إذا تجاهل المشغّل التبديل المباشر اضغط بالأسفل لتثبيت ${wantedNum}p وإعادة تشغيله).`;
       pinBtn?.classList.remove('hidden');
     } else {
       qn.textContent = 'المشغّل: ' + q.adapter + ' · الآن: ' + (q.current ? q.current + 'p' : '—') + (q.auto ? ' (تلقائي)' : '') + (q.drm ? ' · محمي DRM' : '');
@@ -322,7 +326,13 @@ export async function pcInit() {
   $('#pc-pip')?.addEventListener('click', async () => {
     const btn = $('#pc-pip');
     const r = await swSend({ type: MSG.PC_PIP }, state.tabId);
-    if (!r || !r.ok) { toast('تعذر تشغيل صورة داخل صورة (تأكد من وجود فيديو نشط)', 'err'); return; }
+    if (!r || !r.ok) {
+      const msg = r?.error === 'needs-gesture'
+        ? 'يتطلب المتصفح نقرة واحدة داخل الفيديو أولًا (أو انقر بالزر الأيمن مرتين على الفيديو ← صورة داخل صورة)'
+        : 'تعذر تشغيل صورة داخل صورة (تأكد من وجود فيديو نشط)';
+      toast(msg, 'err');
+      return;
+    }
     if (btn) {
       btn.setAttribute('aria-pressed', r.active ? 'true' : 'false');
       btn.textContent = r.active ? 'إنهاء نافذة الفيديو' : 'صورة داخل صورة';

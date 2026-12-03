@@ -420,17 +420,41 @@
         return { h: num((txt.match(/(\d{3,4})p/i) || [])[1]), auto };
       },
       set: (sr, lv) => {
+        try {
+          if (lv) localStorage.setItem('subex_hls_q', lv.h + (lv.b ? '@' + lv.b : ''));
+          else localStorage.removeItem('subex_hls_q');
+        } catch { /* لا شيء */ }
         if (sr.__renditions) {
           const rs = [...sr.__renditions];
           rs.forEach((r, i) => { r.selected = !!lv && i === lv.id; });
           if (!lv) { try { sr.__renditions.selectedIndex = -1; } catch { /* اختياري */ } }
           return;
         }
+        const v = primaryVideo();
+        if (v && v.videoRenditions && v.videoRenditions.length > 1) {
+          const vr = [...v.videoRenditions];
+          let matched = false;
+          vr.forEach((r) => {
+            const ok = !!lv && num(r.height) === lv.h;
+            if (ok) matched = true;
+            try { r.selected = ok; } catch { /* لا شيء */ }
+          });
+          if (!lv) { try { v.videoRenditions.selectedIndex = -1; } catch { /* لا شيء */ } }
+          if (matched) return;
+        }
         const items = [...sr.querySelectorAll('[role="menuitemradio"]')];
         const target = !lv
           ? items.find((el) => el.getAttribute('value') === 'auto')
           : items.find((el) => num((el.textContent || '').match(/(\d{3,4})p/i)?.[1]) === lv.h);
-        if (target) target.click();
+        if (target) {
+          try {
+            const reqId = target.getAttribute('value') || (lv ? String(lv.id || lv.h) : 'auto');
+            (sr.host || target).dispatchEvent(new CustomEvent('mediarenditionrequest', { detail: reqId, bubbles: true, composed: true }));
+          } catch { /* لا شيء */ }
+          try {
+            target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true }));
+          } catch { target.click(); }
+        }
       } },
     { name: 'HTML5 Sources',
       find: (v) => {
@@ -523,7 +547,7 @@
   function report() {
     const d = detect();
     if (!d) return;
-    const out = { adapter: d.a ? d.a.name : null, pinFallback: !!(d.a && d.a.pinFallback), levels: [], current: 0, auto: false, drm: !!d.v.mediaKeys, height: d.v.videoHeight || 0 };
+    const out = { adapter: d.a ? d.a.name : null, pinFallback: !!(d.a && d.a.pinFallback), hasHlsPin: hlsManifestLevels.length > 1, levels: [], current: 0, auto: false, drm: !!d.v.mediaKeys, height: d.v.videoHeight || 0 };
     if (d.a) {
       const seen = new Set();
       out.levels = d.levels.filter((l) => { const k = l.h + '@' + (l.b || 0); if (seen.has(k)) return false; seen.add(k); return true; }).map((l) => ({ h: l.h, b: l.b || 0 })).sort((a, b) => b.h - a.h || b.b - a.b);
@@ -532,16 +556,36 @@
     try { window.dispatchEvent(new CustomEvent('subex-pc-state', { detail: JSON.stringify(out) })); } catch { /* لا شيء */ }
   }
 
+  function applySpeedMain(sp) {
+    const v = primaryVideo();
+    if (v) {
+      try { v.playbackRate = sp; v.defaultPlaybackRate = sp; } catch { /* لا شيء */ }
+    }
+    const yt = document.getElementById('movie_player');
+    if (yt && typeof yt.setPlaybackRate === 'function') {
+      try { yt.setPlaybackRate(sp); } catch { /* لا شيء */ }
+    }
+    for (const pl of captured.plyr) {
+      try { if (pl && (!v || pl.media === v)) pl.speed = sp; } catch { /* لا شيء */ }
+    }
+    try {
+      const mc = queryShadow('media-controller');
+      if (mc && 'playbackRate' in mc) mc.playbackRate = sp;
+    } catch { /* لا شيء */ }
+    try {
+      const vj = window.videojs;
+      const ps = vj && (vj.getAllPlayers ? vj.getAllPlayers() : Object.values(vj.getPlayers ? vj.getPlayers() : {}));
+      for (const p of ps || []) {
+        if (p && typeof p.playbackRate === 'function') p.playbackRate(sp);
+      }
+    } catch { /* لا شيء */ }
+  }
+
   window.addEventListener('subex-pc-cmd', (e) => {
     let d; try { d = JSON.parse(e.detail); } catch { return; }
     if (d.cmd === 'speed') {
       const sp = Number(d.speed);
-      if (Number.isFinite(sp) && sp > 0) {
-        const yt = document.getElementById('movie_player');
-        if (yt && typeof yt.setPlaybackRate === 'function') {
-          try { yt.setPlaybackRate(sp); } catch { /* لا شيء */ }
-        }
-      }
+      if (Number.isFinite(sp) && sp > 0) applySpeedMain(sp);
       return;
     }
     if (d.cmd !== 'quality') return;

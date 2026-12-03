@@ -33,7 +33,7 @@
     } catch { /* لا شيء */ }
     return normHost(location.hostname);
   }
-  const HOST = siteKey();
+  let HOST = siteKey();
 
   let prefs = {};
   let ytState = null;
@@ -181,10 +181,21 @@
   const hooked = new WeakSet();
   const lifeState = new WeakMap();
   const abMap = new WeakMap(); // video -> { a: number|null, b: number|null, active: boolean }
-  const LIFE_EVENTS = ['play', 'playing', 'seeking', 'seeked', 'pause', 'waiting'];
+  let userNativeMenuAt = 0;
+  let lastAppliedAt = 0;
+  const NATIVE_SPEED_MENU_SEL = '.plyr__menu, .ytp-settings-menu, .vjs-playback-rate, bunny-playback-rate-menu, media-playback-rate-menu, [role="menuitemradio"]';
+  try {
+    document.addEventListener('pointerdown', (ev) => {
+      try {
+        const t = ev.composedPath ? ev.composedPath()[0] : ev.target;
+        if (t && t.closest && t.closest(NATIVE_SPEED_MENU_SEL)) userNativeMenuAt = Date.now();
+      } catch { /* لا شيء */ }
+    }, true);
+  } catch { /* لا شيء */ }
+
   function getLife(v) {
     let st = lifeState.get(v);
-    if (!st) { st = { lifeAt: 0, fightWindow: 0, fights: 0 }; lifeState.set(v, st); }
+    if (!st) { st = { fightWindow: 0, fights: 0, lastSync: 0 }; lifeState.set(v, st); }
     return st;
   }
   function getAb(v) {
@@ -200,9 +211,29 @@
     }
     return best;
   }
+  function enforceSpeed(v, reasonIsRateChange = false) {
+    const e = effective();
+    if (e.speed == null) return;
+    if (Date.now() - userNativeMenuAt < 1500 && Date.now() - lastAppliedAt > 1500) return;
+    const sp = clamp(Number(e.speed) || 1, SPEED_MIN, SPEED_MAX);
+    if (Math.abs(v.playbackRate - sp) <= 0.001) return;
+    const st = getLife(v);
+    const now = Date.now();
+    if (reasonIsRateChange) {
+      if (now - st.fightWindow > 4000) { st.fightWindow = now; st.fights = 0; }
+      if (st.fights >= 6) return;
+      st.fights++;
+    }
+    applySpeed(v, true);
+    window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'speed', speed: sp, force: true }) }));
+  }
   function hook(v) {
     if (hooked.has(v)) return;
     hooked.add(v);
+    try {
+      if (v.disablePictureInPicture) v.disablePictureInPicture = false;
+      v.removeAttribute('disablepictureinpicture');
+    } catch { /* لا شيء */ }
     for (const ev of ['loadedmetadata', 'canplay', 'emptied']) {
       v.addEventListener(ev, () => { applySpeed(v, true); applyBoost(v, effective().boost); schedule(); });
     }
@@ -212,24 +243,21 @@
       if (ab && ab.active && ab.a != null && ab.b != null && ab.b > ab.a + 0.3 && v.currentTime >= ab.b) {
         try { v.currentTime = ab.a; } catch { /* لا شيء */ }
       }
-    });
-    for (const ev of ['play', 'pause']) v.addEventListener(ev, schedule);
-    for (const ev of LIFE_EVENTS) v.addEventListener(ev, () => { getLife(v).lifeAt = Date.now(); });
-    v.addEventListener('ratechange', () => {
-      const e = effective();
       const st = getLife(v);
       const now = Date.now();
-      if (e.speed != null && now - st.lifeAt < 600) {
-        if (now - st.fightWindow > 5000) { st.fightWindow = now; st.fights = 0; }
-        const sp = clamp(Number(e.speed) || 1, SPEED_MIN, SPEED_MAX);
-        if (Math.abs(v.playbackRate - sp) > 0.001 && st.fights < 4) { st.fights++; applySpeed(v, true); }
+      if (now - st.lastSync > 1500) {
+        st.lastSync = now;
+        enforceSpeed(v, false);
       }
+    });
+    for (const ev of ['play', 'pause']) v.addEventListener(ev, schedule);
+    v.addEventListener('ratechange', () => {
+      enforceSpeed(v, true);
       schedule();
     });
   }
   document.addEventListener('fullscreenchange', () => {
-    const now = Date.now();
-    for (const v of queryVideos()) getLife(v).lifeAt = now;
+    lastAppliedAt = Date.now();
     setTimeout(() => applyAll(true), 250);
   }, true);
 
@@ -249,7 +277,7 @@
       paused: Boolean(v.paused), time: curT, duration: durT,
       ab: ab && (ab.a != null || ab.b != null) ? { a: ab.a != null ? Math.floor(ab.a) : null, b: ab.b != null ? Math.floor(ab.b) : null, active: !!ab.active } : null,
       boost: { status: n ? n.status : 'off', level: n && n.gain ? Math.round(n.gain.gain.value * 100) / 100 : 1, possible: block === '' ? true : block },
-      quality: ytState && ytState.adapter ? { kind: 'adapter', adapter: ytState.adapter, pinFallback: !!ytState.pinFallback, current: ytState.current, auto: ytState.auto, available: ytState.levels, drm: ytState.drm } : { kind: 'html5', drm: !!(ytState && ytState.drm) || !!v.mediaKeys },
+      quality: ytState && ytState.adapter ? { kind: 'adapter', adapter: ytState.adapter, pinFallback: !!ytState.pinFallback, hasHlsPin: !!ytState.hasHlsPin, current: ytState.current, auto: ytState.auto, available: ytState.levels, drm: ytState.drm } : { kind: 'html5', hasHlsPin: !!(ytState && ytState.hasHlsPin), drm: !!(ytState && ytState.drm) || !!v.mediaKeys },
     };
   }
 
@@ -290,6 +318,8 @@
       return false;
     }
     if (msg.type === 'pc-apply') {
+      if (msg.topHost) HOST = normHost(msg.topHost);
+      lastAppliedAt = Date.now();
       chrome.storage.local.get(['playerPrefs'], (r) => {
         void chrome.runtime?.lastError;
         if (r && r.playerPrefs) prefs = r.playerPrefs;
@@ -310,11 +340,15 @@
       if (!pv) return false;
       (async () => {
         try {
+          if (pv.disablePictureInPicture) pv.disablePictureInPicture = false;
+          pv.removeAttribute('disablepictureinpicture');
           if (document.pictureInPictureElement) await document.exitPictureInPicture();
           else if (pv.requestPictureInPicture) await pv.requestPictureInPicture();
           sendResponse({ ok: true, active: !!document.pictureInPictureElement });
         } catch (e) {
-          sendResponse({ ok: false, error: String((e && e.message) || e) });
+          const m = String((e && e.message) || e);
+          const needsGesture = /gesture|user activation|NotAllowedError/i.test(m) || (e && e.name === 'NotAllowedError');
+          sendResponse({ ok: false, error: needsGesture ? 'needs-gesture' : m });
         }
       })();
       return true;

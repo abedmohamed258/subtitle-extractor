@@ -3,10 +3,20 @@
  */
 
 import { MSG } from '../../core/constants.js';
+import { normalizeHost } from '../../core/settings.js';
+import * as store from '../sniffer_store.js';
 import { ensureContentInjected } from '../tab_injector.js';
 
 const pcFrames = new Map(); // tabId -> { [frameId]: status }
 const pcQueues = new Map();
+
+function topHostForTab(tabId, fallback = '') {
+  try {
+    const u = store.getContext(tabId)?.url;
+    if (u) return normalizeHost(new URL(u).hostname);
+  } catch { /* لا شيء */ }
+  return normalizeHost(fallback || '');
+}
 
 export function prunePlayerTab(tabId) {
   pcFrames.delete(tabId);
@@ -92,8 +102,13 @@ export function registerPlayerRoutes(routes) {
     handle(msg, sender, sendResponse) {
       const tid = msg.tabId;
       if (typeof tid !== 'number') { sendResponse({ ok: false, error: 'no-tab' }); return false; }
+      const topHost = topHostForTab(tid, msg.host);
       ensureContentInjected(tid).catch(() => {}).then(() => {
-        sendToBestFrame(tid, { type: 'pc-apply' }, sendResponse, true);
+        // بث لجميع الإطارات لضمان وصول التفضيل والـ topHost لمشغّلات cross-origin المضمّنة
+        chrome.tabs.sendMessage(tid, { type: 'pc-apply', topHost }, (res) => {
+          const err = chrome.runtime.lastError;
+          sendResponse(res || { ok: !err });
+        });
       });
       return true;
     },
