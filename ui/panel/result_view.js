@@ -188,19 +188,23 @@ export function initResultView() {
     try { if (!refOrigin && state.pageUrl) refOrigin = new URL(state.pageUrl).origin + '/'; } catch { /* لا شيء */ }
     const config = url ? {
       url,
+      audioUrl: h?.audioUrl || '',
       referer: refOrigin,
       lang: h?.langHint || 'ar',
       title: (state.pageTitle || state.job?.title || 'lesson').slice(0, 80),
     } : null;
 
-    const r = await swSend({ type: MSG.DOWNLOAD_NOTEBOOK, openColab: true, config }, state.tabId);
+    if (config) await copyText(JSON.stringify(config), 'جارٍ فتح Colab وتعبئة بيانات الدرس…');
+    const r = await swSend({ type: MSG.DOWNLOAD_NOTEBOOK, openColab: true, autoFill: Boolean(config), config }, state.tabId);
     if (!r || !r.ok) {
       toast((r && r.error) || 'تعذر تجهيز نوتبوك Colab', 'err');
       return;
     }
     if (r.mode === 'github') {
-      if (config) await copyText(JSON.stringify(config), 'فُتح Colab الجاهز ونُسخ رابط الدرس — الصقه ثم Ctrl+F9');
-      else toast('فُتح نوتبوك Colab الجاهز مباشرة');
+      toast(r.filled
+        ? 'فُتح Colab وتعبأت بيانات الدرس تلقائيًا — اضغط Run all (Ctrl+F9) فقط!'
+        : (config ? 'فُتح Colab ونُسخ رابط الدرس — الصقه في INPUT ثم اضغط Ctrl+F9' : 'فُتح نوتبوك Colab الجاهز مباشرة'));
+      if (r.openedTab) return;
     } else {
       const lbl = r.filename ? ' (' + r.filename + ')' : '';
       toast(config

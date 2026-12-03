@@ -10,25 +10,90 @@ import * as store from '../sniffer_store.js';
 import { runExtraction, downloadTextFile, buildSubtitleText, mimeForFilename } from '../jobs.js';
 import { injectColabConfig } from '../colab_handoff.js';
 import { fetchYtCaptions } from '../yt_batch.js';
+import { waitForTabLoad } from '../tab_wait.js';
 
 const COLAB_GITHUB_NB_URL = 'https://colab.research.google.com/github/abedmohamed258/subtitle-extractor/blob/main/colab/Whisper_T4_Subtitles.ipynb';
 const GITHUB_API_NB = 'https://api.github.com/repos/abedmohamed258/subtitle-extractor/contents/colab/Whisper_T4_Subtitles.ipynb?ref=main';
 let cachedPublicRepo = null;
 
 async function isPublicGithubNotebook() {
-  if (cachedPublicRepo !== null) return cachedPublicRepo;
+  if (cachedPublicRepo === true) return true;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 2200);
   try {
     const res = await fetch(GITHUB_API_NB, { signal: ctrl.signal, headers: { Accept: 'application/vnd.github+json' } });
-    cachedPublicRepo = res.status === 200;
-    return cachedPublicRepo;
+    if (res.status === 200) {
+      cachedPublicRepo = true;
+      return true;
+    }
+    return false;
   } catch {
-    cachedPublicRepo = false;
     return false;
   } finally {
     clearTimeout(timer);
   }
+}
+
+function colabFillInputInPage(payload) {
+  const walk = (root, fn) => {
+    const stack = [root];
+    const seen = new Set();
+    let guard = 0;
+    while (stack.length && guard++ < 400) {
+      const r = stack.pop();
+      if (!r || seen.has(r)) continue;
+      seen.add(r);
+      try {
+        const res = fn(r);
+        if (res) return res;
+        for (const el of r.querySelectorAll('*')) {
+          if (el.shadowRoot && !seen.has(el.shadowRoot)) stack.push(el.shadowRoot);
+        }
+      } catch { /* تجاهل */ }
+    }
+    return null;
+  };
+  const target = walk(document, (r) => {
+    for (const inp of r.querySelectorAll('input')) {
+      const ph = (inp.getAttribute('placeholder') || '').toLowerCase();
+      const al = (inp.getAttribute('aria-label') || '').toLowerCase();
+      const nm = (inp.getAttribute('name') || '').toLowerCase();
+      if (ph.includes('insert text') || al === 'input' || nm === 'input') return inp;
+    }
+    return null;
+  });
+  if (!target) return false;
+  try {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    if (setter) setter.call(target, payload);
+    else target.value = payload;
+    target.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    target.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+    target.dispatchEvent(new Event('blur', { bubbles: true, composed: true }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function openAndFillColabTab(payload) {
+  const tab = await chrome.tabs.create({ url: COLAB_GITHUB_NB_URL, active: true });
+  try {
+    await waitForTabLoad(tab.id, 15000);
+    for (let i = 0; i < 20; i++) {
+      try {
+        const [r] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          world: 'MAIN',
+          func: colabFillInputInPage,
+          args: [payload],
+        });
+        if (r && r.result) return { openedTab: true, filled: true };
+      } catch { /* ننتظر جاهزية المحرر */ }
+      await new Promise((res) => setTimeout(res, 600));
+    }
+  } catch { /* اكتفى بفتح التبويب */ }
+  return { openedTab: true, filled: false };
 }
 
 export function registerExtractionRoutes(routes) {
@@ -91,6 +156,12 @@ export function registerExtractionRoutes(routes) {
       (async () => {
         try {
           if (msg.openColab && await isPublicGithubNotebook()) {
+            const cfg = msg.config?.url ? JSON.stringify(msg.config) : '';
+            if (msg.autoFill && cfg) {
+              const res = await openAndFillColabTab(cfg);
+              sendResponse({ ok: true, mode: 'github', colabUrl: COLAB_GITHUB_NB_URL, ...res });
+              return;
+            }
             sendResponse({ ok: true, mode: 'github', colabUrl: COLAB_GITHUB_NB_URL });
             return;
           }

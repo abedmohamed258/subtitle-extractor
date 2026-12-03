@@ -1240,15 +1240,17 @@ test('course_harvest + universal_batch: حصّاد عام بلا كلمات جا
 test('injectColabConfig: يحقن إعدادات الدرس داخل خلايا .ipynb بنحو بايثون سليم', async () => {
   const ch = await import(path.join(ROOT, 'background/colab_handoff.js'));
   const raw = readFileSync(path.join(ROOT, 'colab/Whisper_T4_Subtitles.ipynb'), 'utf8');
+  ok(raw.includes('faster-whisper>=1.1.0') && raw.includes('--prefer-binary') && !raw.includes('faster-whisper==1.0.3'), 'النوتبوك يثبت حزمة binary جاهزة بدون خطأ بناء av');
   const out = ch.injectColabConfig(raw, {
     url: 'https://vz-cdn.b-cdn.net/vid/playlist.m3u8',
+    audioUrl: 'https://vz-cdn.b-cdn.net/vid/audio.m4a',
     referer: 'https://iframe.mediadelivery.net/',
     lang: 'ar',
     title: 'درس "المتطابقات" #1',
   });
   const nb = JSON.parse(out);
   const src3 = nb.cells.find((c) => c.cell_type === 'code' && c.source.join('').includes('INPUT =')).source.join('');
-  ok(src3.includes('vz-cdn.b-cdn.net/vid/playlist.m3u8') && src3.includes('iframe.mediadelivery.net'), 'الرابط والمرجع محقونان في INPUT');
+  ok(src3.includes('vz-cdn.b-cdn.net/vid/playlist.m3u8') && src3.includes('audio.m4a') && src3.includes('iframe.mediadelivery.net'), 'الرابط والصوت والمرجع محقونان في INPUT');
   ok(src3.includes("LANGUAGE = \"ar\""), 'اللغة محقونة بأمان');
 });
 

@@ -71,6 +71,7 @@ export function injectColabConfig(rawNbText, cfg) {
   if (!cfg || !cfg.url || !Array.isArray(nb.cells)) return rawNbText;
   const payload = JSON.stringify({
     url: String(cfg.url || ''),
+    audioUrl: String(cfg.audioUrl || ''),
     referer: String(cfg.referer || ''),
     lang: String(cfg.lang || 'ar'),
     title: String(cfg.title || 'lesson').slice(0, 80),
@@ -111,14 +112,17 @@ export async function buildHandoff(tabId, { candidateId } = {}) {
   const model = suggestModel(langHint, 'accurate', 15);
   const originOf = (u) => { try { return u ? new URL(u).origin + '/' : ''; } catch { return ''; } };
   const targetUrl = (hls || direct || chosen || {}).url || '';
+  const audioCand = cands.find((c) => !c.drmSuspected && ((c.ct || '').startsWith('audio/') || /\.(mp3|m4a|aac|ogg|wav|opus)(?:[?#]|$)/i.test(c.url || '')));
+  const audioUrl = audioCand ? audioCand.url : '';
   const refererUrl = originOf(chosen?.meta?.frameUrl) || originOf(context?.url) || (profile ? 'https://' + profile.domains[0] + '/' : '');
   const ytDlpCmd = isSafeCommandUrl(targetUrl)
     ? 'yt-dlp --add-header "User-Agent: ' + effectiveUA() + '" --referer ' + shellQuote(refererUrl) + ' -o ' + shellQuote('lesson.%(ext)s') + ' ' + shellQuote(targetUrl)
     : 'yt-dlp -o ' + shellQuote('lesson.%(ext)s') + ' ' + shellQuote('الصق رابط الفيديو هنا');
 
-  const extVersion = (typeof chrome !== 'undefined' && chrome.runtime?.getManifest?.().version) || '2.2.2';
+  const extVersion = (typeof chrome !== 'undefined' && chrome.runtime?.getManifest?.().version) || '2.3.2';
   return {
     videoPlan,
+    audioUrl,
     drmBlocked: videoPlan.mode === 'blocked',
     refererUrl,
     langHint,
