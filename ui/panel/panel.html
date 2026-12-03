@@ -188,13 +188,13 @@
       <textarea id="probe-out" class="hidden" readonly dir="ltr" rows="8" style="width:100%;margin-top:8px;font:11px/1.4 monospace"></textarea>
     </section>
 
-    <!-- تسجيل بصوتك → Colab -->
+    <!-- تفريغ صوتي جاهز بنقرة واحدة → Colab -->
     <section class="card" id="audio-card">
-      <div class="card-title">عندك تسجيل صوتي بنفسك؟ فرّغه مجانًا</div>
-      <div class="tiny muted">لتسجيلاتك الشخصية أو ملفات أعطاها لك المدرّس فقط (مثل تسجيل شرح بصوتك أو ملف صوت مسموح). ننزّل لك نوتبوك Whisper جاهزًا للعربية: افتحه في Colab، فعّل GPU، ارفع الملف، ويرجع لك SRT وVTT وTXT وMD.</div>
+      <div class="card-title">تفريغ صوتي مجاني بـ Whisper على Colab (جاهز تلقائيًا)</div>
+      <div class="tiny muted">للدروس التي لا تحتوي ترجمة منشورة أو تسجيلاتك المسموحة: يفتح نوتبوك Whisper الجاهز مباشرة على Google Colab (بـ GPU مفعّل) بلا تنزيل أو رفع يدوي — الصق رابط/إعداد الدرس واضغط تشغيل الكل (<bdi>Ctrl+F9</bdi>) لينتج SRT وVTT وTXT وMarkdown.</div>
       <div class="row wrap" style="gap:8px;margin-top:8px">
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-nb-audio">1) نزّل النوتبوك</button>
-        <a class="btn btn-ghost btn-sm" id="btn-open-colab" href="https://colab.research.google.com/" target="_blank" rel="noopener">2) افتح Colab ثم File ← Upload</a>
+        <a class="btn btn-primary btn-sm" id="btn-open-colab" href="https://colab.research.google.com/github/abedmohamed258/subtitle-extractor/blob/main/colab/Whisper_T4_Subtitles.ipynb" target="_blank" rel="noopener">افتح Colab الجاهز مباشرة</a>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-nb-audio">نزّل .ipynb احتياطيًا</button>
       </div>
     </section>
     </details>
@@ -215,7 +215,9 @@
       <div id="result-warning" class="small hidden"></div>
       <div id="needs-input-box" class="small hidden" style="margin-top:8px">
         <div class="muted" id="needs-input-msg" style="margin-bottom:8px"></div>
-        <button class="btn btn-ghost btn-sm" id="btn-goto-audio" type="button">أداة التفريغ الصوتي (Colab)</button>
+        <div class="row wrap" style="gap:8px">
+          <button class="btn btn-primary btn-sm" id="btn-goto-audio" type="button">فتح Colab الجاهز ونسخ رابط الدرس</button>
+        </div>
       </div>
 
       <div id="tracks-box" class="hidden">
@@ -294,7 +296,7 @@
       <span class="dot-sep">·</span>
       <span>لا يرسل أي بيانات لأي خادم</span>
       <span class="dot-sep">·</span>
-      <span class="mono">v<span id="app-ver">2.2.1</span></span>
+      <span class="mono">v<span id="app-ver">2.2.2</span></span>
     </div>
   </main>
 

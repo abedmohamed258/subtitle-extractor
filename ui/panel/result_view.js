@@ -181,11 +181,24 @@ export function initResultView() {
     else toast((res && res.error) || 'تعذّر التنزيل', 'err');
   });
 
-  $('#btn-goto-audio')?.addEventListener('click', () => {
-    const more = $('#more-tools');
-    const audio = $('#audio-card');
-    if (more) more.open = true;
-    if (audio) audio.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  $('#btn-goto-audio')?.addEventListener('click', async () => {
+    const h = state.job?.handoff;
+    const url = h?.videoPlan?.url;
+    const COLAB_READY_URL = 'https://colab.research.google.com/github/abedmohamed258/subtitle-extractor/blob/main/colab/Whisper_T4_Subtitles.ipynb';
+    if (url && !h?.drmBlocked) {
+      let refOrigin = h?.refererUrl || '';
+      try { if (!refOrigin && state.pageUrl) refOrigin = new URL(state.pageUrl).origin + '/'; } catch { /* لا شيء */ }
+      const payload = JSON.stringify({
+        url,
+        referer: refOrigin,
+        lang: h.langHint || 'ar',
+        title: (state.pageTitle || state.job?.title || 'lesson').slice(0, 80),
+      });
+      await copyText(payload, 'فُتح Colab الجاهز ونُسخ رابط الدرس — الصقه ثم Ctrl+F9 للتفريغ');
+    } else {
+      toast('فُتح نوتبوك Colab الجاهز مباشرة');
+    }
+    try { window.open(COLAB_READY_URL, '_blank', 'noopener'); } catch { /* تجاهل */ }
   });
 
   $('#btn-copy-ai')?.addEventListener('click', async () => {

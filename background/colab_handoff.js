@@ -89,21 +89,22 @@ export async function buildHandoff(tabId, { candidateId } = {}) {
   const model = suggestModel(langHint, 'accurate', 15);
   const originOf = (u) => { try { return u ? new URL(u).origin + '/' : ''; } catch { return ''; } };
   const targetUrl = (hls || direct || chosen || {}).url || '';
-  const refererUrl = profile ? 'https://' + profile.domains[0] + '/' : (originOf(chosen?.meta?.frameUrl) || originOf(context?.url));
+  const refererUrl = originOf(chosen?.meta?.frameUrl) || originOf(context?.url) || (profile ? 'https://' + profile.domains[0] + '/' : '');
   const ytDlpCmd = isSafeCommandUrl(targetUrl)
     ? 'yt-dlp --add-header "User-Agent: ' + effectiveUA() + '" --referer ' + shellQuote(refererUrl) + ' -o ' + shellQuote('lesson.%(ext)s') + ' ' + shellQuote(targetUrl)
     : 'yt-dlp -o ' + shellQuote('lesson.%(ext)s') + ' ' + shellQuote('الصق رابط الفيديو هنا');
 
-  const extVersion = (typeof chrome !== 'undefined' && chrome.runtime?.getManifest?.().version) || '2.1.0';
+  const extVersion = (typeof chrome !== 'undefined' && chrome.runtime?.getManifest?.().version) || '2.2.2';
   return {
     videoPlan,
     drmBlocked: videoPlan.mode === 'blocked',
+    refererUrl,
     langHint,
     model,
     ytDlpCmd,
     ffmpegAudioCmd: 'ffmpeg -i lesson.mp4 -vn -ac 1 -ar 16000 lesson_audio.wav',
     jobJson: {
-      app: 'SubExtract', version: extVersion, platform: profile ? profile.id : null, pageUrl: context?.url || '',
+      app: 'CourseStudio', version: extVersion, platform: profile ? profile.id : null, pageUrl: context?.url || '',
       videoUrl: targetUrl, langHint, pref: 'accurate', model: model.model, params: TRANSCRIBE_PARAMS,
       initialPrompt: INITIAL_PROMPTS[langHint] || '', createdAt: new Date().toISOString(),
     },
