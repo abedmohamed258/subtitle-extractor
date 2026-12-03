@@ -79,10 +79,67 @@ export function sanitizeUserSites(raw) {
   return out;
 }
 
-export function effectiveSettings(settings, host) {
-  const base = { ...(settings || {}) };
+export function effectiveSettings(settings, host, userSites = []) {
+  return resolveSitePref(host, settings, userSites);
+}
+
+export function findUserSite(host, userSites) {
+  const h = normalizeHost(host);
+  if (!h || !Array.isArray(userSites)) return null;
+  return sanitizeUserSites(userSites)
+    .sort((a, b) => b.host.length - a.host.length)
+    .find((u) => h === u.host || h.endsWith('.' + u.host)) || null;
+}
+
+/** المرجع الموحد لتفضيلات الموقع الفعالة (settings.sites > userSites > الإعدادات العامة). */
+export function resolveSitePref(host, settings, userSites) {
+  const base = { compatMode: false, panelAuto: true, ...(settings || {}) };
   const sites = sanitizeSites(base.sites);
   const key = siteKeyForHost(host, sites);
+  const site = key && sites[key] ? sites[key] : null;
+  const custom = findUserSite(host, userSites);
   delete base.sites;
-  return key && sites[key] ? { ...base, ...sites[key] } : base;
+  return {
+    ...base,
+    ...(site || {}),
+    hostKey: key || (custom ? custom.host : normalizeHost(host)),
+    compatMode: site && typeof site.compatMode === 'boolean'
+      ? site.compatMode
+      : (custom ? custom.compatMode === true : base.compatMode === true),
+    panelAuto: site && typeof site.panelAuto === 'boolean'
+      ? site.panelAuto
+      : (custom ? custom.panelAuto !== false : base.panelAuto !== false),
+    matched: Boolean(site || custom),
+  };
+}
+
+/** يجمع النطاقات المفعّلة والمستبعدة لوضع التوافق مع Windows بشكل متطابق بين DNR والسكربتات. */
+export function collectCompatDomains(settings, userSites) {
+  const sites = sanitizeSites(settings && settings.sites);
+  const custom = sanitizeUserSites(userSites);
+  const candidates = new Set([...Object.keys(sites), ...custom.map((u) => u.host)]);
+  const enabled = [];
+  const excluded = [];
+  for (const host of candidates) {
+    const eff = resolveSitePref(host, settings, custom);
+    if (eff.compatMode) enabled.push(host);
+    else if (sites[host]?.compatMode === false) excluded.push(host);
+  }
+  return { enabled, excluded };
+}
+
+/** يتحقق من كون المضيف عنوانًا محليًا أو شبكة خاصة (لمنع SSRF من الخلفية). */
+export function isPrivateHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return true;
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  if (h === '::1' || h === '0:0:0:0:0:0:0:1' || h === '::' || /^(?:fe80|fc00|fd[0-9a-f]{2}):/i.test(h)) return true;
+  const ip = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (!ip) return false;
+  const [a, b] = [Number(ip[1]), Number(ip[2])];
+  if (a === 10 || a === 127 || a === 0) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  return false;
 }

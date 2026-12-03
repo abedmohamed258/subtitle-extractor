@@ -11,6 +11,8 @@
  * ولا على DOMParser (بيئة service worker بلا DOM) — التحليل بالتعبيرات النمطية المقيدة.
  */
 
+import { decodeHtmlEntities, safeFileName as sharedSafeFileName } from './format.js';
+
 /* ============ تطبيع النص العربي ============ */
 
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
@@ -134,13 +136,16 @@ export function normalizeCourses(items) {
   if (!Array.isArray(items)) return [];
   return items
     .filter((c) => c && typeof c.id === 'number' && c.title && typeof c.title.rendered === 'string')
-    .map((c) => ({
-      id: c.id,
-      title: decodeEntities(c.title.rendered),
-      url: typeof c.link === 'string' ? c.link : '',
-      grade: gradeOfTitle(decodeEntities(c.title.rendered)),
-      modified: c.modified || '',
-    }));
+    .map((c) => {
+      const title = decodeHtmlEntities(c.title.rendered);
+      return {
+        id: c.id,
+        title,
+        url: typeof c.link === 'string' ? c.link : '',
+        grade: gradeOfTitle(title),
+        modified: c.modified || '',
+      };
+    });
 }
 
 /** تطبيع استجابة sfwd-lessons إلى قائمة مرتبة {id,title,url,menuOrder}. */
@@ -150,7 +155,7 @@ export function normalizeLessons(items) {
     .filter((l) => l && typeof l.id === 'number' && l.title && typeof l.title.rendered === 'string')
     .map((l) => ({
       id: l.id,
-      title: decodeEntities(l.title.rendered),
+      title: decodeHtmlEntities(l.title.rendered),
       url: typeof l.link === 'string' ? l.link : '',
       menuOrder: typeof l.menu_order === 'number' ? l.menu_order : 0,
     }))
@@ -162,31 +167,7 @@ export function normalizeSearchResults(items) {
   if (!Array.isArray(items)) return [];
   return items
     .filter((r) => r && r.id && typeof r.url === 'string' && r.subtype === 'sfwd-lessons')
-    .map((r) => ({ id: r.id, title: decodeEntities(r.title || ''), url: r.url, menuOrder: 0 }));
-}
-
-function decodeEntities(s) {
-  return String(s || '')
-    .replace(/&#[0-9]+;/g, (m) => {
-      try {
-        return String.fromCodePoint(Number(m.slice(2, -1)));
-      } catch {
-        return m;
-      }
-    })
-    .replace(/&#x[0-9a-f]+;/gi, (m) => {
-      try {
-        return String.fromCodePoint(parseInt(m.slice(3, -1), 16));
-      } catch {
-        return m;
-      }
-    })
-    .replace(/&amp;/g, '&')
-    .replace(/&#038;|&#8211;|&ndash;/g, '–')
-    .replace(/&#8217;|&rsquo;/g, '’')
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
+    .map((r) => ({ id: r.id, title: decodeHtmlEntities(r.title || ''), url: r.url, menuOrder: 0 }));
 }
 
 /* ============ جلب الكتالوج والدروس (بحقن fetchJson) ============ */
@@ -302,7 +283,7 @@ export function parseLessonDoc(html, baseUrl) {
   }
 
   const titleM = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  if (titleM) out.title = decodeEntities(titleM[1]).trim();
+  if (titleM) out.title = decodeHtmlEntities(titleM[1]).trim();
 
   // كشف صفحة الدخول: LearnDash يعيد صفحة تسجيل الدخول عند فقدان الصلاحية
   const t = looseAr(out.title + ' ' + html.slice(0, 4000));
@@ -327,7 +308,8 @@ export function parseLessonDoc(html, baseUrl) {
     const tag = m[0];
     const src = attr(tag, 'src');
     if (!src) continue;
-    if (attr(tag, 'kind') && !/subtitles|captions/i.test(attr(tag, 'kind'))) continue;
+    const kind = attr(tag, 'kind');
+    if (kind && !/subtitles|captions/i.test(kind)) continue;
     const absUrl = abs(src);
     if (isSubNoise(absUrl)) continue;
     out.tracks.push({ src: absUrl, lang: attr(tag, 'srclang') || '', label: attr(tag, 'label') || '' });
@@ -383,12 +365,7 @@ export function lessonVideoUrls(parsed) {
 
 /** اسم ملف آمن من عنوان عربي. */
 export function safeFileName(s, fallback = 'lesson') {
-  const n = String(s || '')
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 72);
-  return n || fallback;
+  return sharedSafeFileName(s, fallback, 72);
 }
 
 /* ============ مسار احتياطي بلا REST: صفحة حساب الطالب وصفحات الدورات ============ */

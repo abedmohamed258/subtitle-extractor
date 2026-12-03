@@ -2,10 +2,15 @@
  * core/ibn.js — دوال نقية لمنصتي ابن الأزهر والجوهري (ibnalazhar.com / ahmed-elgohary.com):
  * فهم روابط الكورس والدروس ومشغّل الدرس.
  */
+/** يتحقق إن كان النطاق تابعًا لابن الأزهر أو أحمد الجوهري. */
+export function isIbnHost(host) {
+  return /(^|\.)(ibnalazhar|ahmed-elgohary)\.com$/i.test(String(host || ''));
+}
+
 export function parseIbnCourseUrl(input) {
   try {
     const u = new URL(String(input || '').trim());
-    if (!/(^|\.)(ibnalazhar|ahmed-elgohary)\.com$/.test(u.hostname)) return null;
+    if (!isIbnHost(u.hostname)) return null;
     const m = /\/userprofile\/courses?\/course\/(\d+)/.exec(u.pathname) || /\/userprofile\/course\/(\d+)/.exec(u.pathname);
     if (!m) return null;
     return { id: m[1], url: 'https://' + u.hostname + '/userprofile/courses/course/' + m[1] };
@@ -31,10 +36,14 @@ export async function ibnCollectLessonsInPage() {
   const clicked = new Set();
   const norm = (t) => String(t || '').replace(/\s+/g, ' ').trim();
   const grab = () => document.querySelectorAll('a[href*="/video/"]').forEach((a) => {
-    if (all.has(a.href)) return;
-    const btn = a.closest('button');
-    const raw = norm((btn ? btn.innerText : a.parentElement?.innerText) || a.innerText).replace(/\s*(?:مشاهدة|عرض)\s*$/, '');
-    all.set(a.href, raw || 'درس');
+    try {
+      const u = new URL(a.href, location.href);
+      if (u.protocol !== 'https:' || u.origin !== location.origin) return;
+      if (all.has(u.href)) return;
+      const btn = a.closest('button');
+      const raw = norm((btn ? btn.innerText : a.parentElement?.innerText) || a.innerText).replace(/\s*(?:مشاهدة|عرض)\s*$/, '');
+      all.set(u.href, raw || 'درس');
+    } catch { /* رابط غير صالح */ }
   });
   for (let i = 0; i < 140; i++) {
     const btns = [...document.querySelectorAll('button')];

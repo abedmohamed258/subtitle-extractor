@@ -14,7 +14,43 @@ const NAMED_ENTITIES = {
   '&apos;': "'",
   '&#39;': "'",
   '&nbsp;': ' ',
+  '&ndash;': '–',
+  '&mdash;': '—',
+  '&rsquo;': '’',
+  '&lsquo;': '‘',
 };
+
+function decodeEntity(ent) {
+  if (NAMED_ENTITIES[ent]) return NAMED_ENTITIES[ent];
+  const num = ent.match(/^&#(x?[0-9a-fA-F]+);$/);
+  if (num) {
+    const raw = num[1].toLowerCase().startsWith('x') ? parseInt(num[1].slice(1), 16) : parseInt(num[1], 10);
+    if (raw === 38) return '&';
+    if (raw > 0 && raw < 0x110000) {
+      try {
+        return String.fromCodePoint(raw);
+      } catch {
+        return ent;
+      }
+    }
+  }
+  return ent;
+}
+
+/** فكّ كيانات HTML النصية والرقمية بأمان دون لمس DOM. */
+export function decodeHtmlEntities(s) {
+  return String(s || '').replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (e) => decodeEntity(e));
+}
+
+/** اسم ملف آمن خالٍ من محارف المسار والتحكم. */
+export function safeFileName(s, fallback = 'lesson', maxLen = 80) {
+  const n = String(s || '')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+  return n || fallback;
+}
 
 function toSeconds(ts) {
   const m = String(ts).trim().replace(',', '.').match(TS_VALUE);
@@ -33,22 +69,6 @@ export function fromSeconds(s, sep) {
   const ms = totalMs % 1000;
   const pad = (n, w) => String(n).padStart(w, '0');
   return `${pad(h, 2)}:${pad(m, 2)}:${pad(sec, 2)}${sep}${pad(ms, 3)}`;
-}
-
-function decodeEntity(ent) {
-  if (NAMED_ENTITIES[ent]) return NAMED_ENTITIES[ent];
-  const num = ent.match(/^&#(x?[0-9a-fA-F]+);$/);
-  if (num) {
-    const code = num[1].startsWith('x') ? parseInt(num[1].slice(1), 16) : parseInt(num[1], 10);
-    if (code > 0 && code < 0x110000) {
-      try {
-        return String.fromCodePoint(code);
-      } catch {
-        return ent;
-      }
-    }
-  }
-  return ent;
 }
 
 /** تنظيف نص المؤقت: إزالة الوسوم وطوابع الزمن المضمّنة وفكّ الكيانات. */
@@ -317,7 +337,6 @@ export const AI_PROMPTS = {
   chapters:
     'قسّم التفريغ التالي إلى فصول بعناوين واضحة (مع وقت بداية كل فصل) واكتب سطرًا يلخص كل فصل.\n\n',
 };
-export const AI_PROMPT_AR = AI_PROMPTS.summary;
 
 /**
  * تنظيف ذكي لنص الترجمة: يحذف وسوم الصوت [موسيقى]/(تصفيق)/♪ وعلامات المتحدث >> ،

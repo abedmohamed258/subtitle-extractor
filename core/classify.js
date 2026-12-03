@@ -11,11 +11,26 @@ const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|m4s|ts|mp3|m4a|aac|wav|ogg)(?:$|[?#])
 const JSON_EXT = /\.json(?:$|[?#])/i;
 
 const SENSITIVE = /(login|logout|signin|sign-in|signup|register|password|passwd|wp-login|checkout|payment|billing|cart|wc-api|woocommerce-api|oauth|token|session|admin)/i;
+const SENSITIVE_ENDPOINT = /(?:^|\/)(?:auth|invoice|webhook|otp|csrf|xsrf|credential|secret|stripe|paypal|paymob|fawry|api[_-]?key)(?:\/|$|[._?-])/i;
+
+function hasCredentialsInUrl(url) {
+  try {
+    const u = new URL(String(url || ''));
+    return Boolean(u.username || u.password);
+  } catch {
+    return false;
+  }
+}
+
+export function isSensitiveUrl(url) {
+  const s = String(url || '');
+  return SENSITIVE.test(s) || SENSITIVE_ENDPOINT.test(s) || hasCredentialsInUrl(s);
+}
 
 /** أنواع النتائج: sensitive | hls | dash | subtitle | media | json | other */
 export function urlKind(url, contentType = '') {
   if (!url || typeof url !== 'string') return 'other';
-  if (SENSITIVE.test(url)) return 'sensitive';
+  if (isSensitiveUrl(url)) return 'sensitive';
   const ct = String(contentType).toLowerCase();
   if (/mpegurl/.test(ct) || HLS_EXT.test(url)) return 'hls';
   if (/dash\+xml/.test(ct) || DASH_EXT.test(url)) return 'dash';
@@ -31,10 +46,6 @@ export function isTextual(url, contentType = '') {
   const ct = String(contentType).toLowerCase();
   if (/\.(m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp|json)(?:$|[?#])/i.test(url)) return true;
   return /mpegurl|dash\+xml|text\/vtt|x-subtitle|ttml\+xml|\/json|^text\//.test(ct);
-}
-
-export function isSensitiveUrl(url) {
-  return SENSITIVE.test(String(url || ''));
 }
 
 /** تحويل UA حقيقي إلى نظيره Windows مع الحفاظ على إصدار Chrome الفعلي. */
@@ -205,10 +216,13 @@ export function drmVendorOf(url) {
 
 /**
  * تثبيت دقة محددة داخل قائمة HLS رئيسية (#EXT-X-STREAM-INF) للمشغّلات المقفلة:
- * يُبقي الترويسات ومسارات الصوت والترجمة (#EXT-X-MEDIA)، ويُبقي مسار الفيديو الأقرب للدقة المطلوبة فقط.
+ * يُبقي الترويسات ومسارات الصوت والترجمة (#EXT-X-MEDIA)، ويُبقي مسار الفيديو الأقرب للدقة/المعدل المطلوب.
  */
-export function pinM3u8Variant(text, targetHeight) {
-  const th = Number(targetHeight);
+export function pinM3u8Variant(text, targetSpec) {
+  const rawSpec = String(targetSpec || '').trim();
+  const [rawH, rawBw] = rawSpec.split('@');
+  const th = Number(rawH);
+  const tbw = rawBw ? Number(rawBw) : 0;
   if (!text || !Number.isFinite(th) || th <= 0 || !/#EXT-X-STREAM-INF:/i.test(text)) return text;
   const lines = String(text).split(/\r?\n/);
   const keptHead = [];
@@ -221,15 +235,19 @@ export function pinM3u8Variant(text, targetHeight) {
       while (j < lines.length) {
         const next = lines[j].trim();
         if (next && !next.startsWith('#')) { uri = lines[j]; break; }
+        if (/^#EXT-X-(?:STREAM-INF|MEDIA):/i.test(next)) break;
         j++;
       }
       if (uri) {
-        const mRes = /RESOLUTION=\d+x(\d+)/i.exec(line);
-        const mBw = /BANDWIDTH=(\d+)/i.exec(line);
+        const mRes = /RESOLUTION=(\d+)x(\d+)/i.exec(line);
+        const mBw = /(?:^|,)BANDWIDTH=(\d+)/i.exec(line);
+        const w = mRes ? Number(mRes[1]) : 0;
+        const hRaw = mRes ? Number(mRes[2]) : 0;
+        const h = w > 0 && hRaw > 0 ? Math.min(w, hRaw) : hRaw;
         variants.push({
           inf: line,
           uri,
-          h: mRes ? Number(mRes[1]) : 0,
+          h,
           bw: mBw ? Number(mBw[1]) : 0,
         });
         i = j;
@@ -241,7 +259,10 @@ export function pinM3u8Variant(text, targetHeight) {
   if (variants.length <= 1) return text;
   const withH = variants.filter((v) => v.h > 0);
   if (!withH.length) return text;
-  const exact = withH.filter((v) => v.h === th).sort((a, b) => b.bw - a.bw)[0];
+  const exactH = withH.filter((v) => v.h === th);
+  const exact = exactH.length
+    ? (tbw > 0 ? exactH.slice().sort((a, b) => Math.abs(a.bw - tbw) - Math.abs(b.bw - tbw))[0] : exactH.slice().sort((a, b) => b.bw - a.bw)[0])
+    : null;
   const below = withH.filter((v) => v.h <= th).sort((a, b) => b.h - a.h || b.bw - a.bw)[0];
   const lowest = withH.slice().sort((a, b) => a.h - b.h || a.bw - b.bw)[0];
   const picked = exact || below || lowest;

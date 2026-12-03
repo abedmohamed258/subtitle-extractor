@@ -22,9 +22,6 @@ export const MODEL_MATRIX = {
   },
 };
 
-/** سلسلة التنزيل عند نفاد ذاكرة T4 (نادر مع large-v3 float16 ~10GB). */
-export const VRAM_FALLBACK = ['large-v3', 'large-v3-turbo', 'medium', 'small'];
-
 /**
  * اقتراح نموذج.
  * @param {string} lang ar | en | auto

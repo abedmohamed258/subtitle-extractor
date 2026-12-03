@@ -2,7 +2,8 @@
  * core/library.js — مكتبة التفريغ المحلية والبحث فيها (IndexedDB داخل الإضافة فقط، لا شبكة).
  * كل نص تستخرجه (دفعة، قائمة YouTube، تنزيل من اللوحة) يُحفظ هنا للبحث لاحقًا.
  */
-import { cleanCues } from './format.js';
+import { cleanCues, stampLabel, safeFileName } from './format.js';
+export { stampLabel };
 
 const DB_NAME = 'subex-library';
 const STORE_NAME = 'entries';
@@ -19,15 +20,6 @@ export function normalizeText(s) {
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-export function stampLabel(sec) {
-  const t = Math.max(0, Math.floor(sec || 0));
-  const h = Math.floor(t / 3600);
-  const m = Math.floor((t % 3600) / 60);
-  const s = t % 60;
-  const p = (n) => String(n).padStart(2, '0');
-  return h ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
 }
 
 /** يبني سجلاً قابلاً للتخزين. cues: [{start,end,text}] */
@@ -109,7 +101,6 @@ export async function libPut(args) {
 export const libAll = () => tx('readonly', (st) => reqP(st.getAll()));
 export const libCount = () => tx('readonly', (st) => reqP(st.count()));
 export const libClear = () => tx('readwrite', (st) => { st.clear(); });
-export const libDelete = (id) => tx('readwrite', (st) => { st.delete(id); });
 
 /** يجلب مدخلًا محفوظًا بمعرّف فيديو YouTube ويعيده كـ cues قابلة للتصدير (لاستئناف دفعة أُوقفت دون إعادة السحب). */
 export async function libCuesForVideo(videoId) {
@@ -156,13 +147,11 @@ export function dedupeEntries(entries) {
   return [...best.values()];
 }
 
-const safeName = (s) => String(s || '').replace(/[\\/:*?"<>|\u0000-\u001F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'بدون عنوان';
-
 /** ملفات ZIP: مجلد لكل كورس، ملف .md لكل درس. naming: 'numbered' (01 - عنوان) أو 'title'. */
 export function libToZipFiles(entries, { naming = 'numbered' } = {}) {
   const byCourse = new Map();
   for (const e of dedupeEntries(entries).sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0))) {
-    const c = safeName(e.course || 'بدون كورس');
+    const c = safeFileName(e.course || 'بدون كورس', 'بدون كورس');
     if (!byCourse.has(c)) byCourse.set(c, []);
     byCourse.get(c).push(e);
   }
@@ -170,7 +159,7 @@ export function libToZipFiles(entries, { naming = 'numbered' } = {}) {
   for (const [course, list] of byCourse) {
     const used = new Set();
     list.forEach((e, i) => {
-      let base = (naming === 'numbered' ? String(i + 1).padStart(2, '0') + ' - ' : '') + safeName(e.title);
+      let base = (naming === 'numbered' ? String(i + 1).padStart(2, '0') + ' - ' : '') + safeFileName(e.title, 'بدون عنوان');
       while (used.has(base)) base += '_';
       used.add(base);
       const body = ['# ' + (e.title || ''), e.url || '', ''].concat((e.lines || []).map((l) => { const k = l.indexOf('\t'); return '[' + stampLabel(Number(l.slice(0, k))) + '] ' + l.slice(k + 1); })).join('\n');
