@@ -1241,6 +1241,7 @@ test('injectColabConfig: يحقن إعدادات الدرس داخل خلايا 
   const ch = await import(path.join(ROOT, 'background/colab_handoff.js'));
   const raw = readFileSync(path.join(ROOT, 'colab/Whisper_T4_Subtitles.ipynb'), 'utf8');
   ok(raw.includes('faster-whisper>=1.1.0') && raw.includes('--prefer-binary') && !raw.includes('faster-whisper==1.0.3'), 'النوتبوك يثبت حزمة binary جاهزة بدون خطأ بناء av');
+  ok(raw.includes('decode_audio_pcm') && raw.includes('AUDIO_INPUT'), 'يفك الصوت عبر ffmpeg لتجاوز خطأ av.open metadata_errors على بايثون 3.13');
   const out = ch.injectColabConfig(raw, {
     url: 'https://vz-cdn.b-cdn.net/vid/playlist.m3u8',
     audioUrl: 'https://vz-cdn.b-cdn.net/vid/audio.m4a',
