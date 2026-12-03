@@ -188,13 +188,13 @@
       <textarea id="probe-out" class="hidden" readonly dir="ltr" rows="8" style="width:100%;margin-top:8px;font:11px/1.4 monospace"></textarea>
     </section>
 
-    <!-- تفريغ صوتي جاهز بنقرة واحدة → Colab -->
+    <!-- تفريغ صوتي جاهز → Colab -->
     <section class="card" id="audio-card">
-      <div class="card-title">تفريغ صوتي مجاني بـ Whisper على Colab (جاهز تلقائيًا)</div>
-      <div class="tiny muted">للدروس التي لا تحتوي ترجمة منشورة أو تسجيلاتك المسموحة: يفتح نوتبوك Whisper الجاهز مباشرة على Google Colab (بـ GPU مفعّل) بلا تنزيل أو رفع يدوي — الصق رابط/إعداد الدرس واضغط تشغيل الكل (<bdi>Ctrl+F9</bdi>) لينتج SRT وVTT وTXT وMarkdown.</div>
+      <div class="card-title">تفريغ صوتي مجاني بـ Whisper على Colab (ببيانات الدرس جاهزة)</div>
+      <div class="tiny muted">يجهّز نوتبوك Whisper معبّأً مسبقًا برابط الدرس والإعدادات (أو يفتحه مباشرة إذا كان المستودع عامًا). كل ما عليك في Colab هو <bdi>Ctrl+F9</bdi> لإنتاج SRT وVTT وTXT وMarkdown.</div>
       <div class="row wrap" style="gap:8px;margin-top:8px">
-        <a class="btn btn-primary btn-sm" id="btn-open-colab" href="https://colab.research.google.com/github/abedmohamed258/subtitle-extractor/blob/main/colab/Whisper_T4_Subtitles.ipynb" target="_blank" rel="noopener">افتح Colab الجاهز مباشرة</a>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-nb-audio">نزّل .ipynb احتياطيًا</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-open-colab">تجهيز وفتح Colab الآن</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-nb-audio">نزّل .ipynb للتفريغ اليدوي</button>
       </div>
     </section>
     </details>
@@ -296,7 +296,7 @@
       <span class="dot-sep">·</span>
       <span>لا يرسل أي بيانات لأي خادم</span>
       <span class="dot-sep">·</span>
-      <span class="mono">v<span id="app-ver">2.3.0</span></span>
+      <span class="mono">v<span id="app-ver">2.3.1</span></span>
     </div>
   </main>
 

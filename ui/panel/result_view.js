@@ -181,25 +181,37 @@ export function initResultView() {
     else toast((res && res.error) || 'تعذّر التنزيل', 'err');
   });
 
-  $('#btn-goto-audio')?.addEventListener('click', async () => {
+  const launchSmartColab = async () => {
     const h = state.job?.handoff;
-    const url = h?.videoPlan?.url;
-    const COLAB_READY_URL = 'https://colab.research.google.com/github/abedmohamed258/subtitle-extractor/blob/main/colab/Whisper_T4_Subtitles.ipynb';
-    if (url && !h?.drmBlocked) {
-      let refOrigin = h?.refererUrl || '';
-      try { if (!refOrigin && state.pageUrl) refOrigin = new URL(state.pageUrl).origin + '/'; } catch { /* لا شيء */ }
-      const payload = JSON.stringify({
-        url,
-        referer: refOrigin,
-        lang: h.langHint || 'ar',
-        title: (state.pageTitle || state.job?.title || 'lesson').slice(0, 80),
-      });
-      await copyText(payload, 'فُتح Colab الجاهز ونُسخ رابط الدرس — الصقه ثم Ctrl+F9 للتفريغ');
-    } else {
-      toast('فُتح نوتبوك Colab الجاهز مباشرة');
+    const url = h?.videoPlan?.url && !h?.drmBlocked ? h.videoPlan.url : '';
+    let refOrigin = h?.refererUrl || '';
+    try { if (!refOrigin && state.pageUrl) refOrigin = new URL(state.pageUrl).origin + '/'; } catch { /* لا شيء */ }
+    const config = url ? {
+      url,
+      referer: refOrigin,
+      lang: h?.langHint || 'ar',
+      title: (state.pageTitle || state.job?.title || 'lesson').slice(0, 80),
+    } : null;
+
+    const r = await swSend({ type: MSG.DOWNLOAD_NOTEBOOK, openColab: true, config }, state.tabId);
+    if (!r || !r.ok) {
+      toast((r && r.error) || 'تعذر تجهيز نوتبوك Colab', 'err');
+      return;
     }
-    try { window.open(COLAB_READY_URL, '_blank', 'noopener'); } catch { /* تجاهل */ }
-  });
+    if (r.mode === 'github') {
+      if (config) await copyText(JSON.stringify(config), 'فُتح Colab الجاهز ونُسخ رابط الدرس — الصقه ثم Ctrl+F9');
+      else toast('فُتح نوتبوك Colab الجاهز مباشرة');
+    } else {
+      const lbl = r.filename ? ' (' + r.filename + ')' : '';
+      toast(config
+        ? 'نُزّل النوتبوك معبّأً بالدرس' + lbl + ' — ارفعه في Colab ثم اضغط Ctrl+F9'
+        : 'نُزّل النوتبوك' + lbl + ' — ارفعه في Colab');
+    }
+    try { window.open(r.colabUrl || 'https://colab.research.google.com/', '_blank', 'noopener'); } catch { /* تجاهل */ }
+  };
+
+  $('#btn-goto-audio')?.addEventListener('click', launchSmartColab);
+  $('#btn-open-colab')?.addEventListener('click', launchSmartColab);
 
   $('#btn-copy-ai')?.addEventListener('click', async () => {
     const job = state.job;

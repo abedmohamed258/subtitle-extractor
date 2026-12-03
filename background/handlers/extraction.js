@@ -8,7 +8,28 @@ import { videoKey } from '../../core/group.js';
 import { libPut } from '../../core/library.js';
 import * as store from '../sniffer_store.js';
 import { runExtraction, downloadTextFile, buildSubtitleText, mimeForFilename } from '../jobs.js';
+import { injectColabConfig } from '../colab_handoff.js';
 import { fetchYtCaptions } from '../yt_batch.js';
+
+const COLAB_GITHUB_NB_URL = 'https://colab.research.google.com/github/abedmohamed258/subtitle-extractor/blob/main/colab/Whisper_T4_Subtitles.ipynb';
+const GITHUB_API_NB = 'https://api.github.com/repos/abedmohamed258/subtitle-extractor/contents/colab/Whisper_T4_Subtitles.ipynb?ref=main';
+let cachedPublicRepo = null;
+
+async function isPublicGithubNotebook() {
+  if (cachedPublicRepo !== null) return cachedPublicRepo;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 2200);
+  try {
+    const res = await fetch(GITHUB_API_NB, { signal: ctrl.signal, headers: { Accept: 'application/vnd.github+json' } });
+    cachedPublicRepo = res.status === 200;
+    return cachedPublicRepo;
+  } catch {
+    cachedPublicRepo = false;
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function registerExtractionRoutes(routes) {
   routes.set(MSG.YT_FETCH_ONE, {
@@ -69,10 +90,19 @@ export function registerExtractionRoutes(routes) {
     handle(msg, sender, sendResponse) {
       (async () => {
         try {
-          const nb = msg.name === 'audio' ? 'Whisper_Audio_To_Subtitles.ipynb' : 'Whisper_T4_Subtitles.ipynb';
+          if (msg.openColab && await isPublicGithubNotebook()) {
+            sendResponse({ ok: true, mode: 'github', colabUrl: COLAB_GITHUB_NB_URL });
+            return;
+          }
+          const nb = msg.name === 'audio' && !msg.config?.url ? 'Whisper_Audio_To_Subtitles.ipynb' : 'Whisper_T4_Subtitles.ipynb';
           const res = await fetch(chrome.runtime.getURL('colab/' + nb));
-          await downloadTextFile(nb, await res.text(), 'application/octet-stream');
-          sendResponse({ ok: true });
+          const raw = await res.text();
+          const finalBody = msg.config?.url ? injectColabConfig(raw, msg.config) : raw;
+          const dlName = msg.config?.url
+            ? safeFileName('CourseStudio_' + (msg.config.title || 'lesson'), 'CourseStudio_lesson', 55) + '.ipynb'
+            : nb;
+          await downloadTextFile(dlName, finalBody, 'application/octet-stream');
+          sendResponse({ ok: true, mode: 'downloaded', filename: dlName, colabUrl: 'https://colab.research.google.com/' });
         } catch (e) {
           sendResponse({ error: String(e) });
         }

@@ -66,6 +66,28 @@ function resolveVideoPlan({ chosen, direct, hls, drmLabel, hasDrm }) {
   return { mode: 'none', reason: 'لم يُرصد أي فيديو بعد — شغّل الفيديو في الصفحة بضع ثوانٍ ثم أعد المحاولة.' };
 }
 
+export function injectColabConfig(rawNbText, cfg) {
+  const nb = JSON.parse(rawNbText);
+  if (!cfg || !cfg.url || !Array.isArray(nb.cells)) return rawNbText;
+  const payload = JSON.stringify({
+    url: String(cfg.url || ''),
+    referer: String(cfg.referer || ''),
+    lang: String(cfg.lang || 'ar'),
+    title: String(cfg.title || 'lesson').slice(0, 80),
+  });
+  for (const cell of nb.cells) {
+    if (cell.cell_type !== 'code' || !Array.isArray(cell.source)) continue;
+    cell.source = cell.source.map((line) => {
+      if (/^INPUT\s*=/.test(line)) return `INPUT = ${JSON.stringify(payload)}  # @param {type:"string"}\n`;
+      if (/^LANGUAGE\s*=/.test(line) && /^(auto|ar|en)$/.test(String(cfg.lang || ''))) {
+        return `LANGUAGE = ${JSON.stringify(String(cfg.lang))}  # @param ["auto", "ar", "en"]\n`;
+      }
+      return line;
+    });
+  }
+  return JSON.stringify(nb, null, 1);
+}
+
 export async function buildHandoff(tabId, { candidateId } = {}) {
   const context = store.getContext(tabId);
   const profile = context ? getProfileForUrl(context.url) : null;
