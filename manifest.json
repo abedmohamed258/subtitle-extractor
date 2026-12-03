@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "ستوديو الكورسات — CourseStudio | تحكّم بالفيديو والترجمات",
   "short_name": "CourseStudio",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "description": "تحكّم شامل بفيديو أي منصة تعليمية (سرعة، تضخيم صوت 300%، جودة وتثبيت HLS، تكرار A-B، علامات زمنية، وPiP) مع استخراج الترجمات SRT/VTT/TXT/Markdown للـ AI.",
   "minimum_chrome_version": "116",
   "author": "SubExtract Project",

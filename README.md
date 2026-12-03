@@ -6,9 +6,16 @@ A Chrome (MV3) extension that gives you complete playback control (precision spe
 
 امتداد كروم متكامل للتحكم الاحترافي بفيديو أي منصة تعليمية (سرعة دقيقة `0.25–4×`، تضخيم صوت حتى `300%`، تبديل الجودة وتثبيت مسار HLS، تكرار جزء محدد `A-B Loop`، علامات زمنية بالثانية، ونافذة عائمة PiP) مع استخراج الترجمات والنصوص للكورسات **المشترك بها فقط** للمذاكرة الشخصية بالصيغ: SRT / VTT / TXT / Markdown للذكاء الاصطناعي. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 2.3.3
+## Current version: 2.3.4
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
+
+## v2.3.4
+
+- **Colab Kernel Stability, Memory Chunking & Bandwidth Optimization (`colab/Whisper_T4_Subtitles.ipynb`, `colab/Whisper_Audio_To_Subtitles.ipynb`)**:
+  - Replaced `pip install -U ... numpy` (which pushed `numpy 2.5.5` and broke Colab's preinstalled C extensions/numba) with `numpy<2.5`, plus an isolated subprocess probe that auto-aligns `ctranslate2==4.4.0` when Colab runs cuDNN < 9 (preventing silent `AsyncIOLoopKernelRestarter` C++ segfaults).
+  - Replaced full-lecture PCM memory buffers with 10-minute streaming `ffmpeg` WAV segments (`/content/audio_chunks/chunk_%03d.wav`) read one chunk at a time via Python's `wave` module (~38 MB peak RAM per chunk instead of ~2.5 GB for 4+ hour lessons) with VAD fallback recovery.
+  - Switched `yt-dlp` format selector to `bestaudio[acodec!=none]/best[height<=480][acodec!=none]/worst[acodec!=none]/best` with per-URL hash cache filenames so muxed HLS streams (e.g., Bunny Stream) download up to 5× smaller/faster without colliding across lessons.
 
 ## v2.3.3
 
