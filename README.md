@@ -6,14 +6,13 @@ A Chrome (MV3) extension that gives you complete playback control (precision spe
 
 امتداد كروم متكامل للتحكم الاحترافي بفيديو أي منصة تعليمية (سرعة دقيقة `0.25–4×`، تضخيم صوت حتى `300%`، تبديل الجودة وتثبيت مسار HLS، تكرار جزء محدد `A-B Loop`، علامات زمنية بالثانية، ونافذة عائمة PiP) مع استخراج الترجمات والنصوص للكورسات **المشترك بها فقط** للمذاكرة الشخصية بالصيغ: SRT / VTT / TXT / Markdown للذكاء الاصطناعي. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 2.3.2
+## Current version: 2.3.3
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
-## v2.3.2
+## v2.3.3
 
-- **Colab Python 3.12 Wheel Fix (`colab/Whisper_T4_Subtitles.ipynb`, `colab/Whisper_Audio_To_Subtitles.ipynb`)**: Replaced pinned `faster-whisper==1.0.3` (which failed building `av` wheel on Colab Python 3.12) with `--prefer-binary "faster-whisper>=1.1.0" yt-dlp` and `subprocess.check_call`, plus audio-only fast download (`-f bestaudio/best`, falling back cleanly) and separate `audioUrl` support.
-- **Auto-Fill `INPUT` Directly Into Colab (`background/handlers/extraction.js`, `background/colab_handoff.js`, `ui/panel/result_view.js`)**: When launching Colab from the extension, automatically locates Colab's `@param` `INPUT` widget across shadow DOMs (`colabFillInputInPage`) and fills `{ url, audioUrl, referer, lang, title }` so pressing **Run all** (`Ctrl+F9`) executes end-to-end immediately.
+- **Colab Python 3.12 / 3.13 PyAV & Wheel Fixes (`colab/Whisper_T4_Subtitles.ipynb`, `colab/Whisper_Audio_To_Subtitles.ipynb`)**: Replaced pinned `faster-whisper==1.0.3` with `--prefer-binary "faster-whisper>=1.1.0" yt-dlp numpy`, decoded media via native `ffmpeg` (`decode_audio_pcm` to 16kHz float32 PCM `AUDIO_INPUT`) so `faster-whisper` bypasses `av.open(..., metadata_errors=...)` completely on Python 3.13+, added audio-only fast download (`-f bestaudio/best`), and auto-filled Colab `@param` `INPUT` directly from the extension.
 
 ## v2.3.1
 
