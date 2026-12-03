@@ -37,6 +37,7 @@ function schedulePersist(tabId) {
         domVideos: (t.domVideos || []).slice(0, 12),
         domIframes: (t.domIframes || []).slice(0, 20),
         domYtIds: (t.domYtIds || []).slice(0, 10),
+        domYtLinks: (t.domYtLinks || []).slice(0, 15),
         eme: (t.eme || []).slice(0, 6),
       };
       chrome.storage.session.set({ ['store:' + tabId]: snap }, () => void chrome.runtime?.lastError);
@@ -57,6 +58,7 @@ export async function hydrateTab(tabId) {
     t.domVideos = Array.isArray(snap.domVideos) ? snap.domVideos : [];
     t.domIframes = Array.isArray(snap.domIframes) ? snap.domIframes : [];
     t.domYtIds = Array.isArray(snap.domYtIds) ? snap.domYtIds : [];
+    t.domYtLinks = Array.isArray(snap.domYtLinks) ? snap.domYtLinks : [];
     t.eme = Array.isArray(snap.eme) ? snap.eme : [];
     for (const e of snap.net || []) {
       if (e && e.id && e.url) t.net.set(e.id, e);
@@ -67,7 +69,7 @@ export async function hydrateTab(tabId) {
 function touch(tabId) {
   let t = tabs.get(tabId);
   if (!t) {
-    t = { context: null, net: new Map(), bodies: new Map(), bodyBytes: 0, dom: null, domVideos: [], domIframes: [], domYtIds: [], eme: [], lastPush: 0 };
+    t = { context: null, net: new Map(), bodies: new Map(), bodyBytes: 0, dom: null, domVideos: [], domIframes: [], domYtIds: [], domYtLinks: [], eme: [], lastPush: 0 };
     tabs.set(tabId, t);
   }
   return t;
@@ -90,6 +92,7 @@ export function setContext(tabId, ctx) {
     t.domVideos = [];
     t.domIframes = [];
     t.domYtIds = [];
+    t.domYtLinks = [];
     t.eme = [];
   }
   t.context = ctx || null;
@@ -230,6 +233,13 @@ export function setDom(tabId, report) {
   for (const vid of report.ytIds || []) {
     if (/^[\w-]{11}$/.test(vid) && !t.domYtIds.includes(vid) && t.domYtIds.length < 10) t.domYtIds.push(vid);
   }
+  t.domYtLinks = t.domYtLinks || [];
+  for (const link of report.ytLinks || []) {
+    const vid = link && link.id;
+    if (/^[\w-]{11}$/.test(vid) && !t.domYtLinks.some((x) => x.id === vid) && t.domYtLinks.length < 15) {
+      t.domYtLinks.push({ id: vid, title: String((link && link.title) || '').slice(0, 80) });
+    }
+  }
   schedulePersist(tabId);
   return true;
 }
@@ -249,7 +259,7 @@ export function getEme(tabId) {
 export function hasRealPlayer(tabId) {
   const t = tabs.get(tabId);
   if (!t) return false;
-  if (t.eme.length > 0 || (t.domYtIds || []).length > 0) return true;
+  if (t.eme.length > 0 || (t.domYtIds || []).length > 0 || (t.domYtLinks || []).length > 0) return true;
   if ((t.domIframes || []).some((u) => EMBED_HOST_RE.test(u))) return true;
   for (const e of t.net.values()) {
     if (e.kind === 'hls' || e.kind === 'dash' || e.kind === 'subtitle' || e.kind === 'json') return true;
@@ -351,6 +361,15 @@ export function getCandidates(tabId) {
     if (seen.has(id)) continue;
     seen.add(id);
     out.push({ id, url, kind: 'media', ct: '', status: 0, source: 'embed', ts: t.context ? t.context.ts || Date.now() : Date.now(), hasBody: false, meta: { ytId: vid } });
+  }
+  for (const link of t.domYtLinks || []) {
+    const vid = link && link.id;
+    if (!vid || (t.domYtIds || []).includes(vid)) continue;
+    const url = 'https://www.youtube.com/watch?v=' + vid;
+    const id = hash32('link|' + vid);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, url, kind: 'media', ct: '', status: 0, source: 'page-link', title: link.title || '', ts: t.context ? t.context.ts || Date.now() : Date.now(), hasBody: false, meta: { ytId: vid } });
   }
 
   const eme = t.eme.length > 0;

@@ -266,23 +266,34 @@ function renderCandidates() {
   }
 
   const { videos, others } = groupCandidates(state.candidates, { langHint: state.langHint });
-  const mainList = videos.length ? videos : others;
+  const mainAll = videos.length ? videos : others;
+  const activeList = mainAll.filter((g) => !g.isLinkOnly);
+  const linkList = mainAll.filter((g) => g.isLinkOnly);
+  const shownList = activeList.length ? activeList : linkList;
+  const hiddenLinks = activeList.length ? linkList : [];
   const extraOthers = videos.length ? others : [];
-  $('#cand-count').textContent = String(mainList.length);
-  const single = mainList.length === 1;
-  const ctx = { pageTitle: window.__pcTitle || '', single };
-  const FIRST = 5;
-  mainList.slice(0, FIRST).forEach((g) => list.appendChild(groupRow(g, ctx)));
-  if (mainList.length > FIRST) {
+
+  $('#cand-count').textContent = String(shownList.length);
+  const single = shownList.length === 1;
+  const ctx = { pageTitle: window.__pcTitle || '', single, hero: activeList.length > 0 };
+  const FIRST = 4;
+  shownList.slice(0, FIRST).forEach((g, idx) => list.appendChild(groupRow(g, { ...ctx, hero: activeList.length > 0 && idx === 0 })));
+  if (shownList.length > FIRST) {
     const d = document.createElement('details'); d.className = 'alts more-videos';
-    d.innerHTML = `<summary>فيديوهات أخرى (${mainList.length - FIRST})</summary>`;
-    mainList.slice(FIRST).forEach((g) => d.appendChild(groupRow(g, ctx)));
+    d.innerHTML = `<summary>فيديوهات أخرى (${shownList.length - FIRST})</summary>`;
+    shownList.slice(FIRST).forEach((g) => d.appendChild(groupRow(g, { ...ctx, hero: false })));
+    list.appendChild(d);
+  }
+  if (hiddenLinks.length) {
+    const d = document.createElement('details'); d.className = 'alts';
+    d.innerHTML = `<summary>فيديوهات وروابط أخرى في الصفحة (${hiddenLinks.length})</summary>`;
+    hiddenLinks.forEach((g) => d.appendChild(groupRow(g, { pageTitle: '', single: false, hero: false })));
     list.appendChild(d);
   }
   if (extraOthers.length) {
     const d = document.createElement('details'); d.className = 'alts';
     d.innerHTML = `<summary>ملفات وسائط بلا ترجمة ظاهرة (${extraOthers.length})</summary>`;
-    extraOthers.forEach((g) => d.appendChild(groupRow(g, { pageTitle: '', single: false })));
+    extraOthers.forEach((g) => d.appendChild(groupRow(g, { pageTitle: '', single: false, hero: false })));
     list.appendChild(d);
   }
 }
@@ -328,15 +339,18 @@ async function extractCandidate(c) {
 function groupRow(g, ctx) {
   const c = g.primary;
   const el = document.createElement('div');
-  el.className = 'cand';
+  el.className = 'cand' + (ctx.hero ? ' cand-hero' : '');
   const badges = candBadges(c);
   if (g.count > 1) badges.push(`<span class="chip">${g.count} مصادر</span>`);
+  const heroLabel = ctx.hero ? `<div class="hero-tag">${c.kind === 'subtitle' || c.kind === 'json' || c.hasBody ? '▶ الفيديو الحالي · ترجمة جاهزة' : '▶ الفيديو الحالي'}</div>` : '';
+  const btnText = ctx.hero ? 'استخراج الترجمة الآن' : 'استخراج الترجمات';
   el.innerHTML = `
+    ${heroLabel}
     <div class="cand-title ellipsis" title="">${escapeHtml(groupTitle(g, ctx))}</div>
     <div class="meta-row">${badges.join('')}</div>
     <span class="cand-url" title="${escapeHtml(c.url)}">${escapeHtml(displayUrl(c.url))}</span>
     <div class="row-actions">
-      <button class="btn ${ctx.single ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="extract" ${c.drmSuspected ? 'disabled title="محتوى محمي DRM"' : ''}>استخراج الترجمات</button>
+      <button class="btn ${ctx.single || ctx.hero ? 'btn-primary' : 'btn-ghost'} btn-sm grow" data-act="extract" ${c.drmSuspected ? 'disabled title="محتوى محمي DRM"' : ''}>${btnText}</button>
       <button class="btn-icon" data-act="copy" title="نسخ الرابط" aria-label="نسخ الرابط">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
       </button>
@@ -917,7 +931,7 @@ $('#btn-probe-copy').addEventListener('click', async () => {
 
 
 /* ============ التحكم بالفيديو ============ */
-const PC_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+const PC_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5];
 const PC_BOOSTS = [[1, 'إيقاف'], [1.5, '150%'], [2, '200%'], [3, '300%']];
 const r2 = (x) => Math.round(Number(x) * 100) / 100;
 const normPcHost = (h) => String(h || '').toLowerCase().trim().replace(/^www\./, '');

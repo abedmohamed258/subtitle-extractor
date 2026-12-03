@@ -324,12 +324,15 @@ function renderCandidates(st) {
 
   const langHint = (st.settings && st.settings.langHint) || 'ar';
   const { videos, others } = groupCandidates(state.candidates, { langHint });
-  const groups = videos.length ? videos : others;
+  const mainAll = videos.length ? videos : others;
+  const active = mainAll.filter((g) => !g.isLinkOnly);
+  const links = mainAll.filter((g) => g.isLinkOnly);
+  const groups = active.length ? active : links;
   $('#cand-count').textContent = String(groups.length);
   const single = groups.length === 1;
   const ctx = { pageTitle: (st.context && st.context.title) || '', single };
 
-  for (const g of groups.slice(0, 5)) {
+  for (const g of groups.slice(0, 4)) {
     const c = g.primary;
     const el = document.createElement('div');
     el.className = 'cand';
@@ -344,9 +347,8 @@ function renderCandidates(st) {
     el.innerHTML = `
       <div class="small ellipsis" style="font-weight:600;margin-bottom:4px">${escapeHtml(groupTitle(g, ctx))}</div>
       <div class="row wrap" style="gap:5px">${badges.join('')}</div>
-      <span class="cand-url">${escapeHtml(c.url)}</span>
       <div class="row-actions">
-        <button class="btn ${single ? 'btn-primary' : 'btn-ghost'} btn-sm grow" data-act="extract" ${c.drmSuspected ? 'disabled' : ''}>استخراج الترجمات</button>
+        <button class="btn ${single ? 'btn-primary' : 'btn-ghost'} btn-sm grow" data-act="extract" ${c.drmSuspected ? 'disabled' : ''}>${single ? 'استخراج الترجمة الآن' : 'استخراج الترجمات'}</button>
         <button class="btn-icon" data-act="copy" title="نسخ الرابط" aria-label="نسخ الرابط">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>

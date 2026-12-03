@@ -924,6 +924,17 @@ test('Bunny thumbnails.vtt و#xywh= وأسماء الجوهري/عاطف وVdoCi
   store.pruneTab(101);
 });
 
+test('group: يميز بين الفيديو الحالي (isLinkOnly=false) وروابط الدروس الأخرى', () => {
+  const g = grp.groupCandidates([
+    { url: 'https://www.youtube.com/watch?v=SIDEBAR0001', kind: 'media', source: 'page-link', title: 'الدرس التالي' },
+    { url: 'https://www.youtube.com/api/timedtext/PLAYING0001.ar.auto.json3', kind: 'json', source: 'net', hasBody: true },
+  ]);
+  eq(g.videos.length, 2);
+  eq(g.videos[0].key, 'yt:PLAYING0001');
+  eq(g.videos[0].isLinkOnly, false);
+  eq(g.videos[1].isLinkOnly, true);
+});
+
 test('yt-hint و hasRealPlayer في sniffer_store و urlKind timedtext بدون امتداد', () => {
   eq(cls.urlKind('https://www.youtube.com/api/timedtext?v=7CmVys2VE7k&lang=ar&fmt=json3'), 'json');
   eq(cls.urlKind('https://www.youtube.com/api/timedtext?v=7CmVys2VE7k&lang=ar&fmt=vtt'), 'subtitle');

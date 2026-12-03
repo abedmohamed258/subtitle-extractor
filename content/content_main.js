@@ -227,8 +227,10 @@
       /* لا شيء */
     }
     const ytIds = [];
+    const ytLinks = [];
     try {
-      const addYt = (id) => { if (id && /^[\w-]{11}$/.test(id) && !ytIds.includes(id) && ytIds.length < 8) ytIds.push(id); };
+      const isYtHost = /(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname);
+      const addYt = (id) => { if (id && /^[\w-]{11}$/.test(id) && !ytIds.includes(id) && ytIds.length < 6) ytIds.push(id); };
       for (const el of document.querySelectorAll('[data-video-id],[data-plyr-embed-id],[data-youtube-id],[data-yt-id]')) {
         for (const attr of ['data-video-id', 'data-plyr-embed-id', 'data-youtube-id', 'data-yt-id']) addYt(t_attr(el, attr));
       }
@@ -236,15 +238,27 @@
         const m = /youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})/i.exec(fSrc);
         if (m) addYt(m[1]);
       }
-      for (const a of document.querySelectorAll('a[href]')) {
-        const h = a.href || '';
-        const m = /youtube\.com\/watch\?(?:[^#]*&)?v=([\w-]{11})|youtu\.be\/([\w-]{11})/i.exec(h);
-        if (m) addYt(m[1] || m[2]);
+      if (isYtHost) {
+        for (const a of document.querySelectorAll('a.ytp-title-link[href], a.ytp-impression-link[href], link[rel="canonical"][href]')) {
+          const h = a.href || a.getAttribute('href') || '';
+          const m = /(?:v=|\/embed\/|youtu\.be\/)([\w-]{11})/i.exec(h);
+          if (m) addYt(m[1]);
+        }
+      } else {
+        for (const a of document.querySelectorAll('a[href]')) {
+          const h = a.href || '';
+          const m = /youtube\.com\/watch\?(?:[^#]*&)?v=([\w-]{11})|youtu\.be\/([\w-]{11})/i.exec(h);
+          const id = m && (m[1] || m[2]);
+          if (id && /^[\w-]{11}$/.test(id) && !ytLinks.some((x) => x.id === id) && ytLinks.length < 12) {
+            const rawTxt = (a.getAttribute('title') || a.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+            ytLinks.push({ id, title: rawTxt });
+          }
+        }
       }
     } catch {
       /* لا شيء */
     }
-    return { url: location.href, isTop, videos, iframes, ytIds };
+    return { url: location.href, isTop, videos, iframes, ytIds, ytLinks };
   };
 
   function t_attr(el, name) {

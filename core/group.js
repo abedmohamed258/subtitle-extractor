@@ -49,7 +49,7 @@ export function scoreCandidate(c, langHint) {
   return s;
 }
 
-const captionish = (c) => c.kind === 'subtitle' || c.kind === 'json' || c.kind === 'hls' || (c.source === 'embed' && videoKey(c.url).startsWith('yt:'));
+const captionish = (c) => c.kind === 'subtitle' || c.kind === 'json' || c.kind === 'hls' || ((c.source === 'embed' || c.source === 'page-link') && videoKey(c.url).startsWith('yt:'));
 
 /**
  * @returns {{videos: Array, others: Array}}
@@ -73,9 +73,10 @@ export function groupCandidates(cands, opts = {}) {
       .filter((c) => { const u = c.url.split('#')[0]; if (seen.has(u)) return false; seen.add(u); return true; })
       .map((c) => ({ c, s: scoreCandidate(c, opts.langHint) }))
       .sort((a, b) => a.s - b.s);
-    groups.push({ key: g.key, primary: items[0].c, alts: items.slice(1).map((x) => x.c), count: items.length, best: items[0].s, order: g.order, caption: items.some((x) => captionish(x.c)) });
+    const isLinkOnly = items.every((x) => x.c.source === 'page-link');
+    groups.push({ key: g.key, primary: items[0].c, alts: items.slice(1).map((x) => x.c), count: items.length, best: items[0].s, order: g.order, caption: items.some((x) => captionish(x.c)), isLinkOnly });
   }
-  groups.sort((a, b) => a.best - b.best || a.order - b.order);
+  groups.sort((a, b) => Number(a.isLinkOnly) - Number(b.isLinkOnly) || a.best - b.best || a.order - b.order);
   return { videos: groups.filter((g) => g.caption), others: groups.filter((g) => !g.caption) };
 }
 
