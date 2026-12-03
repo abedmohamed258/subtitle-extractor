@@ -6,9 +6,16 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 2.1.0
+## Current version: 2.1.1
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
+
+## v2.1.1
+
+- **Modular Architecture (`background/`, `ui/`)**: Split monolithic background and UI controllers into single-responsibility modules (`background/http_client.js`, `background/keepalive.js`, `background/tab_wait.js`, `background/colab_handoff.js`, `background/extraction_levels.js`, `background/panel_ports.js`, `background/tab_injector.js`, `background/handlers/*`, `ui/shared/{dom,theme,runtime,candidates}.js`, `ui/panel/*_view.js`, and `ui/options/options_*.js`).
+- **Security & Privacy Hardening**: Added SSRF and embedded-credential blocking in `background/http_client.js` (including post-redirect checks), strict `extOnly` sender validation and `WHOAMI` frame verification for Panel/Options/Popup actions, sensitive-URL redaction/filtering in `sniffer_store.js`, and same-origin HTTPS validation in `core/ibn.js`.
+- **Player, Speed & Quality Reliability**: Stopped the periodic interval in `content/player_controls.js` from overwriting manual speed changes, suspended `AudioContext` when volume boost returns to `100%`, hardened `dash.js`/`hls.js`/YouTube quality switching and `pinM3u8Variant` (`AVERAGE-BANDWIDTH`, portrait resolutions, `@bitrate`), and fixed missing `decodeHtmlEntities` calls in `core/learndash.js`.
+- **UI/UX, Accessibility & Tests**: Fixed `Escape` closing custom select menus without collapsing the Panel, improved radio-group keyboard navigation and RTL contrast, synchronized docs, and expanded test coverage to `81/81` unit checks + `42/42` live Chrome 158 checks.
 
 ## v2.1.0
 

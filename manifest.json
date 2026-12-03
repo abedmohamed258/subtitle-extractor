@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "مستخرج الترجمات — Subtitle Extractor",
   "short_name": "SubExtract",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "استخرج ترجمات أي كورس أو فيديو تشترك فيه (SRT/VTT/TXT/Markdown) من أي منصة تعليمية، مع تحكم بالسرعة والجودة والصوت ومختصرات منصاتك وWhisper على Colab.",
   "minimum_chrome_version": "116",
   "author": "SubExtract Project",

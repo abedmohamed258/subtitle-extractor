@@ -1,9 +1,9 @@
 {
   "name": "subtitle-extractor",
-  "version": "1.8.32",
+  "version": "2.1.1",
   "private": true,
   "type": "module",
-  "description": "Chrome MV3 extension for extracting subtitles from subscribed courses on 8 Arabic educational platforms. This package.json exists only to enable Node ESM tooling (tests); Chrome ignores it.",
+  "description": "Chrome MV3 extension for extracting subtitles from subscribed courses across educational platforms. This package.json exists only to enable Node ESM tooling (tests); Chrome ignores it.",
   "scripts": {
     "test": "node tests/run_tests.mjs"
   }
