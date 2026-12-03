@@ -229,6 +229,11 @@
   // تطبيق فوري والانتقال إلى زمن مقطع من عارض النص في اللوحة.
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || typeof msg !== 'object') return false;
+    if (msg.type === 'subex-rescan') {
+      applyAll(false);
+      report();
+      return false;
+    }
     if (msg.type === 'pc-apply') {
       chrome.storage.local.get(['playerPrefs'], (r) => {
         void chrome.runtime.lastError;

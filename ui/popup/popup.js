@@ -111,14 +111,25 @@ async function init() {
   const st = await send({ type: MSG.GET_STATUS, tabId: state.tabId });
   state.status = st;
   render(st);
+  // إعادة فحص سريعة تلقائيًا إن فُتحت النافذة قبل اكتمال التقاط المشغّل
+  if (st && st.onSupportedSite && (!st.candidates || !st.candidates.length)) {
+    let tries = 0;
+    const iv = setInterval(async () => {
+      tries++;
+      await refresh();
+      if ((state.candidates && state.candidates.length) || tries >= 4) clearInterval(iv);
+    }, 1200);
+  }
   // انعكاس التحديثات اللحظية (مرشّحون جدد أثناء بقاء النافذة مفتوحة)
   chrome.tabs.onUpdated.addListener((tabId, info) => {
     if (tabId === state.tabId && info.status === 'complete') refresh();
   });
 }
 
-async function refresh() {
-  const st = await send({ type: MSG.GET_STATUS, tabId: state.tabId });
+$('#btn-refresh-pop')?.addEventListener('click', () => refresh(true));
+
+async function refresh(forceRescan = false) {
+  const st = await send({ type: MSG.GET_STATUS, tabId: state.tabId, forceRescan });
   state.status = st;
   render(st);
 }

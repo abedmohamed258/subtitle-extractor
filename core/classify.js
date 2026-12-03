@@ -21,6 +21,7 @@ export function urlKind(url, contentType = '') {
   if (/dash\+xml/.test(ct) || DASH_EXT.test(url)) return 'dash';
   if (/^text\/vtt|application\/(?:x-subtitle|ttml\+xml)/.test(ct) || SUB_EXT.test(url)) return 'subtitle';
   if (/^(video|audio)\//.test(ct) || MEDIA_EXT.test(url)) return 'media';
+  if (/\/api\/timedtext\b/i.test(url)) return /fmt=json3/i.test(url) ? 'json' : 'subtitle';
   if (/json/.test(ct) || JSON_EXT.test(url)) return 'json';
   return 'other';
 }

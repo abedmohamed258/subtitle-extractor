@@ -924,7 +924,9 @@ test('Bunny thumbnails.vtt و#xywh= وأسماء الجوهري/عاطف وVdoCi
   store.pruneTab(101);
 });
 
-test('yt-hint و hasRealPlayer في sniffer_store', () => {
+test('yt-hint و hasRealPlayer في sniffer_store و urlKind timedtext بدون امتداد', () => {
+  eq(cls.urlKind('https://www.youtube.com/api/timedtext?v=7CmVys2VE7k&lang=ar&fmt=json3'), 'json');
+  eq(cls.urlKind('https://www.youtube.com/api/timedtext?v=7CmVys2VE7k&lang=ar&fmt=vtt'), 'subtitle');
   store.setContext(102, { url: 'https://lotfyzahran.example/lesson/1', isTop: true });
   eq(store.hasRealPlayer(102), false);
   store.addNet(102, [{ kind: 'yt-hint', url: 'https://www.youtube.com/watch?v=7CmVys2VE7k', ct: 'text/html' }]);

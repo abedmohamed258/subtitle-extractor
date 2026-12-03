@@ -21,6 +21,10 @@
 (() => {
   'use strict';
   if (window.__SUBEX_MAIN__) return;
+  try {
+    const h = (typeof location !== 'undefined' && location.hostname) || '';
+    if (/(^|\.)youtube(-nocookie)?\.com$/i.test(h)) return;
+  } catch { /* لا شيء */ }
   window.__SUBEX_MAIN__ = true;
 
   const EV_NET = 'subex-net';

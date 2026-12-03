@@ -646,7 +646,7 @@ function renderHistory(list) {
 }
 
 $('#btn-refresh').addEventListener('click', async () => {
-  const st = await swSend({ type: MSG.GET_STATUS });
+  const st = await swSend({ type: MSG.GET_STATUS, forceRescan: true });
   if (st) renderStatus(st);
 });
 
@@ -995,7 +995,8 @@ function pcRender() {
   const e = pcEffective();
   const best = pcBest();
   const st = $('#pc-status');
-  if (!best) st.textContent = 'لم يُكتشف فيديو في هذه الصفحة بعد. شغّل الدرس ثم عُد هنا.';
+  const hasDrmOnly = !best && state.candidates && state.candidates.some((c) => c.drmSuspected || c.drmVendor);
+  if (!best) st.textContent = hasDrmOnly ? 'المشغّل محمي بـ DRM أو متوقف (لم يُنشئ المتصفح مسار فيديو قابلًا للتحكم).' : 'لم يُكتشف فيديو في هذه الصفحة بعد. شغّل الدرس ثم عُد هنا.';
   else st.textContent = 'فيديو مكتشف · السرعة الحالية ' + best.speed + 'x · الدقة ' + (best.height ? best.height + 'p' : '—');
   pcSeg($('#pc-speed'), PC_SPEEDS.map((x) => [x, '\u200E' + x + 'x']), e.speed != null ? e.speed : (best ? best.speed : null), (v) => pcSave('speed', v));
   pcSeg($('#pc-boost'), PC_BOOSTS, e.boost != null ? e.boost : 1, (v) => pcSave('boost', v));

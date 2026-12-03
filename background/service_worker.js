@@ -69,35 +69,37 @@ async function pingTopFrame(tabId) {
 }
 
 async function ensureContentInjected(tabId) {
-  if (await pingTopFrame(tabId)) return true;
+  if (await pingTopFrame(tabId)) return { ok: true, injectedNow: false };
   let tab;
   try {
     tab = await chrome.tabs.get(tabId);
   } catch {
-    return false;
+    return { ok: false, injectedNow: false };
   }
-  if (!tab || !isSupportedPageUrl(tab.url)) return false;
+  if (!tab || !isSupportedPageUrl(tab.url)) return { ok: false, injectedNow: false };
   try {
     await chrome.scripting.executeScript({
       target: { tabId, allFrames: true },
       world: 'MAIN',
-      files: ['content/player_main.js'],
-    });
-    await chrome.scripting.executeScript({
-      target: { tabId, allFrames: false },
-      world: 'MAIN',
-      files: ['content/main_world.js'],
+      files: ['content/player_main.js', 'content/main_world.js', 'content/yt_embed.js', 'content/embed_tracks.js'],
     });
     await chrome.scripting.executeScript({
       target: { tabId, allFrames: true },
       world: 'ISOLATED',
       files: ['content/player_controls.js', 'content/content_main.js'],
     });
-    await new Promise((r) => setTimeout(r, 150));
-    return await pingTopFrame(tabId);
+    await new Promise((r) => setTimeout(r, 250));
+    return { ok: await pingTopFrame(tabId), injectedNow: true };
   } catch {
-    return false;
+    return { ok: false, injectedNow: false };
   }
+}
+
+async function rescanTabFrames(tabId, waitMs = 280) {
+  try {
+    chrome.tabs.sendMessage(tabId, { type: 'subex-rescan' }, () => void chrome.runtime.lastError);
+    await new Promise((r) => setTimeout(r, waitMs));
+  } catch { /* لا شيء */ }
 }
 
 /* ============ اختصارات لوحة المفاتيح ============ */
@@ -282,6 +284,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         (async () => {
           try {
             await store.hydrateTab(tabId);
+            const inj = await ensureContentInjected(tabId);
             let context = store.getContext(tabId);
             if (!context) {
               try {
@@ -289,9 +292,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 if (tab && isSupportedPageUrl(tab.url)) {
                   context = { url: tab.url, title: tab.title || '', isTop: true, ts: Date.now() };
                   store.setContext(tabId, context);
-                  ensureContentInjected(tabId).catch(() => {});
                 }
               } catch { /* تبويب مغلق */ }
+            }
+            if (inj.ok && (msg.forceRescan || inj.injectedNow || store.getCandidates(tabId).length === 0)) {
+              await rescanTabFrames(tabId, inj.injectedNow ? 420 : 250);
             }
             const profile = context ? getProfileForUrl(context.url) : null;
             const o = await chrome.storage.local.get([STORE.SETTINGS, STORE.HISTORY, STORE.USER_SITES]);
@@ -330,11 +335,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           return false;
         }
         (async () => {
-          const ok = await ensureContentInjected(tabId);
-          if (!ok) {
+          const inj = await ensureContentInjected(tabId);
+          if (!inj.ok) {
             sendResponse({ ok: false, error: 'unsupported-page' });
             return;
           }
+          if (inj.injectedNow) rescanTabFrames(tabId, 150).catch(() => {});
           chrome.tabs.sendMessage(tabId, { type: MSG.OPEN_PANEL }, { frameId: 0 }, (res) => {
             const err = chrome.runtime.lastError;
             sendResponse({ ok: !err && (!res || res.ok !== false), error: err ? err.message : '' });

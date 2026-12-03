@@ -139,7 +139,7 @@
       for (const e of list.getEntries()) {
         try {
           const u = e.name || '';
-          if (!RES_RE.test(u) || SENS_RE.test(u)) continue;
+          if ((!RES_RE.test(u) && !/\/api\/timedtext\b/i.test(u)) || SENS_RE.test(u)) continue;
           buf.push({ kind: 'resource', url: u, status: 0, ct: '', initiator: e.initiatorType || '', size: e.transferSize || 0 });
           scheduleFlush();
         } catch {
@@ -228,18 +228,18 @@
     }
     const ytIds = [];
     try {
-      if (!/(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname)) {
-        const addYt = (id) => { if (id && /^[\w-]{11}$/.test(id) && !ytIds.includes(id) && ytIds.length < 6) ytIds.push(id); };
-        for (const el of document.querySelectorAll('[data-video-id]')) addYt(t_attr(el, 'data-video-id'));
-        for (const fSrc of iframes) {
-          const m = /youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})/i.exec(fSrc);
-          if (m) addYt(m[1]);
-        }
-        for (const a of document.querySelectorAll('a[href]')) {
-          const h = a.href || '';
-          const m = /youtube\.com\/watch\?(?:[^#]*&)?v=([\w-]{11})|youtu\.be\/([\w-]{11})/i.exec(h);
-          if (m) addYt(m[1] || m[2]);
-        }
+      const addYt = (id) => { if (id && /^[\w-]{11}$/.test(id) && !ytIds.includes(id) && ytIds.length < 8) ytIds.push(id); };
+      for (const el of document.querySelectorAll('[data-video-id],[data-plyr-embed-id],[data-youtube-id],[data-yt-id]')) {
+        for (const attr of ['data-video-id', 'data-plyr-embed-id', 'data-youtube-id', 'data-yt-id']) addYt(t_attr(el, attr));
+      }
+      for (const fSrc of iframes) {
+        const m = /youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})/i.exec(fSrc);
+        if (m) addYt(m[1]);
+      }
+      for (const a of document.querySelectorAll('a[href]')) {
+        const h = a.href || '';
+        const m = /youtube\.com\/watch\?(?:[^#]*&)?v=([\w-]{11})|youtu\.be\/([\w-]{11})/i.exec(h);
+        if (m) addYt(m[1] || m[2]);
       }
     } catch {
       /* لا شيء */
@@ -280,7 +280,11 @@
       }
     });
     mo.observe(document.documentElement, { childList: true, subtree: true });
-    document.addEventListener('DOMContentLoaded', sendDom);
+    document.addEventListener('DOMContentLoaded', () => {
+      sendDom();
+      setTimeout(sendDom, 1200);
+      setTimeout(sendDom, 3500);
+    });
   } catch {
     /* لا شيء */
   }
@@ -383,6 +387,13 @@
       sendResponse({ ok: true, isTop: true, hasPanel: !!(panelFrame && panelFrame.isConnected) });
       return false;
     }
+    if (msg.type === 'subex-rescan') {
+      if (isTop) sendContext();
+      sendDom();
+      try { window.dispatchEvent(new CustomEvent('subex-yt-rescan')); } catch { /* لا شيء */ }
+      if (isTop) sendResponse({ ok: true });
+      return false;
+    }
     if (msg.type === 'open-panel' && isTop) {
       injectPanel(true);
       sendResponse({ ok: true });
@@ -433,14 +444,19 @@
   };
   const syncCompatFlag = (settings = {}, userSites = []) => {
     try {
-      const h = normHost(location.hostname);
-      const siteCfg = matchSiteObj(h, settings.sites);
-      const uSite = findUserSite(h, userSites);
-      const on = (siteCfg && typeof siteCfg.compatMode === 'boolean')
-        ? siteCfg.compatMode
-        : (uSite && typeof uSite.compatMode === 'boolean')
-          ? uSite.compatMode
-          : settings.compatMode === true;
+      const hosts = [normHost(location.hostname)];
+      try {
+        if (window.top !== window && location.ancestorOrigins && location.ancestorOrigins.length) {
+          hosts.push(normHost(new URL(location.ancestorOrigins[location.ancestorOrigins.length - 1]).hostname));
+        }
+      } catch { /* لا شيء */ }
+      let on = settings.compatMode === true;
+      for (const h of hosts) {
+        const siteCfg = matchSiteObj(h, settings.sites);
+        const uSite = findUserSite(h, userSites);
+        if (siteCfg && typeof siteCfg.compatMode === 'boolean') { on = siteCfg.compatMode; break; }
+        if (uSite && typeof uSite.compatMode === 'boolean') { on = uSite.compatMode; break; }
+      }
       localStorage.setItem('subex_compat', on ? '1' : '0');
     } catch { /* لا شيء */ }
   };

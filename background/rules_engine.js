@@ -106,12 +106,24 @@ export async function syncSessionRules() {
         },
         action: { type: 'modifyHeaders', requestHeaders: windowsHeaders() },
       }]
-    : [{
-        id: SITE_RULE_BASE,
-        priority: 1,
-        condition: { requestDomains: domains },
-        action: { type: 'modifyHeaders', requestHeaders: windowsHeaders() },
-      }];
+    : [
+        {
+          id: SITE_RULE_BASE,
+          priority: 1,
+          condition: { requestDomains: domains },
+          action: { type: 'modifyHeaders', requestHeaders: windowsHeaders() },
+        },
+        {
+          id: SITE_RULE_BASE + 1,
+          priority: 1,
+          condition: {
+            initiatorDomains: domains,
+            excludedRequestDomains: EXCLUDED_AUTH_HOSTS,
+            resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest', 'media', 'script', 'other'],
+          },
+          action: { type: 'modifyHeaders', requestHeaders: windowsHeaders() },
+        },
+      ];
 
   await dnr.updateSessionRules({ removeRuleIds: siteIds, addRules: rules });
   await syncCompatContentScript(true, globalOn, domains);
