@@ -60,11 +60,14 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
 
 if (IS_EXT && chrome.storage?.onChanged) {
   chrome.storage.onChanged.addListener((ch, area) => {
-    if (area === 'local' && ch[STORE.SETTINGS]?.newValue) {
+    if (area !== 'local') return;
+    if (ch[STORE.SETTINGS]?.newValue) {
       const t = ch[STORE.SETTINGS].newValue.theme || 'auto';
       $('#opt-theme').value = t;
       applyTheme(t);
     }
+    if (ch[STORE.USER_SITES]) { renderUserSites(); renderSites(); }
+    if (ch.playerPrefs) renderVideoDefaults();
   });
 }
 

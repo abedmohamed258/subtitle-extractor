@@ -98,7 +98,7 @@ function onPush(msg) {
   } else if (msg.type === 'panel-extract') {
     runExtract();
   } else if (msg.type === MSG.BATCH_UPDATE && msg.batch) {
-    if (msg.batch.kind === 'yt') renderYtBatch(msg.batch);
+    if (msg.batch.kind === 'yt' || msg.batch.kind === 'ibn') renderYtBatch(msg.batch);
     else renderBatchUpdate(msg.batch);
   }
 }
@@ -167,6 +167,11 @@ $('#btn-theme').addEventListener('click', async () => {
 
 $('#btn-collapse').addEventListener('click', () => parent.postMessage({ type: 'panel-collapse' }, '*'));
 $('#btn-close').addEventListener('click', () => parent.postMessage({ type: 'panel-close' }, '*'));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !document.querySelector('.dlg-back') && !document.querySelector('.cs-menu')) {
+    parent.postMessage({ type: 'panel-collapse' }, '*');
+  }
+});
 
 /* ============ العرض ============ */
 function escapeHtml(s) {
@@ -629,6 +634,7 @@ function renderYtBatch(b) {
 
 function baseNameFromJob(job) {
   let t = (job.title || '').trim();
+  if ((!t || t === '…') && window.__pcTitle) t = String(window.__pcTitle).trim();
   if (!t || t === '…') {
     try {
       t = decodeURIComponent(new URL(job.pageUrl || '').pathname.split('/').filter(Boolean).pop() || '');

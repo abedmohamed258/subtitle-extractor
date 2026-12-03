@@ -71,8 +71,8 @@ export async function runYtBatch(input, onUpdate, { politenessMs = 400, retryMs 
     let host = '';
     try { host = new URL(String(input)).hostname; } catch { /* لا شيء */ }
     state.error = PLATFORM_MATCH_RE.test(host) && !/(^|\.)(ibnalazhar|ahmed-elgohary)\.com$/i.test(host)
-      ? 'سحب الكورس كاملًا غير متاح لهذا الموقع بعد (الدفعات المتاحة: قوائم YouTube وكورسات ابن الأزهر والجوهري، ومحمد عاطف من القائمة أعلاه). افتح الدرس نفسه واضغط "استخراج الترجمات" لدرس واحد.'
-      : 'الرابط لا يحتوي قائمة تشغيل (list=…)';
+      ? 'الرابط لا يمثل قائمة تشغيل أو كورس دفعة جاهز. افتح الدرس نفسه داخل المنصة واضغط «استخراج الترجمة الآن».'
+      : 'الرابط لا يحتوي على قائمة تشغيل YouTube (`list=…`).';
     push();
     return state;
   }

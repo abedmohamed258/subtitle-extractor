@@ -160,7 +160,7 @@
     if (hooked.has(v)) return;
     hooked.add(v);
     // نعيد التطبيق عند تحميل مصدر جديد فقط؛ لو غيّر المستخدم السرعة من واجهة الموقع نحترمها.
-    for (const ev of ['loadedmetadata', 'emptied']) {
+    for (const ev of ['loadedmetadata', 'canplay', 'emptied']) {
       v.addEventListener(ev, () => { applySpeed(v, true); applyBoost(v, effective().boost); schedule(); });
     }
     v.addEventListener('resize', schedule);

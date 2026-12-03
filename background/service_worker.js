@@ -127,6 +127,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   pruneTabJobs(tabId);
   panelPorts.delete(tabId);
   clearTabFallback(tabId);
+  try { chrome.storage.session.remove('pc:' + tabId, () => void chrome.runtime.lastError); } catch { /* لا شيء */ }
 });
 
 /* ============ منافذ اللوحة (دفع لحظي موثوق) ============ */
@@ -246,6 +247,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const prevCtx = store.getContext(tabId);
           if ((prevCtx && prevCtx.url !== msg.url) || msg.readyState === 'loading') {
             clearTabFallback(tabId);
+            if (prevCtx && prevCtx.url !== msg.url) {
+              try { chrome.storage.session.remove('pc:' + tabId, () => void chrome.runtime.lastError); } catch { /* لا شيء */ }
+            }
           }
           store.setContext(tabId, { url: msg.url, title: msg.title || '', isTop: true, ts: Date.now() });
           scheduleCandidatesPush(tabId);
