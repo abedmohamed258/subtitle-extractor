@@ -6,9 +6,14 @@ A Chrome (MV3) extension that gives you complete playback control (precision spe
 
 امتداد كروم متكامل للتحكم الاحترافي بفيديو أي منصة تعليمية (سرعة دقيقة `0.25–4×`، تضخيم صوت حتى `300%`، تبديل الجودة وتثبيت مسار HLS، تكرار جزء محدد `A-B Loop`، علامات زمنية بالثانية، ونافذة عائمة PiP) مع استخراج الترجمات والنصوص للكورسات **المشترك بها فقط** للمذاكرة الشخصية بالصيغ: SRT / VTT / TXT / Markdown للذكاء الاصطناعي. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 2.2.1
+## Current version: 2.2.2
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
+
+## v2.2.2
+
+- **Ibn Al-Azhar / Al-Gohary SPA Hydration & Accordion Collection (`core/ibn.js`, `ui/panel/batch_view.js`)**: `ibnCollectLessonsInPage` now waits up to 7s for client-side React/Next.js hydration before aborting, expands all collapsed `[aria-expanded="false"]` course sections outside `<header>/<nav>/<footer`, and `#btn-ytb-start` auto-fills the current page URL when left blank.
+- **1-Click Pre-Loaded Google Colab Workflow (`ui/panel/panel.html`, `ui/panel/result_view.js`, `colab/Whisper_T4_Subtitles.ipynb`, `background/colab_handoff.js`)**: Clicking the Colab button opens the GitHub-hosted notebook directly in Colab (`colab.research.google.com/github/...`) while copying a clean 1-line JSON config (`url`, embed-first `referer`, `lang`, `title`); the notebook uses `@param` form inputs, auto-switches URL vs upload mode without editing Python code, and auto-downloads SRT + VTT + TXT + Markdown.
 
 ## v2.2.1
 
