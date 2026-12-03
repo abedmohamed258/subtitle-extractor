@@ -9,6 +9,7 @@ import { STORE, DEFAULT_SETTINGS } from '../core/constants.js';
 import { toWindowsUA } from '../core/classify.js';
 import { collectCompatDomains } from '../core/settings.js';
 
+const YT_EMBED_RULE_ID = 50;
 const SITE_RULE_BASE = 100;
 const TEMP_RULE_BASE = 9000;
 const MAX_COMPAT_DOMAINS = 60;
@@ -62,9 +63,34 @@ async function syncCompatContentScript(active, globalOn, excluded) {
   }
 }
 
+function buildYtEmbedControlsRule() {
+  // إتاحة قائمة الجودة الأصلية داخل تضمينات YouTube ذات controls=0 (مثل العباقرة) مع وسم الإخفاء البصري subex_c0
+  return {
+    id: YT_EMBED_RULE_ID,
+    priority: 1,
+    action: {
+      type: 'redirect',
+      redirect: {
+        transform: {
+          queryTransform: {
+            addOrReplaceParams: [
+              { key: 'controls', value: '1' },
+              { key: 'subex_c0', value: '1' },
+            ],
+          },
+        },
+      },
+    },
+    condition: {
+      regexFilter: '^https://www\\.youtube(?:-nocookie)?\\.com/embed/[^#]*[?&]controls=0(?:&|$)',
+      resourceTypes: ['sub_frame'],
+    },
+  };
+}
+
 async function runSyncSessionRules() {
   const current = await chrome.declarativeNetRequest.getSessionRules();
-  const removeRuleIds = current.filter((r) => r.id >= SITE_RULE_BASE).map((r) => r.id);
+  const removeRuleIds = current.filter((r) => r.id >= SITE_RULE_BASE || r.id === YT_EMBED_RULE_ID).map((r) => r.id);
   const o = await chrome.storage.local.get([STORE.SETTINGS, STORE.USER_SITES]);
   const settings = { ...DEFAULT_SETTINGS, ...(o[STORE.SETTINGS] || {}) };
   const userSites = Array.isArray(o[STORE.USER_SITES]) ? o[STORE.USER_SITES] : [];
@@ -73,14 +99,15 @@ async function runSyncSessionRules() {
   const active = isLinuxRuntime() ? enabled.slice(0, MAX_COMPAT_DOMAINS) : [];
   const excludedForGlobal = globalOn ? excluded.slice(0, MAX_COMPAT_DOMAINS) : [];
 
+  const addRules = [buildYtEmbedControlsRule()];
+
   if (!globalOn && !active.length) {
-    if (removeRuleIds.length) await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds });
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds, addRules });
     await syncCompatContentScript([], false, []);
     return;
   }
 
   const headers = buildSpoofHeaders();
-  const addRules = [];
   let nextId = SITE_RULE_BASE;
 
   if (globalOn) {

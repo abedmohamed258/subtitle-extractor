@@ -184,15 +184,65 @@
     } catch { /* لا شيء */ }
   });
 
-  /* مساعد تبديل وتثبيت جودة YouTube الحقيقي (يدعم embedded controls=0 مثل العباقرة بدون تكرار يقطع MSE) */
+  /* مساعد تبديل وتثبيت جودة YouTube الحقيقي (يدعم embedded controls=0 بعد تحويله لـ controls=1 بمسار مرئي مخفي، والواجهة الحديثة والقديمة، دون صراع SABR) */
   let ytMenuBusy = false;
   let ytMenuLastAt = 0;
+  let ytMenuTimer = null;
   let ytLastSetAt = 0;
   let ytLastRangeId = '';
   let ytAutoWanted = false;
+  let ytMenuAttempts = 0;
+  let ytLastKey = '';
+  const isYtOrigin = () => typeof location !== 'undefined' && /(?:^|\.)youtube(?:-nocookie)?\.com$/i.test(location.hostname || '');
+
+  function ensureYtHideCss() {
+    if (!isYtOrigin() || typeof document === 'undefined' || document.getElementById('subex-yt-c0-css')) return;
+    try {
+      const hasC0 = new URLSearchParams(location.search).has('subex_c0');
+      const css = [
+        'html.subex-yt-menu-busy yt-bottom-sheet-view-model, html.subex-yt-menu-busy .ytBottomSheetHost, html.subex-yt-menu-busy tp-yt-iron-dropdown, html.subex-yt-menu-busy .ytp-settings-menu, html.subex-yt-menu-busy button.ytWebScrimHiddenButton, html.subex-yt-menu-busy [role="dialog"] { opacity: 0 !important; pointer-events: none !important; }',
+        hasC0 ? 'button.player-settings-icon, button.ytdVolumeControlsMuteIconButton, button.ytmClosedCaptioningButtonButton, .ytPlayerProgressBarHost, yt-progress-bar, .ytp-chrome-bottom { opacity: 0 !important; pointer-events: none !important; }' : '',
+      ].filter(Boolean).join('\n');
+      const st = document.createElement('style');
+      st.id = 'subex-yt-c0-css';
+      st.textContent = css;
+      (document.head || document.documentElement).appendChild(st);
+    } catch { /* لا شيء */ }
+  }
+  ensureYtHideCss();
+
+  function getYtSettingsBtn(p) {
+    return document.querySelector('button.player-settings-icon, [aria-label="Playback Settings"]')
+      || (p && p.querySelector && p.querySelector('.ytp-settings-button'))
+      || document.querySelector('.ytp-settings-button');
+  }
+  function hasYtSettingsMenu(p) {
+    return Boolean(getYtSettingsBtn(p));
+  }
+  function clickYtEl(el) {
+    if (!el) return;
+    const target = (el.querySelector && el.querySelector('button, a, [role="button"]')) || el;
+    target.click();
+  }
+  function pickYtQualityItem(opts, targetH) {
+    if (!targetH) {
+      return opts.find((el) => /^(?:auto|تلقائي)(?:\s|$|\()/i.test((el.textContent || '').trim()))
+        || opts.find((el) => /auto|تلقائي/i.test(el.textContent || ''))
+        || null;
+    }
+    const parsed = opts
+      .map((el) => ({ el, h: num((el.textContent || '').match(/(\d{3,4})p/i)?.[1]) }))
+      .filter((x) => x.h > 0);
+    return (
+      parsed.find((x) => x.h === targetH)
+      || parsed.filter((x) => x.h <= targetH).sort((a, b) => b.h - a.h)[0]
+      || parsed[parsed.length - 1]
+    )?.el || null;
+  }
+
   function syncYtQualityStorage(qHeight) {
     try {
-      if (!/(?:^|\.)youtube(?:-nocookie)?\.com$/i.test(location.hostname)) return;
+      if (!isYtOrigin()) return;
       if (qHeight > 0) {
         localStorage.setItem('subex_yt_q', String(qHeight));
         let curQ = 0;
@@ -213,88 +263,150 @@
   function hookYtEvents(p) {
     if (!p || p.__subexYtHooked || typeof p.addEventListener !== 'function') return;
     p.__subexYtHooked = true;
-    // لا نربط BUFFERING (3) حتى لا نُحدث حلقة تقطيع MSE؛ نراقب فقط تراجع الجودة الفعلي
+    const vEl = primaryVideo();
+    if (vEl) {
+      vEl.addEventListener('resize', () => { try { report(); } catch { /* لا شيء */ } });
+      vEl.addEventListener('playing', () => {
+        if (wanted != null) setTimeout(() => { try { apply(false); report(); } catch { /* لا شيء */ } }, 550);
+      });
+    }
     try {
+      p.addEventListener('onStateChange', (ev) => {
+        const st = typeof ev === 'number' ? ev : ev && ev.data;
+        if (st === 1 && wanted != null) {
+          setTimeout(() => { try { apply(false); report(); } catch { /* لا شيء */ } }, 550);
+        }
+      });
       p.addEventListener('onPlaybackQualityChange', () => {
         try {
-          if (wanted == null || wanted === 'auto') { report(); return; }
+          setTimeout(() => { try { report(); } catch { /* لا شيء */ } }, 150);
+          if (wanted == null || wanted === 'auto' || ytMenuBusy) return;
           const lv = pickLevel(
             (p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : []).filter((q) => YT[q]).map((q) => ({ id: q, h: YT[q] })),
             wanted
           );
           if (!lv) return;
-          syncYtQualityStorage(lv.h);
           const apiH = YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0;
           const vh = (primaryVideo() && primaryVideo().videoHeight) || 0;
-          if (apiH !== lv.h && vh !== lv.h && Date.now() - ytLastSetAt >= 3500) {
+          if (apiH === lv.h || vh === lv.h) return;
+          if (hasYtSettingsMenu(p)) {
+            if (Date.now() - ytMenuLastAt >= 5000 && ytMenuAttempts < 3) {
+              setTimeout(() => { try { apply(false); } catch { /* لا شيء */ } }, 500);
+            }
+          } else if (Date.now() - ytLastSetAt >= 3500) {
+            syncYtQualityStorage(lv.h);
             ytLastSetAt = Date.now();
             ytLastRangeId = lv.id;
             p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id);
             p.setPlaybackQuality && p.setPlaybackQuality(lv.id);
           }
-          setTimeout(() => { try { report(); } catch { /* لا شيء */ } }, 150);
         } catch { /* لا شيء */ }
       });
     } catch { /* لا شيء */ }
   }
   function ytSelectViaMenu(p, targetH) {
-    if (ytMenuBusy || !p || typeof p.querySelector !== 'function') return false;
-    const gear = p.querySelector('.ytp-settings-button');
-    if (!gear) return false;
+    if (ytMenuBusy) return false;
+    const modernBtn = document.querySelector('button.player-settings-icon, [aria-label="Playback Settings"]');
+    const legacyGear = !modernBtn && ((p && p.querySelector && p.querySelector('.ytp-settings-button')) || document.querySelector('.ytp-settings-button'));
+    if (!modernBtn && !legacyGear) return false;
+
+    ensureYtHideCss();
     ytMenuLastAt = Date.now();
     ytMenuBusy = true;
-    const menu = p.querySelector('.ytp-settings-menu');
-    const prevOp = menu ? menu.style.opacity : '';
-    const restore = () => {
-      try {
-        if (menu) {
-          menu.style.opacity = prevOp;
-          if (menu.style.display !== 'none' && gear.getAttribute('aria-expanded') === 'true') gear.click();
-        }
-      } catch { /* لا شيء */ }
+    try { document.documentElement.classList.add('subex-yt-menu-busy'); } catch { /* لا شيء */ }
+
+    const finish = (cleanupMenu) => {
+      if (ytMenuTimer) { clearTimeout(ytMenuTimer); ytMenuTimer = null; }
+      try { cleanupMenu && cleanupMenu(); } catch { /* لا شيء */ }
+      try { document.documentElement.classList.remove('subex-yt-menu-busy'); } catch { /* لا شيء */ }
       ytMenuBusy = false;
+      setTimeout(() => { try { report(); } catch { /* لا شيء */ } }, 650);
+      setTimeout(() => { try { report(); } catch { /* لا شيء */ } }, 1800);
     };
-    const poll = (pred, cb, tries = 8) => {
+    ytMenuTimer = setTimeout(() => finish(() => {
+      document.querySelector('button.ytWebScrimHiddenButton')?.click();
+    }), 2600);
+
+    const poll = (pred, cb, onDone, tries = 14) => {
+      if (!ytMenuBusy) return;
       const hit = pred();
       if (hit) { cb(hit); return; }
-      if (tries <= 0) { restore(); return; }
-      setTimeout(() => poll(pred, cb, tries - 1), 40);
+      if (tries <= 0) { onDone(); return; }
+      setTimeout(() => poll(pred, cb, onDone, tries - 1), 45);
     };
+
     try {
-      if (menu) menu.style.opacity = '0';
-      if (gear.getAttribute('aria-expanded') !== 'true') gear.click();
-      poll(() => {
-        const rows = [...p.querySelectorAll('.ytp-settings-menu .ytp-menuitem')];
-        return rows.find((r) => /quality|الجودة|דقه|qualit|\d{3,4}p/i.test(r.textContent || ''));
-      }, (qRow) => {
-        qRow.click();
-        poll(() => {
-          const qOpts = [...p.querySelectorAll('.ytp-quality-menu .ytp-menuitem')];
-          if (qOpts.length) return qOpts;
-          const panels = [...p.querySelectorAll('.ytp-settings-menu .ytp-panel')];
-          const last = panels[panels.length - 1];
-          const pOpts = last ? [...last.querySelectorAll('.ytp-menuitem')] : [];
-          return pOpts.some((el) => /\d{3,4}p/i.test(el.textContent || '')) ? pOpts : null;
-        }, (opts) => {
-          try {
-            let pick = null;
-            if (!targetH) {
-              pick = opts.find((el) => /auto|تلقائي/i.test(el.textContent || ''));
-            } else {
-              const parsed = opts
-                .map((el) => ({ el, h: num((el.textContent || '').match(/(\d{3,4})p/i)?.[1]) }))
-                .filter((x) => x.h > 0);
-              pick = (parsed.find((x) => x.h === targetH) || parsed.filter((x) => x.h <= targetH).sort((a, b) => b.h - a.h)[0] || parsed[parsed.length - 1])?.el || null;
-            }
-            if (pick) pick.click();
-          } finally {
-            setTimeout(restore, 40);
+      if (modernBtn) {
+        const closeModern = () => {
+          if (document.querySelector('yt-list-item-view-model')) {
+            document.querySelector('button.ytWebScrimHiddenButton, button[aria-label="Close"]')?.click();
           }
-        });
-      });
+        };
+        if (!document.querySelector('yt-list-item-view-model')) modernBtn.click();
+        poll(
+          () => [...document.querySelectorAll('yt-list-item-view-model')]
+            .find((el) => /quality|الجودة|جودة|الوضوح|qualit|calidad|qualité|qualità/i.test(el.textContent || '')),
+          (qRow) => {
+            clickYtEl(qRow);
+            poll(
+              () => {
+                const items = [...document.querySelectorAll('yt-list-item-view-model')];
+                if (items.length < 2) return null;
+                const looksQuality = items.filter((el) => /\b\d{3,4}p\b|^(?:auto|تلقائي)\b/i.test((el.textContent || '').trim()));
+                const hasMainRow = items.some((el) => /^(?:quality|speed|captions|السرعة|الترجمة)/i.test((el.textContent || '').trim()));
+                return looksQuality.length >= 2 && !hasMainRow ? items : null;
+              },
+              (opts) => {
+                try {
+                  const pick = pickYtQualityItem(opts, targetH);
+                  if (pick) clickYtEl(pick);
+                } finally {
+                  setTimeout(() => finish(closeModern), 140);
+                }
+              },
+              () => finish(closeModern)
+            );
+          },
+          () => finish(closeModern)
+        );
+        return true;
+      }
+
+      const menu = (p && p.querySelector && p.querySelector('.ytp-settings-menu')) || document.querySelector('.ytp-settings-menu');
+      const closeLegacy = () => {
+        if (menu && menu.style.display !== 'none' && legacyGear.getAttribute('aria-expanded') === 'true') legacyGear.click();
+      };
+      if (legacyGear.getAttribute('aria-expanded') !== 'true') legacyGear.click();
+      poll(
+        () => [...document.querySelectorAll('.ytp-settings-menu .ytp-menuitem')]
+          .find((r) => /quality|الجودة|qualit|\d{3,4}p/i.test(r.textContent || '')),
+        (qRow) => {
+          qRow.click();
+          poll(
+            () => {
+              const qOpts = [...document.querySelectorAll('.ytp-quality-menu .ytp-menuitem')];
+              if (qOpts.length) return qOpts;
+              const panels = [...document.querySelectorAll('.ytp-settings-menu .ytp-panel')];
+              const last = panels[panels.length - 1];
+              const pOpts = last ? [...last.querySelectorAll('.ytp-menuitem')] : [];
+              return pOpts.some((el) => /\d{3,4}p/i.test(el.textContent || '')) ? pOpts : null;
+            },
+            (opts) => {
+              try {
+                const pick = pickYtQualityItem(opts, targetH);
+                if (pick) pick.click();
+              } finally {
+                setTimeout(() => finish(closeLegacy), 50);
+              }
+            },
+            () => finish(closeLegacy)
+          );
+        },
+        () => finish(closeLegacy)
+      );
       return true;
     } catch {
-      restore();
+      finish();
       return false;
     }
   }
@@ -444,26 +556,36 @@
       },
       set: (p, lv, force, userClick) => {
         hookYtEvents(p);
+        ensureYtHideCss();
+        const vSrc = (primaryVideo() && primaryVideo().currentSrc) || '';
+        const tgtKey = (lv ? lv.id : 'auto') + '|' + vSrc;
+        if (userClick || tgtKey !== ytLastKey) { ytLastKey = tgtKey; ytMenuAttempts = 0; }
+        const now = Date.now();
+        const menuReady = hasYtSettingsMenu(p);
         if (!lv) {
           ytAutoWanted = true;
-          ytLastRangeId = '';
-          ytLastSetAt = Date.now();
           syncYtQualityStorage(0);
           try { localStorage.removeItem('yt-player-quality'); } catch { /* لا شيء */ }
-          p.setPlaybackQualityRange && p.setPlaybackQualityRange('tiny', 'highres');
-          if (force) ytSelectViaMenu(p, 0);
-        } else {
-          ytAutoWanted = false;
-          syncYtQualityStorage(lv.h);
-          const now = Date.now();
-          // لا نكرر setPlaybackQualityRange أثناء نفس التحميل حتى لا يتقطع MSE SourceBuffer
-          if (userClick || ytLastRangeId !== lv.id || now - ytLastSetAt >= 5000) {
-            ytLastRangeId = lv.id;
+          const usedMenu = (force || menuReady) && (userClick || now - ytMenuLastAt >= 5000) && ytMenuAttempts < 3 && (++ytMenuAttempts, ytSelectViaMenu(p, 0));
+          if (!usedMenu && (userClick || ytLastRangeId !== 'auto')) {
+            ytLastRangeId = 'auto';
             ytLastSetAt = now;
-            p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id);
-            p.setPlaybackQuality && p.setPlaybackQuality(lv.id);
+            p.setPlaybackQualityRange && p.setPlaybackQualityRange('tiny', 'highres');
           }
-          if (force) ytSelectViaMenu(p, lv.h);
+          return;
+        }
+        ytAutoWanted = false;
+        if (userClick || ytLastRangeId !== lv.id) syncYtQualityStorage(lv.h);
+        if (menuReady) {
+          if ((force || now - ytMenuLastAt >= 5000) && (userClick || ytMenuAttempts < 3)) {
+            ytMenuAttempts++;
+            ytSelectViaMenu(p, lv.h);
+          }
+        } else if (userClick || ytLastRangeId !== lv.id || now - ytLastSetAt >= 8000) {
+          ytLastRangeId = lv.id;
+          ytLastSetAt = now;
+          p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id);
+          p.setPlaybackQuality && p.setPlaybackQuality(lv.id);
         }
       } },
     { name: 'Bunny / MediaChrome',
@@ -619,10 +741,10 @@
       curMatch = Boolean(lv ? (c.h === lv.h && (!lv.b || !c.b || c.b === lv.b) && (!c.auto || d.a.name === 'YouTube')) : c.auto);
     } catch { /* لا شيء */ }
     if (curMatch) { appliedKey = key; return; }
-    // منع إغراق محوّلات إعادة التحميل أو DOM غير المستجيبة؛ أما محوّلات API (hls/dash/shaka/YouTube) فتواصل التثبيت إذا ارتدّت الجودة
+    // منع إغراق محوّلات إعادة التحميل أو DOM غير المستجيبة؛ أما محوّلات API فتواصل التثبيت إذا ارتدّت الجودة
     if (!force && (d.a.reloadsVideo || d.a.pinFallback) && key === appliedKey) return;
     if (!force && (d.a.reloadsVideo || d.a.pinFallback) && ++attempts > 3) return;
-    const useMenuForce = !!force || (d.a.name === 'YouTube' && Date.now() - ytMenuLastAt > 6000 && ++attempts <= 3);
+    const useMenuForce = !!force || (d.a.name === 'YouTube' && !ytMenuBusy && Date.now() - ytMenuLastAt >= 5000 && ytMenuAttempts < 3);
     try { d.a.set(d.p, lv, useMenuForce, !!force); appliedKey = key; } catch { /* المشغّل رفض الطلب */ }
   }
   function report() {

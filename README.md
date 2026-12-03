@@ -6,9 +6,16 @@ A Chrome (MV3) extension that gives you complete playback control (precision spe
 
 امتداد كروم متكامل للتحكم الاحترافي بفيديو أي منصة تعليمية (سرعة دقيقة `0.25–4×`، تضخيم صوت حتى `300%`، تبديل الجودة وتثبيت مسار HLS، تكرار جزء محدد `A-B Loop`، علامات زمنية بالثانية، ونافذة عائمة PiP) مع استخراج الترجمات والنصوص للكورسات **المشترك بها فقط** للمذاكرة الشخصية بالصيغ: SRT / VTT / TXT / Markdown للذكاء الاصطناعي. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 2.3.7
+## Current version: 2.3.8
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
+
+## v2.3.8
+
+- **Real Live Quality Switching on `elabakra.com` & 2026 `WEB_EMBEDDED_PLAYER` YouTube (`controls=0` + SABR) (`background/rules_engine.js`, `content/player_main.js`, `content/player_controls.js`)**:
+  - Added a targeted `declarativeNetRequest` `sub_frame` rule rewriting YouTube embed `controls=0` → `controls=1&subex_c0=1` so the player exposes its native settings controller even on `controls=0` embeds, while `subex_c0` hides the extra YouTube overlay buttons visually (`opacity: 0; pointer-events: none`) to keep custom site players (e.g., Elabakra Plyr) untouched.
+  - Added native menu automation for the 2026 YouTube embedded settings UI (`button.player-settings-icon` → `yt-list-item-view-model`) alongside legacy `.ytp-settings-button`, silently (`html.subex-yt-menu-busy`).
+  - Eliminated SABR / `MutationObserver` fighting loops: stops overwriting `yt-player-quality` and stops re-dispatching `subex-pc-cmd` on benign DOM mutations, and avoids calling `setPlaybackQualityRange` after menu selection so `SABR` never aborts switches back down to `144p`. Automatically applies saved quality cleanly once playback begins (`playing` / `onStateChange(1)`) and updates the panel immediately on `<video>` `resize`.
 
 ## v2.3.7
 

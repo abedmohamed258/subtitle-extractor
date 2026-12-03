@@ -1237,15 +1237,18 @@ test('course_harvest + universal_batch: حصّاد عام بلا كلمات جا
   }
 });
 
-test('CourseStudio v2.3.7: عدم كتم الصوت عند 100%، تثبيت جودة YouTube بلا حلقة MSE، ونزول نموذج CPU في Colab', () => {
+test('CourseStudio v2.3.8: عدم كتم الصوت عند 100%، ترقية controls=0 بـ DNR، قائمة YouTube الحديثة، ونزول نموذج CPU في Colab', () => {
   const pcSrc = readFileSync(path.join(ROOT, 'content/player_controls.js'), 'utf8');
   const pcvSrc = readFileSync(path.join(ROOT, 'ui/panel/player_controls_view.js'), 'utf8');
   const pmSrc = readFileSync(path.join(ROOT, 'content/player_main.js'), 'utf8');
+  const reSrc = readFileSync(path.join(ROOT, 'background/rules_engine.js'), 'utf8');
   const nbRaw = readFileSync(path.join(ROOT, 'colab/Whisper_T4_Subtitles.ipynb'), 'utf8');
   ok(!pcSrc.includes('.suspend()'), 'applyBoost لا يوقف AudioContext مطلقًا بعد الارتباط');
-  ok(pcSrc.includes('yt-player-quality') && pcSrc.includes('previousQuality') && pcSrc.includes('lastDispatchedQ'), 'يزرع yt-player-quality بالصيغة الحديثة ولا يعيد فرض الجودة عند تغيير السرعة/التضخيم');
+  ok(pcSrc.includes('yt-player-quality') && pcSrc.includes('previousQuality') && pcSrc.includes('lastDispatchedQ'), 'يزرع yt-player-quality بالصيغة الحديثة ولا يعيد فرض الجودة على طفرات DOM');
   ok(pcvSrc.includes('100% (عادي)') && !pcvSrc.includes("[1, 'إيقاف']"), 'زر التضخيم الافتراضي يعرض 100% (عادي)');
-  ok(pmSrc.includes('onPlaybackQualityChange') && !pmSrc.includes("addEventListener('onStateChange'") && !pmSrc.includes('p.seekTo('), 'YouTube لا يكرر setPlaybackQualityRange أو seekTo داخل BUFFERING لتفادي توقف الفيديو');
+  ok(pmSrc.includes('onPlaybackQualityChange') && !pmSrc.includes('p.seekTo(') && !pmSrc.includes('=== 3'), 'YouTube لا يكرر setPlaybackQualityRange أو seekTo داخل BUFFERING لتفادي توقف الفيديو');
+  ok(pmSrc.includes('player-settings-icon') && pmSrc.includes('yt-list-item-view-model') && pmSrc.includes('subex_c0'), 'يدعم قائمة إعدادات YouTube الحديثة 2026 مع إخفاء بصري للأدوات الزائدة عند subex_c0');
+  ok(reSrc.includes('subex_c0') && reSrc.includes('addOrReplaceParams'), 'يضيف قاعدة DNR لترقية controls=0 إلى controls=1&subex_c0=1 داخل إطارات YouTube');
   ok(nbRaw.includes("if DEVICE == 'cpu':") && nbRaw.includes("'small'"), 'نوتبوك Colab ينزّل النموذج تلقائيًا عند العمل على CPU بدون GPU');
 });
 

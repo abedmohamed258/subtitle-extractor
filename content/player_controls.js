@@ -199,10 +199,11 @@
   let lastDispatchedQ;
   function applyAll(forceSpeedAndQuality) {
     const e = effective();
-    syncPinnedQualityStorage(e.quality);
+    let hasNewVideo = false;
     for (const v of queryVideos()) {
       const firstTime = !hooked.has(v);
       hook(v);
+      if (firstTime) hasNewVideo = true;
       if (forceSpeedAndQuality || firstTime) applySpeed(v, !!forceSpeedAndQuality);
       applyBoost(v, e.boost);
     }
@@ -212,8 +213,11 @@
     }
     const nextQ = e.quality ?? null;
     const qChanged = nextQ !== lastDispatchedQ;
-    lastDispatchedQ = nextQ;
-    window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'quality', q: nextQ, force: Boolean(forceSpeedAndQuality && qChanged) }) }));
+    if (forceSpeedAndQuality || qChanged || hasNewVideo) {
+      lastDispatchedQ = nextQ;
+      syncPinnedQualityStorage(nextQ);
+      window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'quality', q: nextQ, force: Boolean(forceSpeedAndQuality) }) }));
+    }
   }
 
   const hooked = new WeakSet();
