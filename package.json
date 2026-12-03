@@ -1,6 +1,6 @@
 {
   "name": "subtitle-extractor",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": true,
   "type": "module",
   "description": "CourseStudio (formerly Subtitle Extractor) — Chrome MV3 extension for full video playback control (speed, 300% boost, quality pinning, A-B loop, timestamp bookmarks, PiP) and caption/transcript extraction across educational platforms.",

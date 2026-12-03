@@ -6,9 +6,15 @@ A Chrome (MV3) extension that gives you complete playback control (precision spe
 
 امتداد كروم متكامل للتحكم الاحترافي بفيديو أي منصة تعليمية (سرعة دقيقة `0.25–4×`، تضخيم صوت حتى `300%`، تبديل الجودة وتثبيت مسار HLS، تكرار جزء محدد `A-B Loop`، علامات زمنية بالثانية، ونافذة عائمة PiP) مع استخراج الترجمات والنصوص للكورسات **المشترك بها فقط** للمذاكرة الشخصية بالصيغ: SRT / VTT / TXT / Markdown للذكاء الاصطناعي. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 2.2.0
+## Current version: 2.2.1
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
+
+## v2.2.1
+
+- **Dark-Mode Pill Contrast Fix (`ui/shared/base.css`)**: Increased CSS specificity on `.seg.pills .seg-b[aria-pressed="true"]` so active speed, boost, and quality buttons render bright green (`var(--accent)`) with dark readable text instead of matching the dark card background.
+- **Full Multi-Quality Discovery (`content/player_main.js`, `content/main_world.js`)**: Stopped single-level adapters (e.g., 1-level `hls.js`) from hiding multi-level adapters (`Bunny/MediaChrome` or `hlsManifestLevels`), added nested `.hls` container unwrapping in `ancestorObjects`, replayed stored unpinned master M3U8 manifests on `subex-rescan`, and preserved raw unpinned manifests on pinned XHR responses.
+- **Instant Bail on Non-Subtitle HLS & Fast Ibn Al-Azhar Course Batch (`background/extraction_levels.js`, `background/ibn_batch.js`)**: `cuesFromSubtitlePlaylist` reuses cached playlist text, rejects binary media segments (including extensionless `chunk_*`), checks only segment `0` first before downloading remaining chunks, tightens subtitle candidate fetch timeouts (`7–8s`, `0` retries), and speeds up `runIbnBatch` with direct HTML player detection (`detectPlayerFast`) before falling back to tabs.
 
 ## v2.2.0
 
