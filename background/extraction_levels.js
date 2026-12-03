@@ -28,9 +28,13 @@ function prioritizeCandidates(cands, chosen) {
 
 async function cuesFromSubtitlePlaylist(playlistUrl, allowedOrigins) {
   const plRes = await fetchText(playlistUrl, { allowedOrigins });
+  if (/^#EXT-X-MAP:/im.test(plRes.text)) return [];
   const pl = parseM3u8(plRes.text, playlistUrl);
   const segments = (pl.segments || []).slice(0, LIMITS.HLS_MAX_SEGMENTS);
   if (!segments.length) return parseSubtitle(plRes.text, playlistUrl);
+  // منع جلب مئات/آلاف مقاطع الفيديو الثنائية (.ts/.m4s/.mp4) باعتبارها ترجمة
+  const isMediaSeg = (uri) => /\.(ts|m4s|mp4|m4a|aac|cmfv|cmfa|key|bin)(\?|#|$)/i.test(String(uri || ''));
+  if (segments.slice(0, 3).some((s) => isMediaSeg(s.uri))) return [];
 
   const cueArrays = [];
   let failed = 0;
@@ -101,7 +105,8 @@ async function runHlsSubs(ctx, allowedOrigins) {
       const masterText = ctx.store.getBody(ctx.tabId, cand.id) || (await fetchText(cand.url, { allowedOrigins })).text;
       const manifest = parseM3u8(masterText, cand.url);
       if (manifest.drm === 'drm') continue;
-      if (manifest.type === 'master' && manifest.subtitleTracks.length) {
+      if (manifest.type === 'master') {
+        if (!manifest.subtitleTracks.length) continue;
         const tracks = [];
         for (const st of manifest.subtitleTracks.slice(0, 6)) {
           if (!st.uri) continue;
@@ -111,6 +116,7 @@ async function runHlsSubs(ctx, allowedOrigins) {
           } catch { /* مسار ترجمة فاشل */ }
         }
         if (tracks.length) return { cues: tracks[0].cues, tracks, meta: { count: tracks.length } };
+        continue;
       }
       const direct = await cuesFromSubtitlePlaylist(cand.url, allowedOrigins);
       if (direct.length) return { cues: direct, tracks: [{ lang: '', label: 'HLS', cues: direct }], meta: {} };
