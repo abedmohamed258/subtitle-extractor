@@ -78,26 +78,6 @@ main > .sec > .sec-head { margin-bottom: 8px; }
 #page-card .status-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 #page-card #platform-note { margin-top: 6px; }
 
-/* بطاقة النموذج المقترح */
-.model-card {
-  background: var(--accent-soft);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
-  margin: 8px 0;
-}
-
-/* خطوات Colab */
-ol.steps {
-  margin: 0;
-  padding-inline-start: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 12px;
-}
-ol.steps li::marker { color: var(--accent); font-weight: 600; }
-
 /* أشرطة مسارات اللغة: تبويبات مسطحة لا حبوب */
 #track-pills { gap: 6px; }
 .track-pill {
@@ -173,6 +153,7 @@ ol.steps li::marker { color: var(--accent); font-weight: 600; }
 .grade-pill { border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: var(--radius-xs); padding: 2px 7px; font-size: 11px; font-weight: 600; cursor: pointer; font-family: inherit; }
 .grade-pill:hover { border-color: var(--border-strong); color: var(--text); }
 .grade-pill.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+[data-theme="dark"] .grade-pill.active { color: #08120d; }
 .course-list { max-height: 190px; overflow: auto; border-top: 1px solid var(--border); }
 .course-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
 .course-row .c-grade { font-family: var(--mono); font-size: 10px; color: var(--faint); border: 1px solid var(--border); border-radius: var(--radius-xs); padding: 0 4px; flex: none; }

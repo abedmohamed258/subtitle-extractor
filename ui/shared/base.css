@@ -331,7 +331,7 @@ b, strong { font-weight: 600; }
 .cmd-box .btn-copy {
   position: absolute;
   top: 5px;
-  left: 5px;
+  right: 5px;
   opacity: 0.75;
 }
 .cmd-box:hover .btn-copy { opacity: 1; }
@@ -402,6 +402,7 @@ b, strong { font-weight: 600; }
   animation: subex-toast-in 0.22s ease;
 }
 .toast.ok { border-inline-start: 3px solid var(--ok); }
+.toast.warn { border-inline-start: 3px solid var(--warn); }
 .toast.err { border-inline-start: 3px solid var(--danger); }
 @keyframes subex-toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
@@ -519,6 +520,7 @@ input[type="checkbox"] {
 input[type="checkbox"]::after { content: ""; width: 9px; height: 4px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px,-1px); opacity: 0; }
 input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
 input[type="checkbox"]:checked::after { opacity: 1; }
+[data-theme="dark"] input[type="checkbox"]::after { border-color: #08120d; }
 input[type="checkbox"]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 .pc-fine { display: flex; align-items: center; gap: 10px; margin-top: 8px; direction: ltr; }
@@ -542,7 +544,7 @@ details.alts { margin-top: 6px; border: 0; border-radius: 0; }
 details.alts > summary { cursor: pointer; padding: 4px 0; font-size: 11px; color: var(--faint); font-weight: 600; list-style: none; }
 details.alts > summary::-webkit-details-marker { display: none; }
 details.alts[open] > summary { color: var(--muted); }
-.alt-row { padding: 8px 0 8px 10px; border-top: 1px solid var(--border); }
+.alt-row { padding: 8px 0; padding-inline-start: 10px; border-top: 1px solid var(--border); }
 .alt-row:last-child { border-bottom: 0; }
 details.alts > .cand { margin: 0; }
 
