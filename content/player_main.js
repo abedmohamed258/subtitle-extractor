@@ -184,21 +184,27 @@
     } catch { /* لا شيء */ }
   });
 
-  /* مساعد تبديل وتثبيت جودة YouTube الحقيقي (يدعم embedded controls=0 مثل العباقرة، مع yt-player-quality وربط أحداث المشغّل) */
+  /* مساعد تبديل وتثبيت جودة YouTube الحقيقي (يدعم embedded controls=0 مثل العباقرة بدون تكرار يقطع MSE) */
   let ytMenuBusy = false;
   let ytMenuLastAt = 0;
+  let ytLastSetAt = 0;
+  let ytLastRangeId = '';
   let ytAutoWanted = false;
   function syncYtQualityStorage(qHeight) {
     try {
       if (!/(?:^|\.)youtube(?:-nocookie)?\.com$/i.test(location.hostname)) return;
       if (qHeight > 0) {
-        const now = Date.now();
         localStorage.setItem('subex_yt_q', String(qHeight));
-        localStorage.setItem('yt-player-quality', JSON.stringify({
-          data: JSON.stringify({ quality: qHeight, previousQuality: qHeight }),
-          expiration: now + 30 * 86400 * 1000,
-          creation: now,
-        }));
+        let curQ = 0;
+        try { curQ = Number(JSON.parse(JSON.parse(localStorage.getItem('yt-player-quality') || '{}').data || '{}').quality) || 0; } catch { /* لا شيء */ }
+        if (curQ !== qHeight) {
+          const now = Date.now();
+          localStorage.setItem('yt-player-quality', JSON.stringify({
+            data: JSON.stringify({ quality: qHeight, previousQuality: qHeight }),
+            expiration: now + 30 * 86400 * 1000,
+            creation: now,
+          }));
+        }
       } else {
         localStorage.removeItem('subex_yt_q');
       }
@@ -207,28 +213,27 @@
   function hookYtEvents(p) {
     if (!p || p.__subexYtHooked || typeof p.addEventListener !== 'function') return;
     p.__subexYtHooked = true;
-    const reApplyYt = () => {
-      try {
-        if (wanted == null || wanted === 'auto') { report(); return; }
-        const lv = pickLevel(
-          (p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : []).filter((q) => YT[q]).map((q) => ({ id: q, h: YT[q] })),
-          wanted
-        );
-        if (!lv) return;
-        syncYtQualityStorage(lv.h);
-        const curH = YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0;
-        if (curH !== lv.h) {
-          p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id);
-          p.setPlaybackQuality && p.setPlaybackQuality(lv.id);
-        }
-        setTimeout(() => { try { report(); } catch { /* لا شيء */ } }, 150);
-      } catch { /* لا شيء */ }
-    };
-    try { p.addEventListener('onPlaybackQualityChange', reApplyYt); } catch { /* لا شيء */ }
+    // لا نربط BUFFERING (3) حتى لا نُحدث حلقة تقطيع MSE؛ نراقب فقط تراجع الجودة الفعلي
     try {
-      p.addEventListener('onStateChange', (ev) => {
-        const st = typeof ev === 'number' ? ev : ev?.data;
-        if (st === 1 || st === 3 || st === 5) reApplyYt();
+      p.addEventListener('onPlaybackQualityChange', () => {
+        try {
+          if (wanted == null || wanted === 'auto') { report(); return; }
+          const lv = pickLevel(
+            (p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : []).filter((q) => YT[q]).map((q) => ({ id: q, h: YT[q] })),
+            wanted
+          );
+          if (!lv) return;
+          syncYtQualityStorage(lv.h);
+          const apiH = YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0;
+          const vh = (primaryVideo() && primaryVideo().videoHeight) || 0;
+          if (apiH !== lv.h && vh !== lv.h && Date.now() - ytLastSetAt >= 3500) {
+            ytLastSetAt = Date.now();
+            ytLastRangeId = lv.id;
+            p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id);
+            p.setPlaybackQuality && p.setPlaybackQuality(lv.id);
+          }
+          setTimeout(() => { try { report(); } catch { /* لا شيء */ } }, 150);
+        } catch { /* لا شيء */ }
       });
     } catch { /* لا شيء */ }
   }
@@ -431,11 +436,18 @@
     { name: 'YouTube',
       find: () => { const p = document.getElementById('movie_player'); if (p && typeof p.getAvailableQualityLevels === 'function') { hookYtEvents(p); return p; } return null; },
       levels: (p) => (p.getAvailableQualityLevels() || []).filter((q) => YT[q]).map((q) => ({ id: q, h: YT[q] })),
-      cur: (p) => ({ h: YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0, auto: ytAutoWanted }),
+      cur: (p) => {
+        const v = primaryVideo();
+        const vh = (v && v.videoHeight) || 0;
+        const apiH = YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0;
+        return { h: vh || apiH, apiH, auto: ytAutoWanted };
+      },
       set: (p, lv, force, userClick) => {
         hookYtEvents(p);
         if (!lv) {
           ytAutoWanted = true;
+          ytLastRangeId = '';
+          ytLastSetAt = Date.now();
           syncYtQualityStorage(0);
           try { localStorage.removeItem('yt-player-quality'); } catch { /* لا شيء */ }
           p.setPlaybackQualityRange && p.setPlaybackQualityRange('tiny', 'highres');
@@ -443,19 +455,15 @@
         } else {
           ytAutoWanted = false;
           syncYtQualityStorage(lv.h);
-          p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id);
-          p.setPlaybackQuality && p.setPlaybackQuality(lv.id);
-          if (force) {
-            const openedMenu = ytSelectViaMenu(p, lv.h);
-            // في embeds بدون ترس تحكم (controls=0 مثل العباقرة): عند اختيار المستخدم جودة أعلى مباشرة أعد مزامنة الزمن لجلبها فورًا
-            if (userClick && !openedMenu && typeof p.getCurrentTime === 'function' && typeof p.seekTo === 'function') {
-              const curH = YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0;
-              const curT = p.getCurrentTime();
-              if (curH && curH !== lv.h && Number.isFinite(curT) && curT > 0.5) {
-                try { p.seekTo(curT, true); } catch { /* لا شيء */ }
-              }
-            }
+          const now = Date.now();
+          // لا نكرر setPlaybackQualityRange أثناء نفس التحميل حتى لا يتقطع MSE SourceBuffer
+          if (userClick || ytLastRangeId !== lv.id || now - ytLastSetAt >= 5000) {
+            ytLastRangeId = lv.id;
+            ytLastSetAt = now;
+            p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id);
+            p.setPlaybackQuality && p.setPlaybackQuality(lv.id);
           }
+          if (force) ytSelectViaMenu(p, lv.h);
         }
       } },
     { name: 'Bunny / MediaChrome',

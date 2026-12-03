@@ -153,13 +153,17 @@
     if (!IS_YT_ORIGIN) return;
     try {
       if (qNum > 0) {
-        const now = Date.now();
         localStorage.setItem('subex_yt_q', String(qNum));
-        localStorage.setItem('yt-player-quality', JSON.stringify({
-          data: JSON.stringify({ quality: qNum, previousQuality: qNum }),
-          expiration: now + 30 * 86400 * 1000,
-          creation: now,
-        }));
+        let curQ = 0;
+        try { curQ = Number(JSON.parse(JSON.parse(localStorage.getItem('yt-player-quality') || '{}').data || '{}').quality) || 0; } catch { /* لا شيء */ }
+        if (curQ !== qNum) {
+          const now = Date.now();
+          localStorage.setItem('yt-player-quality', JSON.stringify({
+            data: JSON.stringify({ quality: qNum, previousQuality: qNum }),
+            expiration: now + 30 * 86400 * 1000,
+            creation: now,
+          }));
+        }
       } else {
         localStorage.removeItem('subex_yt_q');
       }
@@ -192,6 +196,7 @@
     } catch { /* لا شيء */ }
   }
 
+  let lastDispatchedQ;
   function applyAll(forceSpeedAndQuality) {
     const e = effective();
     syncPinnedQualityStorage(e.quality);
@@ -205,7 +210,10 @@
       const sp = clamp(Number(e.speed) || 1, SPEED_MIN, SPEED_MAX);
       window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'speed', speed: sp, force: true }) }));
     }
-    window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'quality', q: e.quality ?? null, force: !!forceSpeedAndQuality }) }));
+    const nextQ = e.quality ?? null;
+    const qChanged = nextQ !== lastDispatchedQ;
+    lastDispatchedQ = nextQ;
+    window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'quality', q: nextQ, force: Boolean(forceSpeedAndQuality && qChanged) }) }));
   }
 
   const hooked = new WeakSet();

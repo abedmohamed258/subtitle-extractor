@@ -1237,15 +1237,15 @@ test('course_harvest + universal_batch: حصّاد عام بلا كلمات جا
   }
 });
 
-test('CourseStudio v2.3.6: عدم كتم الصوت عند 100%، تثبيت جودة YouTube، ونزول نموذج CPU في Colab', () => {
+test('CourseStudio v2.3.7: عدم كتم الصوت عند 100%، تثبيت جودة YouTube بلا حلقة MSE، ونزول نموذج CPU في Colab', () => {
   const pcSrc = readFileSync(path.join(ROOT, 'content/player_controls.js'), 'utf8');
   const pcvSrc = readFileSync(path.join(ROOT, 'ui/panel/player_controls_view.js'), 'utf8');
   const pmSrc = readFileSync(path.join(ROOT, 'content/player_main.js'), 'utf8');
   const nbRaw = readFileSync(path.join(ROOT, 'colab/Whisper_T4_Subtitles.ipynb'), 'utf8');
   ok(!pcSrc.includes('.suspend()'), 'applyBoost لا يوقف AudioContext مطلقًا بعد الارتباط');
-  ok(pcSrc.includes('yt-player-quality') && pcSrc.includes('previousQuality'), 'يزرع yt-player-quality بالصيغة الحديثة عند document_start');
+  ok(pcSrc.includes('yt-player-quality') && pcSrc.includes('previousQuality') && pcSrc.includes('lastDispatchedQ'), 'يزرع yt-player-quality بالصيغة الحديثة ولا يعيد فرض الجودة عند تغيير السرعة/التضخيم');
   ok(pcvSrc.includes('100% (عادي)') && !pcvSrc.includes("[1, 'إيقاف']"), 'زر التضخيم الافتراضي يعرض 100% (عادي)');
-  ok(pmSrc.includes('onPlaybackQualityChange') && pmSrc.includes('curMatch'), 'YouTube يربط أحداث الجودة ويعيد فرضها إذا ارتدت');
+  ok(pmSrc.includes('onPlaybackQualityChange') && !pmSrc.includes("addEventListener('onStateChange'") && !pmSrc.includes('p.seekTo('), 'YouTube لا يكرر setPlaybackQualityRange أو seekTo داخل BUFFERING لتفادي توقف الفيديو');
   ok(nbRaw.includes("if DEVICE == 'cpu':") && nbRaw.includes("'small'"), 'نوتبوك Colab ينزّل النموذج تلقائيًا عند العمل على CPU بدون GPU');
 });
 
