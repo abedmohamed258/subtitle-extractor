@@ -159,12 +159,12 @@
         <span class="tiny faint">YouTube · تشخيص · تفريغ صوتي</span>
         <svg class="chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
       </summary>
-    <!-- قوائم تشغيل YouTube -->
+    <!-- سحب ترجمات أي كورس أو قائمة تشغيل -->
     <section class="card" id="ytb-card">
-      <div class="card-title">قائمة تشغيل أو كورس كامل (ترجماته فقط)</div>
-      <div class="tiny muted">ألصق رابط قائمة تشغيل من YouTube أو رابط كورس مدعوم وأنت مسجّل دخولك فيه. يسحب الترجمة المتاحة لكل فيديو بجلسة متصفحك ويصدّر ملف Markdown واحد. حتى 100 فيديو.</div>
+      <div class="card-title">سحب كورس كامل أو قائمة تشغيل (كل المنصات)</div>
+      <div class="tiny muted">يعمل مع أي منصة تعليمية أو قائمة YouTube بجلستك الحالية: يوسّع أقسام الصفحة هيكليًا، يفحص الدروس، ويسحب أي ترجمات متاحة (VTT / SRT / JSON / YouTube) في ملف Markdown موحّد حتى 100 درس. اتركه فارغًا لاستخدام الصفحة الحالية.</div>
       <div class="row" style="gap:8px;margin-top:8px">
-        <input id="ytb-url" type="url" dir="auto" placeholder="الصق الرابط هنا" style="flex:1;min-width:0" />
+        <input id="ytb-url" type="url" dir="auto" placeholder="رابط الكورس (أو اتركه فارغًا للصفحة الحالية)" style="flex:1;min-width:0" />
         <button type="button" class="btn btn-primary btn-sm" id="btn-ytb-start">ابدأ</button>
       </div>
       <div id="ytb-progress" class="hidden" style="margin-top:8px">
@@ -296,7 +296,7 @@
       <span class="dot-sep">·</span>
       <span>لا يرسل أي بيانات لأي خادم</span>
       <span class="dot-sep">·</span>
-      <span class="mono">v<span id="app-ver">2.2.2</span></span>
+      <span class="mono">v<span id="app-ver">2.3.0</span></span>
     </div>
   </main>
 

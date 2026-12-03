@@ -6,9 +6,16 @@ A Chrome (MV3) extension that gives you complete playback control (precision spe
 
 امتداد كروم متكامل للتحكم الاحترافي بفيديو أي منصة تعليمية (سرعة دقيقة `0.25–4×`، تضخيم صوت حتى `300%`، تبديل الجودة وتثبيت مسار HLS، تكرار جزء محدد `A-B Loop`، علامات زمنية بالثانية، ونافذة عائمة PiP) مع استخراج الترجمات والنصوص للكورسات **المشترك بها فقط** للمذاكرة الشخصية بالصيغ: SRT / VTT / TXT / Markdown للذكاء الاصطناعي. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 2.2.2
+## Current version: 2.3.0
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
+
+## v2.3.0
+
+- **Universal Course Harvester & Batch Subtitle Extractor (`core/course_harvest.js`, `background/universal_batch.js`, `background/handlers/batch.js`)**:
+  - Replaced hardcoded keyword/domain batch restrictions with structural accordion & `<details>` expansion (`expandAndCollectCourseInPage`) + dominant URL path clustering, working automatically across arbitrary platforms (e.g., Lotfy Zahran, Fares Amer, Khaled Sabry, Mohamed Salah, Ibn Al-Azhar, WordPress/Next.js/React portals).
+  - Extracts subtitles per lesson via fast HTML probing (`fetchYtCaptions` / direct `.vtt`/`.srt`) with an automatic live-tab sniffer fallback (`waitForSniffedCaptions` + `runExtraction`) for XHR/JSON/WebVTT/HLS players.
+  - Added live-tab `sourceTabId` reuse for SPA sessions and non-blaming SPA messaging.
 
 ## v2.2.2
 
