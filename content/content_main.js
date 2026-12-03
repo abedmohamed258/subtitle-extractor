@@ -205,12 +205,14 @@
           const hostSrc = host && (t_attr(host, 'content-src') || t_attr(host, 'src'));
           if (hostSrc && /\.(m3u8|mpd|mp4|webm|mkv)/i.test(hostSrc)) vSrc = hostSrc;
         }
+        const rectW = Math.round((v.getBoundingClientRect && v.getBoundingClientRect().width) || 0);
+        const visW = v.videoWidth || (v.hasAttribute('controls') && rectW >= 240 ? rectW : 0);
         videos.push({
           src: vSrc,
           poster: t_attr(v, 'poster'),
           duration: isFinite(v.duration) ? v.duration : 0,
-          width: v.videoWidth || 0,
-          height: v.videoHeight || 0,
+          width: visW,
+          height: v.videoHeight || Math.round((v.getBoundingClientRect && v.getBoundingClientRect().height) || 0),
           tracks,
         });
       }
@@ -269,7 +271,37 @@
     }
   }
 
-  const sendDom = () => send({ type: 'dom', report: collectDom() });
+  const fmtVttTs = (s) => {
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = (s % 60).toFixed(3).padStart(6, '0');
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + x;
+  };
+  const seenTextTracks = new Set();
+  const scanVideoTextTracks = () => {
+    try {
+      for (const v of queryDeep('video')) {
+        const tagTracks = [...v.querySelectorAll('track')];
+        let i = 0;
+        for (const tr of v.textTracks || []) {
+          i++;
+          if (tr.kind !== 'subtitles' && tr.kind !== 'captions') continue;
+          if (tagTracks.some((el) => el.track === tr && el.src)) continue;
+          const cues = tr.cues ? [...tr.cues] : [];
+          if (!cues.length) continue;
+          const key = (tr.language || i) + ':' + (tr.label || '') + ':' + cues.length;
+          if (seenTextTracks.has(key)) continue;
+          seenTextTracks.add(key);
+          const body = 'WEBVTT\n\n' + cues.map((c) => fmtVttTs(c.startTime) + ' --> ' + fmtVttTs(c.endTime) + '\n' + String(c.text || '').trim()).join('\n\n') + '\n';
+          buf.push({ kind: 'fetch', url: location.origin + '/__textTrack/' + encodeURIComponent(tr.language || 'und') + '.' + i + '.vtt', status: 200, ct: 'text/vtt', body });
+          scheduleFlush();
+        }
+      }
+    } catch { /* لا شيء */ }
+  };
+
+  const sendDom = () => {
+    scanVideoTextTracks();
+    send({ type: 'dom', report: collectDom() });
+  };
 
   let domTimer = null;
   const scheduleDom = () => {
@@ -682,7 +714,7 @@
     const videoCount = info.videoCount || 0;
     const drmBlocked = !!info.drmBlocked;
     const hasRealPlayer = info.hasRealPlayer !== false;
-    const mode = count > 0 ? 'captions' : drmBlocked ? 'drm' : (videoCount > 0 && hasRealPlayer) ? 'video' : null;
+    const mode = count > 0 ? 'captions' : drmBlocked ? 'drm' : ((videoCount > 0 || info.hasRealPlayer === true) && hasRealPlayer) ? 'video' : null;
     if (!mode || (panelFrame && panelFrame.isConnected)) return;
     if (mode !== 'captions' && lastBubbleMode === 'noCaps' && bubbleEl && bubbleEl.isConnected) return;
     if (count > 0) lastBubbleCount = count;

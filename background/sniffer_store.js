@@ -203,7 +203,7 @@ export function setDom(tabId, report) {
   for (const v of report.videos || []) {
     const src = v.src || '';
     const vTracks = Array.isArray(v.tracks) ? v.tracks : [];
-    if (!src && !vTracks.length) continue;
+    if (!src && !vTracks.length && !(v.width >= 240)) continue;
     const existing = t.domVideos.find((x) => (x.src || '') === src && (x.frameUrl || '') === frameUrl);
     if (!existing) {
       t.domVideos.push({ ...v, src, tracks: vTracks.slice(), frameUrl });

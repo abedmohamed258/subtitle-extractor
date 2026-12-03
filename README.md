@@ -6,9 +6,19 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 2.0.0
+## Current version: 2.1.0
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
+
+## v2.1.0
+
+- **Universal Quality Switching & Locked-Player Pinning (`content/player_main.js`, `content/main_world.js`, `core/classify.js`)**:
+  - Intercepted global constructors at `document_start` (`Hls.prototype.attachMedia`, `Plyr`, `shaka.Player.prototype.load`, `dashjs.MediaPlayer`) so closure-scoped player instances without `window.hls`/`window.player` expose live quality controls.
+  - Added YouTube settings-gear menu fallback switching alongside `setPlaybackQualityRange`, Bunny/MediaChrome `videoRenditions` API support, Video.js resolution menu fallback, and HTML5 multi-`<source>` switching.
+  - Added `HLS (تثبيت المسار)` variant discovery & `#EXT-X-STREAM-INF` master playlist pinning (`pinM3u8Variant` / `subex_hls_q`) with 1-click frame reload (`#pc-pin-apply`) so even opaque bundled HLS players (where site quality buttons fail) lock onto the chosen resolution cleanly.
+- **Extra Student Utilities & Universal Captions (`content/content_main.js`, `content/player_controls.js`, `ui/panel/`)**:
+  - Universal `video.textTracks` capture across all frames and Shadow DOMs (catches programmatic `addTextTrack` cues on any site).
+  - Highlighted active playing video in a clean Hero Card (`▶ الفيديو الحالي · ترجمة جاهزة`), filtered YouTube recommended links (`SUGGESTED01` etc.), collapsed page lesson links, added horizontal LTR pill speed/quality bars, Picture-in-Picture (`#pc-pip`), plain-text transcript copy (`#btn-copy-plain`), and fixed `ibn` batch progress routing.
 
 **What it does now**
 - **Universal Platform Support**: Works out of the box across **any** educational platform or video player on `http`/`https` (e.g., Lotfy Zahran, Khaled Sabry, Mohamed Salah, LearnDash, WordPress, custom portals, YouTube, Vimeo, Bunny Stream) — no hardcoded domain whitelist limits.

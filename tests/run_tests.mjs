@@ -838,6 +838,25 @@ test('isSupportedPageUrl: أي صفحة http/https صالحة ويرفض صفح�
   ok(!isSupportedPageUrl('not-a-url'));
 });
 
+test('pinM3u8Variant: يثبّت الدقة المطلوبة ويحفظ مسارات الصوت والترجمة', () => {
+  const m3u8 = [
+    '#EXTM3U',
+    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Default",URI="aud.m3u8"',
+    '#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1920x1080',
+    '1080p/index.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=1280x720',
+    '720p/index.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=640x360',
+    '360p/index.m3u8',
+  ].join('\n');
+  const pinned720 = cls.pinM3u8Variant(m3u8, 720);
+  ok(pinned720.includes('#EXT-X-MEDIA:TYPE=AUDIO'), 'يحفظ مسارات الصوت');
+  ok(pinned720.includes('720p/index.m3u8'), 'يثبت 720p');
+  ok(!pinned720.includes('1080p/index.m3u8') && !pinned720.includes('360p/index.m3u8'), 'يزيل الدقات الأخرى');
+  eq(cls.pinM3u8Variant(m3u8, 0), m3u8, 'عند 0 يرجع القائمة كاملة');
+  eq(cls.pinM3u8Variant(m3u8, 'auto'), m3u8, 'عند auto يرجع القائمة كاملة');
+});
+
 const ldMod = await import(path.join(ROOT, 'core/learndash.js'));
 test('parseProfileCourses: يوسم الدورات بـ fromProfile وmimeForFilename يدعم ass', () => {
   const cs = ldMod.parseProfileCourses('<a href="/courses/math-1/">شوف الكورس</a>', 'https://mrmohamedatef.com');

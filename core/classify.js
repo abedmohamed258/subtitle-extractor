@@ -202,3 +202,48 @@ export function drmVendorOf(url) {
   }
   return null;
 }
+
+/**
+ * تثبيت دقة محددة داخل قائمة HLS رئيسية (#EXT-X-STREAM-INF) للمشغّلات المقفلة:
+ * يُبقي الترويسات ومسارات الصوت والترجمة (#EXT-X-MEDIA)، ويُبقي مسار الفيديو الأقرب للدقة المطلوبة فقط.
+ */
+export function pinM3u8Variant(text, targetHeight) {
+  const th = Number(targetHeight);
+  if (!text || !Number.isFinite(th) || th <= 0 || !/#EXT-X-STREAM-INF:/i.test(text)) return text;
+  const lines = String(text).split(/\r?\n/);
+  const keptHead = [];
+  const variants = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^#EXT-X-STREAM-INF:/i.test(line)) {
+      let uri = '';
+      let j = i + 1;
+      while (j < lines.length) {
+        const next = lines[j].trim();
+        if (next && !next.startsWith('#')) { uri = lines[j]; break; }
+        j++;
+      }
+      if (uri) {
+        const mRes = /RESOLUTION=\d+x(\d+)/i.exec(line);
+        const mBw = /BANDWIDTH=(\d+)/i.exec(line);
+        variants.push({
+          inf: line,
+          uri,
+          h: mRes ? Number(mRes[1]) : 0,
+          bw: mBw ? Number(mBw[1]) : 0,
+        });
+        i = j;
+        continue;
+      }
+    }
+    keptHead.push(line);
+  }
+  if (variants.length <= 1) return text;
+  const withH = variants.filter((v) => v.h > 0);
+  if (!withH.length) return text;
+  const exact = withH.filter((v) => v.h === th).sort((a, b) => b.bw - a.bw)[0];
+  const below = withH.filter((v) => v.h <= th).sort((a, b) => b.h - a.h || b.bw - a.bw)[0];
+  const lowest = withH.slice().sort((a, b) => a.h - b.h || a.bw - b.bw)[0];
+  const picked = exact || below || lowest;
+  return [...keptHead, picked.inf, picked.uri].join('\n');
+}

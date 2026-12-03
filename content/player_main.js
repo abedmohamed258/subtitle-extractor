@@ -77,6 +77,161 @@
     return best;
   }
 
+  /* ---------- التقاط نسخ المشغّلات المخبأة داخل الوحدات (document_start) ---------- */
+  const captured = { hls: [], dash: [], shaka: [], plyr: [] };
+  const pushCap = (arr, o) => {
+    if (o && typeof o === 'object' && !arr.includes(o)) {
+      arr.push(o);
+      if (arr.length > 12) arr.shift();
+    }
+  };
+  const onGlobalReady = (name, init) => {
+    try {
+      if (window[name]) { init(window[name]); return; }
+      const desc = Object.getOwnPropertyDescriptor(window, name);
+      if (desc && !desc.configurable) return;
+      let store;
+      Object.defineProperty(window, name, {
+        configurable: true,
+        enumerable: true,
+        get: () => store,
+        set: (v) => {
+          store = v;
+          try { if (v) store = init(v) || v; } catch { /* لا شيء */ }
+        },
+      });
+    } catch { /* لا شيء */ }
+  };
+  onGlobalReady('Hls', (H) => {
+    if (typeof H !== 'function' || H.__subexW) return H;
+    const P = H.prototype;
+    if (P && typeof P.attachMedia === 'function' && !P.__subexW) {
+      P.__subexW = true;
+      const orig = P.attachMedia;
+      P.attachMedia = function (...args) { pushCap(captured.hls, this); return orig.apply(this, args); };
+    }
+    const wrapped = new Proxy(H, {
+      construct(target, args, newT) {
+        const inst = Reflect.construct(target, args, newT);
+        pushCap(captured.hls, inst);
+        return inst;
+      },
+    });
+    wrapped.__subexW = true;
+    return wrapped;
+  });
+  onGlobalReady('shaka', (S) => {
+    const P = S && S.Player && S.Player.prototype;
+    if (P && typeof P.load === 'function' && !P.__subexW) {
+      P.__subexW = true;
+      const orig = P.load;
+      P.load = function (...args) { pushCap(captured.shaka, this); return orig.apply(this, args); };
+    }
+    return S;
+  });
+  onGlobalReady('dashjs', (D) => {
+    const fn = D && D.MediaPlayer;
+    if (typeof fn === 'function' && !D.__subexW) {
+      D.__subexW = true;
+      D.MediaPlayer = function (...args) {
+        const inst = fn.apply(this, args);
+        pushCap(captured.dash, inst);
+        return inst;
+      };
+      Object.assign(D.MediaPlayer, fn);
+    }
+    return D;
+  });
+  onGlobalReady('Plyr', (Pl) => {
+    if (typeof Pl === 'function' && !Pl.__subexW) {
+      const wrapped = new Proxy(Pl, {
+        construct(target, args, newT) {
+          const inst = Reflect.construct(target, args, newT);
+          pushCap(captured.plyr, inst);
+          return inst;
+        },
+      });
+      wrapped.__subexW = true;
+      return wrapped;
+    }
+    return Pl;
+  });
+
+  /* قائمة بديلة من main_world لقوائم HLS الرئيسية (#EXT-X-STREAM-INF) */
+  let hlsManifestLevels = [];
+  window.addEventListener('subex-hls-manifest', (ev) => {
+    try {
+      const d = JSON.parse(ev.detail || '{}');
+      const lines = String(d.body || '').split(/\r?\n/);
+      const out = [];
+      for (let i = 0; i < lines.length; i++) {
+        if (!/^#EXT-X-STREAM-INF:/i.test(lines[i])) continue;
+        const mRes = /RESOLUTION=\d+x(\d+)/i.exec(lines[i]);
+        const mBw = /BANDWIDTH=(\d+)/i.exec(lines[i]);
+        const h = mRes ? Number(mRes[1]) : 0;
+        const b = mBw ? Number(mBw[1]) : 0;
+        if (h > 0 && !out.some((x) => x.h === h && x.b === b)) out.push({ id: h, h, b });
+      }
+      if (out.length > 1) {
+        hlsManifestLevels = out;
+        setTimeout(() => { try { report(); } catch { /* لا شيء */ } }, 120);
+      }
+    } catch { /* لا شيء */ }
+  });
+
+  /* مساعد تبديل الجودة الحقيقي داخل قائمة تروس YouTube (إذا تجاهل setPlaybackQualityRange) */
+  let ytMenuBusy = false;
+  function ytSelectViaMenu(p, targetH) {
+    if (ytMenuBusy || !p || typeof p.querySelector !== 'function') return false;
+    const gear = p.querySelector('.ytp-settings-button');
+    if (!gear) return false;
+    ytMenuBusy = true;
+    const menu = p.querySelector('.ytp-settings-menu');
+    const prevOp = menu ? menu.style.opacity : '';
+    const restore = () => {
+      try {
+        if (menu) {
+          menu.style.opacity = prevOp;
+          if (menu.style.display !== 'none' && gear.getAttribute('aria-expanded') === 'true') gear.click();
+        }
+      } catch { /* لا شيء */ }
+      ytMenuBusy = false;
+    };
+    try {
+      if (menu) menu.style.opacity = '0';
+      if (gear.getAttribute('aria-expanded') !== 'true') gear.click();
+      setTimeout(() => {
+        try {
+          const rows = [...p.querySelectorAll('.ytp-settings-menu .ytp-menuitem')];
+          const qRow = rows.find((r) => /quality|الجودة|דقه|^\d{3,4}p/i.test(r.textContent || ''));
+          if (!qRow) { restore(); return; }
+          qRow.click();
+          setTimeout(() => {
+            try {
+              const opts = [...p.querySelectorAll('.ytp-quality-menu .ytp-menuitem, .ytp-settings-menu .ytp-menuitem')];
+              let pick = null;
+              if (!targetH) {
+                pick = opts.find((el) => /auto|تلقائي/i.test(el.textContent || ''));
+              } else {
+                const parsed = opts
+                  .map((el) => ({ el, h: num((el.textContent || '').match(/(\d{3,4})p/i)?.[1]) }))
+                  .filter((x) => x.h > 0);
+                pick = (parsed.find((x) => x.h === targetH) || parsed.filter((x) => x.h <= targetH).sort((a, b) => b.h - a.h)[0] || parsed[parsed.length - 1])?.el || null;
+              }
+              if (pick) pick.click();
+            } finally {
+              setTimeout(restore, 40);
+            }
+          }, 50);
+        } catch { restore(); }
+      }, 45);
+      return true;
+    } catch {
+      restore();
+      return false;
+    }
+  }
+
   /* ---------- اكتشاف النسخ العامة ---------- */
   function globals() {
     const out = [];
@@ -98,7 +253,10 @@
     try { const m = o.media || (o.getVideoElement && o.getVideoElement()) || (o.getMediaElement && o.getMediaElement()); return !m || m === v; } catch { return true; }
   };
 
-  const findInstance = (v, pred) => {
+  const findInstance = (v, pred, capArr) => {
+    if (Array.isArray(capArr)) {
+      for (const o of capArr) if (pred(o) && sameVideo(o, v)) return o;
+    }
     for (const o of ancestorObjects(v)) if (pred(o) && sameVideo(o, v)) return o;
     return globals().find((o) => pred(o) && sameVideo(o, v));
   };
@@ -106,12 +264,12 @@
   /* ---------- المحوّلات ---------- */
   const adapters = [
     { name: 'hls.js',
-      find: (v) => findInstance(v, isHls),
+      find: (v) => findInstance(v, isHls, captured.hls),
       levels: (p) => p.levels.map((l, i) => ({ id: i, h: num(l.height), b: num(l.bitrate) })),
       cur: (p) => { const l = p.levels[p.currentLevel] || {}; return { h: num(l.height), b: num(l.bitrate), auto: !!p.autoLevelEnabled }; },
-      set: (p, lv) => { p.currentLevel = lv ? lv.id : -1; } },
+      set: (p, lv) => { const id = lv ? lv.id : -1; p.nextLevel = id; p.loadLevel = id; p.currentLevel = id; } },
     { name: 'dash.js',
-      find: (v) => findInstance(v, isDash),
+      find: (v) => findInstance(v, isDash, captured.dash),
       levels: (p) => dash5(p)
         ? (p.getRepresentationsByType('video') || []).map((r) => ({ id: r.id, h: num(r.height), b: repBw(r) })).filter((l) => l.h)
         : (p.getBitrateInfoListFor('video') || []).map((l, i) => ({ id: i, h: num(l.height), b: num(l.bitrate) })),
@@ -126,15 +284,48 @@
         if (lv) { if (dash5(p)) p.setRepresentationForTypeById('video', lv.id, true); else p.setQualityFor('video', lv.id, true); }
       } },
     { name: 'Shaka',
-      find: (v) => findInstance(v, isShaka),
+      find: (v) => findInstance(v, isShaka, captured.shaka),
       levels: (p) => { const m = new Map(); for (const t of p.getVariantTracks()) if (t.height) m.set(t.height + '@' + num(t.videoBandwidth || t.bandwidth), t); return [...m.values()].map((t) => ({ id: t, h: num(t.height), b: num(t.videoBandwidth || t.bandwidth) })); },
       cur: (p) => { const t = p.getVariantTracks().find((x) => x.active); let auto = true; try { auto = !!p.getConfiguration().abr.enabled; } catch { /* لا شيء */ } return { h: num(t && t.height), b: num(t && (t.videoBandwidth || t.bandwidth)), auto }; },
       set: (p, lv) => { if (!lv) p.configure({ abr: { enabled: true } }); else { p.configure({ abr: { enabled: false } }); p.selectVariantTrack(lv.id, true); } } },
     { name: 'Video.js',
-      find: (v) => { try { const domEl = v.closest && v.closest('.video-js'); const direct = domEl && domEl.player; if (direct && typeof direct.qualityLevels === 'function') return direct; const vj = window.videojs; const ps = vj && (vj.getAllPlayers ? vj.getAllPlayers() : Object.values(vj.getPlayers ? vj.getPlayers() : {})); return (ps || []).find((p) => p && typeof p.qualityLevels === 'function' && (!p.tech_ || !p.el() || p.el().contains(v))); } catch { return null; } },
-      levels: (p) => { const ql = p.qualityLevels(); const out = []; for (let i = 0; i < ql.length; i++) if (ql[i].height) out.push({ id: i, h: num(ql[i].height), b: num(ql[i].bitrate) }); return out; },
-      cur: (p) => { const ql = p.qualityLevels(); const sel = ql[ql.selectedIndex]; let enabledN = 0; for (let i = 0; i < ql.length; i++) if (ql[i].enabled) enabledN++; return { h: num(sel && sel.height), b: num(sel && sel.bitrate), auto: enabledN === ql.length }; },
-      set: (p, lv) => { const ql = p.qualityLevels(); for (let i = 0; i < ql.length; i++) ql[i].enabled = !lv || i === lv.id; } },
+      find: (v) => {
+        try {
+          const domEl = v.closest && v.closest('.video-js');
+          const direct = domEl && domEl.player;
+          if (direct && typeof direct.qualityLevels === 'function' && direct.qualityLevels().length) return direct;
+          const vj = window.videojs;
+          const ps = vj && (vj.getAllPlayers ? vj.getAllPlayers() : Object.values(vj.getPlayers ? vj.getPlayers() : {}));
+          const hit = (ps || []).find((p) => p && typeof p.qualityLevels === 'function' && p.qualityLevels().length && (!p.tech_ || !p.el() || p.el().contains(v)));
+          if (hit) return hit;
+          const btns = domEl && domEl.querySelectorAll('.vjs-quality-selector .vjs-menu-item, .vjs-resolution-button .vjs-menu-item');
+          return btns && btns.length > 1 ? { __vjsDom: domEl } : null;
+        } catch { return null; }
+      },
+      levels: (p) => {
+        if (p.__vjsDom) {
+          return [...p.__vjsDom.querySelectorAll('.vjs-quality-selector .vjs-menu-item, .vjs-resolution-button .vjs-menu-item')]
+            .map((el) => ({ id: num((el.textContent || '').match(/(\d{3,4})p/i)?.[1]), h: num((el.textContent || '').match(/(\d{3,4})p/i)?.[1]), el }))
+            .filter((l) => l.h > 0);
+        }
+        const ql = p.qualityLevels(); const out = []; for (let i = 0; i < ql.length; i++) if (ql[i].height) out.push({ id: i, h: num(ql[i].height), b: num(ql[i].bitrate) }); return out;
+      },
+      cur: (p) => {
+        if (p.__vjsDom) {
+          const s = p.__vjsDom.querySelector('.vjs-quality-selector .vjs-selected, .vjs-resolution-button .vjs-selected');
+          return { h: num((s && s.textContent || '').match(/(\d{3,4})p/i)?.[1]), auto: /auto|تلقائي/i.test((s && s.textContent) || '') };
+        }
+        const ql = p.qualityLevels(); const sel = ql[ql.selectedIndex]; let enabledN = 0; for (let i = 0; i < ql.length; i++) if (ql[i].enabled) enabledN++; return { h: num(sel && sel.height), b: num(sel && sel.bitrate), auto: enabledN === ql.length };
+      },
+      set: (p, lv) => {
+        if (p.__vjsDom) {
+          const items = [...p.__vjsDom.querySelectorAll('.vjs-quality-selector .vjs-menu-item, .vjs-resolution-button .vjs-menu-item')];
+          const t = !lv ? items.find((el) => /auto|تلقائي/i.test(el.textContent || '')) : lv.el;
+          if (t) t.click();
+          return;
+        }
+        const ql = p.qualityLevels(); for (let i = 0; i < ql.length; i++) ql[i].enabled = !lv || i === lv.id;
+      } },
     { name: 'JW Player',
       find: () => { try { const j = window.jwplayer && window.jwplayer(); return j && typeof j.getQualityLevels === 'function' && (j.getQualityLevels() || []).length ? j : null; } catch { return null; } },
       levels: (p) => (p.getQualityLevels() || []).map((l, i) => ({ id: i, h: num(l.height || parseInt(l.label, 10)), b: num(l.bitrate) })).filter((l) => l.h),
@@ -142,7 +333,8 @@
       set: (p, lv) => { const q = p.getQualityLevels() || []; if (!lv) { const a = q.findIndex((l) => /auto/i.test(l.label || '')); if (a >= 0) p.setCurrentQuality(a); } else if (lv.id >= 0 && lv.id < q.length) p.setCurrentQuality(lv.id); } },
     { name: 'Plyr',
       find: (v) => {
-        const p = v.plyr || (v.closest && v.closest('.plyr') && v.closest('.plyr').plyr);
+        const cap = captured.plyr.find((x) => x && (x.media === v || (x.elements && x.elements.container && x.elements.container.contains(v))));
+        const p = cap || v.plyr || (v.closest && v.closest('.plyr') && v.closest('.plyr').plyr);
         const opts = p && ((p.config && p.config.quality && p.config.quality.options) || (p.options && p.options.quality && p.options.quality.options));
         if (p && Array.isArray(opts) && opts.length > 1) return p;
         const wrap = v.closest && v.closest('.plyr');
@@ -169,23 +361,47 @@
           if (lv && lv.el) lv.el.click();
           return;
         }
-        if (lv) p.quality = lv.id;
+        if (lv) {
+          p.quality = lv.id;
+          const btn = p.elements && p.elements.container && p.elements.container.querySelector('[data-plyr="quality"][value="' + lv.id + '"]');
+          if (btn) btn.click();
+        }
       } },
     { name: 'YouTube',
       find: () => { const p = document.getElementById('movie_player'); return p && typeof p.getAvailableQualityLevels === 'function' ? p : null; },
       levels: (p) => (p.getAvailableQualityLevels() || []).filter((q) => YT[q]).map((q) => ({ id: q, h: YT[q] })),
       cur: (p) => ({ h: YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0, auto: false }),
-      set: (p, lv) => { if (!lv) { p.setPlaybackQualityRange && p.setPlaybackQualityRange('tiny', 'highres'); } else { p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id); p.setPlaybackQuality && p.setPlaybackQuality(lv.id); } } },
+      set: (p, lv, force) => {
+        if (!lv) {
+          p.setPlaybackQualityRange && p.setPlaybackQualityRange('tiny', 'highres');
+          if (force) ytSelectViaMenu(p, 0);
+        } else {
+          p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id);
+          p.setPlaybackQuality && p.setPlaybackQuality(lv.id);
+          if (force) ytSelectViaMenu(p, lv.h);
+        }
+      } },
     { name: 'Bunny / MediaChrome',
-      find: () => {
+      find: (v) => {
         const m = queryShadow('bunny-rendition-menu, media-rendition-menu');
         const sr = m && m.shadowRoot;
-        return sr && sr.querySelectorAll('[role="menuitemradio"]').length > 1 ? sr : null;
+        if (sr && sr.querySelectorAll('[role="menuitemradio"]').length > 1) return sr;
+        if (v && v.videoRenditions && v.videoRenditions.length > 1) return { __renditions: v.videoRenditions, v };
+        return null;
       },
-      levels: (sr) => [...sr.querySelectorAll('[role="menuitemradio"]')]
-        .map((el) => ({ id: el.getAttribute('value') || '', el, h: num((el.textContent || '').match(/(\d{3,4})p/i)?.[1]) }))
-        .filter((l) => l.h > 0),
+      levels: (sr) => {
+        if (sr.__renditions) {
+          return [...sr.__renditions].map((r, i) => ({ id: i, h: num(r.height), b: num(r.bitrate) })).filter((l) => l.h > 0);
+        }
+        return [...sr.querySelectorAll('[role="menuitemradio"]')]
+          .map((el) => ({ id: el.getAttribute('value') || '', el, h: num((el.textContent || '').match(/(\d{3,4})p/i)?.[1]) }))
+          .filter((l) => l.h > 0);
+      },
       cur: (sr) => {
+        if (sr.__renditions) {
+          const sel = [...sr.__renditions].find((r) => r.selected);
+          return { h: num(sel && sel.height) || num(sr.v && sr.v.videoHeight), b: num(sel && sel.bitrate), auto: !sel };
+        }
         const a = sr.querySelector('[role="menuitemradio"][aria-checked="true"]');
         if (!a) return { h: 0, auto: true };
         const auto = a.getAttribute('value') === 'auto';
@@ -193,11 +409,55 @@
         return { h: num((txt.match(/(\d{3,4})p/i) || [])[1]), auto };
       },
       set: (sr, lv) => {
+        if (sr.__renditions) {
+          const rs = [...sr.__renditions];
+          rs.forEach((r, i) => { r.selected = !!lv && i === lv.id; });
+          return;
+        }
         const items = [...sr.querySelectorAll('[role="menuitemradio"]')];
         const target = !lv
           ? items.find((el) => el.getAttribute('value') === 'auto')
           : items.find((el) => num((el.textContent || '').match(/(\d{3,4})p/i)?.[1]) === lv.h);
         if (target) target.click();
+      } },
+    { name: 'HTML5 Sources',
+      find: (v) => {
+        const ss = [...(v.querySelectorAll('source') || [])].filter((s) => s.src && (s.getAttribute('size') || /(\d{3,4})p/i.test(s.getAttribute('label') || s.src)));
+        return ss.length > 1 ? v : null;
+      },
+      levels: (v) => [...v.querySelectorAll('source')].map((s) => {
+        const h = num(s.getAttribute('size')) || num(((s.getAttribute('label') || s.src).match(/(\d{3,4})p/i) || [])[1]);
+        return { id: s.src, h };
+      }).filter((l) => l.h > 0),
+      cur: (v) => {
+        const u = v.currentSrc || v.src || '';
+        const h = num(v.videoHeight) || num((u.match(/(\d{3,4})p/i) || [])[1]);
+        return { h, auto: false };
+      },
+      set: (v, lv) => {
+        if (!lv || v.currentSrc === lv.id) return;
+        const t = v.currentTime || 0;
+        const rate = v.playbackRate || 1;
+        const playing = !v.paused;
+        v.src = lv.id;
+        v.addEventListener('loadedmetadata', () => {
+          try { if (t > 0) v.currentTime = t; v.playbackRate = rate; if (playing) v.play().catch(() => {}); } catch { /* لا شيء */ }
+        }, { once: true });
+      } },
+    { name: 'HLS (تثبيت المسار)',
+      pinFallback: true,
+      find: () => (hlsManifestLevels.length > 1 ? { __pin: true } : null),
+      levels: () => hlsManifestLevels,
+      cur: () => {
+        let p = 0;
+        try { p = num(localStorage.getItem('subex_hls_q')); } catch { p = 0; }
+        return { h: p, auto: !p };
+      },
+      set: (_p, lv) => {
+        try {
+          if (!lv) localStorage.removeItem('subex_hls_q');
+          else localStorage.setItem('subex_hls_q', String(lv.h));
+        } catch { /* لا شيء */ }
       } },
   ];
 
@@ -244,12 +504,12 @@
       if (lv ? (c.h === lv.h && (!lv.b || !c.b || c.b === lv.b) && (!c.auto || d.a.name === 'YouTube')) : c.auto) { appliedKey = key; return; }
     } catch { /* لا شيء */ }
     if (!force && ++attempts > 3) return; // لا نُدخل المشغّل في حلقة إعادة تحميل
-    try { d.a.set(d.p, lv); appliedKey = key; } catch { /* المشغّل رفض الطلب */ }
+    try { d.a.set(d.p, lv, !!force); appliedKey = key; } catch { /* المشغّل رفض الطلب */ }
   }
   function report() {
     const d = detect();
     if (!d) return;
-    const out = { adapter: d.a ? d.a.name : null, levels: [], current: 0, auto: false, drm: !!d.v.mediaKeys, height: d.v.videoHeight || 0 };
+    const out = { adapter: d.a ? d.a.name : null, pinFallback: !!(d.a && d.a.pinFallback), levels: [], current: 0, auto: false, drm: !!d.v.mediaKeys, height: d.v.videoHeight || 0 };
     if (d.a) {
       const seen = new Set();
       out.levels = d.levels.filter((l) => { const k = l.h + '@' + (l.b || 0); if (seen.has(k)) return false; seen.add(k); return true; }).map((l) => ({ h: l.h, b: l.b || 0 })).sort((a, b) => b.h - a.h || b.b - a.b);

@@ -373,6 +373,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return true;
       }
 
+      case 'pc-pip':
+      case 'pc-reload-frame': {
+        const tid = typeof msg.tabId === 'number' ? msg.tabId : tabId;
+        if (tid == null) {
+          sendResponse({ ok: false, error: 'no-tab' });
+          return false;
+        }
+        try {
+          chrome.tabs.sendMessage(tid, { type: msg.type }, (res) => {
+            const err = chrome.runtime.lastError;
+            sendResponse(res || { ok: !err });
+          });
+        } catch {
+          sendResponse({ ok: false });
+        }
+        return true;
+      }
+
       case MSG.EXTRACT: {
         if (tabId == null) {
           sendResponse({ error: 'no-tab' });

@@ -141,6 +141,11 @@
 
   function applyAll(force) {
     const e = effective();
+    try {
+      const qNum = Number(String(e.quality || '').split('@')[0]);
+      if (e.quality && e.quality !== 'auto' && Number.isFinite(qNum) && qNum > 0) localStorage.setItem('subex_hls_q', String(qNum));
+      else localStorage.removeItem('subex_hls_q');
+    } catch { /* لا شيء */ }
     for (const v of queryVideos()) {
       hook(v);
       applySpeed(v, !!force);
@@ -199,7 +204,7 @@
       speed: Math.round(v.playbackRate * 100) / 100,
       height: v.videoHeight || 0, width: v.videoWidth || 0,
       boost: { status: n ? n.status : 'off', level: n && n.gain ? Math.round(n.gain.gain.value * 100) / 100 : 1, possible: block === '' ? true : block },
-      quality: ytState && ytState.adapter ? { kind: 'adapter', adapter: ytState.adapter, current: ytState.current, auto: ytState.auto, available: ytState.levels, drm: ytState.drm } : { kind: 'html5', drm: !!(ytState && ytState.drm) || !!v.mediaKeys },
+      quality: ytState && ytState.adapter ? { kind: 'adapter', adapter: ytState.adapter, pinFallback: !!ytState.pinFallback, current: ytState.current, auto: ytState.auto, available: ytState.levels, drm: ytState.drm } : { kind: 'html5', drm: !!(ytState && ytState.drm) || !!v.mediaKeys },
     };
   }
 
@@ -242,6 +247,30 @@
         report();
         try { sendResponse({ ok: true, status: snapshot() }); } catch { /* لا شيء */ }
       });
+      return true;
+    }
+    if (msg.type === 'pc-reload-frame') {
+      if (!queryVideos().length) return false;
+      sendResponse({ ok: true });
+      setTimeout(() => location.reload(), 60);
+      return false;
+    }
+    if (msg.type === 'pc-pip') {
+      let pv = null, pa = -1;
+      for (const el of queryVideos()) {
+        const a = (el.videoWidth || 0) * (el.videoHeight || 0);
+        if (a > pa) { pv = el; pa = a; }
+      }
+      if (!pv) return false;
+      (async () => {
+        try {
+          if (document.pictureInPictureElement) await document.exitPictureInPicture();
+          else if (pv.requestPictureInPicture) await pv.requestPictureInPicture();
+          sendResponse({ ok: true, active: !!document.pictureInPictureElement });
+        } catch (e) {
+          sendResponse({ ok: false, error: String((e && e.message) || e) });
+        }
+      })();
       return true;
     }
     if (msg.type !== 'pc-seek') return false;

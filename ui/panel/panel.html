@@ -71,7 +71,11 @@
 
     <!-- التحكم بالفيديو -->
     <section class="card" id="pc-card">
-      <div class="sec-head">التحكم بالفيديو<span class="spacer"></span></div>
+      <div class="sec-head">
+        <span>التحكم بالفيديو</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="pc-pip" title="تشغيل الفيديو في نافذة عائمة (PiP)">صورة داخل صورة</button>
+      </div>
       <div class="tiny muted" id="pc-status" style="margin:-4px 0 2px">لم يُكتشف فيديو في هذه الصفحة بعد.</div>
       <div class="pc-row"><span class="pc-label">السرعة</span><div class="seg pills" data-ltr="1" id="pc-speed" role="group" aria-label="السرعة"></div></div>
       <div class="pc-fine"><input type="range" id="pc-speed-range" min="0.25" max="4" step="0.01" aria-label="السرعة بدقة" /><input type="number" id="pc-speed-num" min="0.25" max="4" step="0.01" dir="ltr" aria-label="قيمة السرعة" /><span class="tiny">×</span></div>
@@ -80,6 +84,7 @@
       <div class="tiny muted" id="pc-boost-note" style="margin-top:6px">مُوقَف افتراضيًا. يعمل بعد أول نقرة داخل الفيديو، ولا يعمل مع الفيديو المحمي بـ DRM.</div>
       <div class="pc-row"><span class="pc-label">الجودة</span><div class="seg pills" data-ltr="1" id="pc-quality" role="group" aria-label="الجودة"></div></div>
       <div class="tiny muted" id="pc-quality-note" style="margin-top:6px"></div>
+      <button type="button" class="btn btn-ghost btn-sm hidden" id="pc-pin-apply" style="margin-top:6px">تطبيق الجودة وإعادة تشغيل المشغّل</button>
       <div class="pc-row"><span class="pc-label">احفظ لـ</span><div class="seg" id="pc-scope" role="group" aria-label="نطاق الحفظ"></div></div>
       <button class="btn btn-ghost btn-sm" id="pc-reset" style="margin-top:10px">إعادة الضبط لهذا النطاق</button>
     </section>
@@ -246,6 +251,7 @@
             <option value="30000">أجزاء 30 ألف حرف</option>
           </select>
           <button class="btn btn-ghost btn-sm" id="btn-copy-ai">نسخ Markdown</button>
+          <button class="btn btn-ghost btn-sm" id="btn-copy-plain">نسخ النص</button>
         </div>
         <button class="btn btn-primary btn-block" id="btn-download-subs" style="margin-top:12px">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
@@ -269,7 +275,7 @@
       <span class="dot-sep">·</span>
       <span>لا يرسل أي بيانات لأي خادم</span>
       <span class="dot-sep">·</span>
-      <span class="mono">v<span id="app-ver">2.0.0</span></span>
+      <span class="mono">v<span id="app-ver">2.1.0</span></span>
     </div>
   </main>
 

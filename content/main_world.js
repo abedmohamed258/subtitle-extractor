@@ -145,10 +145,63 @@
     }
   });
 
+  const pinM3u8Variant = (text, targetHeight) => {
+    const th = Number(targetHeight);
+    if (!text || !Number.isFinite(th) || th <= 0 || !/#EXT-X-STREAM-INF:/i.test(text)) return text;
+    const lines = String(text).split(/\r?\n/);
+    const keptHead = [];
+    const variants = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^#EXT-X-STREAM-INF:/i.test(line)) {
+        let uri = '';
+        let j = i + 1;
+        while (j < lines.length) {
+          const next = lines[j].trim();
+          if (next && !next.startsWith('#')) { uri = lines[j]; break; }
+          j++;
+        }
+        if (uri) {
+          const mRes = /RESOLUTION=\d+x(\d+)/i.exec(line);
+          const mBw = /BANDWIDTH=(\d+)/i.exec(line);
+          variants.push({ inf: line, uri, h: mRes ? Number(mRes[1]) : 0, bw: mBw ? Number(mBw[1]) : 0 });
+          i = j;
+          continue;
+        }
+      }
+      keptHead.push(line);
+    }
+    if (variants.length <= 1) return text;
+    const withH = variants.filter((v) => v.h > 0);
+    if (!withH.length) return text;
+    const picked = withH.filter((v) => v.h === th).sort((a, b) => b.bw - a.bw)[0]
+      || withH.filter((v) => v.h <= th).sort((a, b) => b.h - a.h || b.bw - a.bw)[0]
+      || withH.slice().sort((a, b) => a.h - b.h || a.bw - b.bw)[0];
+    return [...keptHead, picked.inf, picked.uri].join('\n');
+  };
+
+  const getPinnedHlsQ = () => {
+    try {
+      const q = localStorage.getItem('subex_hls_q');
+      const n = Number(q);
+      return q && Number.isFinite(n) && n > 0 ? n : 0;
+    } catch {
+      return 0;
+    }
+  };
+
+  const emitManifestForPlayer = (url, body) => {
+    if (typeof body !== 'string' || !/#EXT-X-STREAM-INF:/i.test(body)) return;
+    try {
+      window.dispatchEvent(new CustomEvent('subex-hls-manifest', { detail: JSON.stringify({ url, body }) }));
+    } catch { /* لا شيء */ }
+  };
+
   const reportBody = (url, status, ct, bodyPromise) => {
     bodyPromise
       .then((body) => {
         if (typeof body === 'string' && body.length <= MAX_BODY) {
+          emitManifestForPlayer(url, body);
           post({ kind: 'fetch', url, status, ct, body });
         } else {
           post({ kind: 'fetch', url, status, ct });
@@ -177,7 +230,18 @@
           const ctExtless = !urlOk && CT_EXTLESS_RE.test(ct);
           if (urlOk || ctExtless) {
             const textual = BODY_RE.test(url) || /(mpegurl|dash\+xml|text\/vtt|x-subtitle|subrip)/i.test(ct) || (urlOk && CT_BODY_RE.test(ct));
-            if (textual) {
+            const pinH = textual && (/\.(m3u8)(?:[?#]|$)/i.test(url) || /mpegurl/i.test(ct)) ? getPinnedHlsQ() : 0;
+            if (pinH && typeof Response === 'function') {
+              const rawBody = await res.clone().text();
+              if (typeof rawBody === 'string' && rawBody.length <= MAX_BODY) {
+                emitManifestForPlayer(url, rawBody);
+                post({ kind: 'fetch', url, status: res.status, ct, body: rawBody });
+              }
+              const pinned = pinM3u8Variant(rawBody, pinH);
+              if (pinned && pinned !== rawBody) {
+                return new Response(pinned, { status: res.status, statusText: res.statusText, headers: res.headers });
+              }
+            } else if (textual) {
               reportBody(url, res.status, ct, res.clone().text());
             } else if (CT_MEDIA_RE.test(ct) || MEDIA_RE.test(url) || ctExtless) {
               post({ kind: 'fetch', url, status: res.status, ct });
@@ -197,6 +261,25 @@
     const origSend = XO.prototype.send;
     XO.prototype.open = function subexOpen(method, url, ...rest) {
       this.__subex = { method: String(method || ''), url: String(url || '') };
+      if (!this.__subexHooked && shimEnabled && !SENSITIVE_RE.test(String(url || '')) && /(\.m3u8|m3u8|mpegurl)/i.test(String(url || ''))) {
+        this.__subexHooked = true;
+        this.addEventListener('readystatechange', () => {
+          try {
+            if (this.readyState !== 4 || this.status < 200 || this.status >= 300) return;
+            if (this.responseType !== '' && this.responseType !== 'text') return;
+            const pinH = getPinnedHlsQ();
+            if (!pinH) return;
+            const raw = this.responseText;
+            if (typeof raw !== 'string' || !/#EXT-X-STREAM-INF:/i.test(raw)) return;
+            emitManifestForPlayer(this.__subex.url, raw);
+            const pinned = pinM3u8Variant(raw, pinH);
+            if (pinned && pinned !== raw) {
+              Object.defineProperty(this, 'responseText', { get: () => pinned, configurable: true });
+              Object.defineProperty(this, 'response', { get: () => pinned, configurable: true });
+            }
+          } catch { /* لا شيء */ }
+        });
+      }
       return origOpen.call(this, method, url, ...rest);
     };
     XO.prototype.send = function subexSend(...args) {
@@ -214,6 +297,7 @@
                 const t = this.responseText;
                 if (typeof t === 'string' && t.length <= MAX_BODY) body = t;
               }
+              if (body) emitManifestForPlayer(info.url, body);
               post({ kind: 'xhr', url: info.url, status: this.status, ct, body });
             } catch {
               /* لا شيء */

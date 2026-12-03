@@ -593,6 +593,15 @@ $('#btn-copy-ai').addEventListener('click', async () => {
   if (parts.length > 1) { toast(`نُسخ الجزء ${i + 1} من ${parts.length}، اضغط مرة أخرى للتالي`); state.aiPart = i + 1; }
 });
 
+$('#btn-copy-plain')?.addEventListener('click', async () => {
+  const job = state.job;
+  const track = job && job.tracks && job.tracks[Math.min(state.trackIndex || 0, job.tracks.length - 1)];
+  if (!track || !track.cues || !track.cues.length) return toast('لا توجد ترجمة للنسخ', 'err');
+  const cues = $('#opt-clean').checked ? cleanCues(track.cues) : track.cues;
+  const plain = cues.map((c) => String(c.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+  await copyText(plain);
+});
+
 $('#btn-nb-audio').addEventListener('click', async () => {
   const r = await swSend({ type: MSG.DOWNLOAD_NOTEBOOK, name: 'audio' });
   toast(r && r.ok ? 'نُزّل النوتبوك' : 'تعذّر التنزيل', r && r.ok ? 'ok' : 'err');
@@ -1037,6 +1046,7 @@ function pcRender() {
   bn.textContent = msg;
   const q = best && best.quality;
   const qEl = $('#pc-quality'); const qn = $('#pc-quality-note');
+  const pinBtn = $('#pc-pin-apply');
   if (q && q.kind === 'adapter' && q.available && q.available.length) {
     const cur = e.quality == null ? 'auto' : e.quality;
     const lv = q.available.map((x) => (typeof x === 'number' ? { h: x, b: 0 } : x));
@@ -1046,14 +1056,21 @@ function pcRender() {
       return [multi ? x.h + '@' + x.b : x.h, x.h + 'p' + (multi ? ' · ' + (x.b / 1e6).toFixed(2) + 'M' : '')];
     })];
     pcSeg(qEl, items, cur, (v) => pcSave('quality', v === 'auto' ? 'auto' : (String(v).includes('@') ? String(v) : Number(v))));
-    qn.textContent = 'المشغّل: ' + q.adapter + '. المشغّل الآن: ' + (q.current ? q.current + 'p' : '—') + (q.auto ? ' (تلقائي)' : '') + '. المعروض هو الفعلي وقد يتجاهل المشغّل الطلب.' + (q.drm ? ' الفيديو محمي بـ DRM وقد يمنع المشغّل التغيير.' : '');
+    if (q.pinFallback) {
+      qn.textContent = 'المشغّل مغلق المصدر (بدون واجهة جودات): اختر الجودة ثم اضغط «تطبيق» لإعادة تشغيل المشغّل بها مثبّتة.';
+      if (pinBtn) pinBtn.classList.remove('hidden');
+    } else {
+      qn.textContent = 'المشغّل: ' + q.adapter + ' · الآن: ' + (q.current ? q.current + 'p' : '—') + (q.auto ? ' (تلقائي)' : '') + (q.drm ? ' · محمي DRM' : '');
+      if (pinBtn) pinBtn.classList.add('hidden');
+    }
   } else {
     qEl.textContent = '';
+    if (pinBtn) pinBtn.classList.add('hidden');
     const hostN = pc.host || pcHost();
     let why = 'لم يُكشف مشغّل يعرض مستوياته للإضافات.';
     if (/vimeo/.test(hostN) || (best && /vimeo/.test(best.host || ''))) why = 'مشغّل Vimeo لا يعرض مستوياته للإضافات.';
     if (q && q.drm) why = 'فيديو محمي بـ DRM: لا تحكم بالجودة.';
-    qn.textContent = best ? why + ' الدقة الحالية فقط: ' + (best.height ? best.height + 'p' : '—') + '. غيّرها من قائمة المشغّل نفسه.' : 'تظهر الجودة بعد اكتشاف فيديو.';
+    qn.textContent = best ? why + ' الدقة الحالية فقط: ' + (best.height ? best.height + 'p' : '—') + '.' : 'تظهر الجودة بعد اكتشاف فيديو.';
   }
   const host = pc.host || pcHost();
   pcSeg($('#pc-scope'), [['site', host || 'هذا الموقع'], ['global', 'كل المواقع']], pc.scope, (v) => { pc.scope = v; pcRender(); });
@@ -1076,6 +1093,14 @@ async function pcInit() {
     const p = pc.prefs || {}; const host = pc.host || pcHost();
     if (pc.scope === 'global') delete p.global; else if (p.sites) delete p.sites[host];
     await chrome.storage.local.set({ playerPrefs: p }); pc.prefs = p; swSend({ type: 'pc-apply' }).catch(() => {}); toast('أُعيد الضبط.'); pcRender();
+  });
+  $('#pc-pip')?.addEventListener('click', async () => {
+    const r = await swSend({ type: 'pc-pip' });
+    if (!r || !r.ok) toast('تعذر تشغيل صورة داخل صورة (تأكد من وجود فيديو نشط)', 'err');
+  });
+  $('#pc-pin-apply')?.addEventListener('click', async () => {
+    toast('جاري إعادة تشغيل المشغّل بالجودة المختارة…');
+    await swSend({ type: 'pc-reload-frame' });
   });
 }
 
