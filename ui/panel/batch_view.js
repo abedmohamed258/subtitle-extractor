@@ -136,9 +136,10 @@ export function renderYtBatch(b) {
     $('#ytb-progress').classList.add('hidden');
     const box = $('#ytb-result');
     box.classList.remove('hidden');
+    const c = b.counts || {};
     box.textContent = b.phase === 'error'
       ? 'فشل: ' + (b.error || 'سبب غير معروف')
-      : 'بترجمة: ' + b.counts.withSubs + ' · بلا ترجمة: ' + b.counts.withoutSubs + ' · تعذّر: ' + b.counts.failed +
+      : 'بترجمة: ' + (c.withSubs || 0) + ' · بلا ترجمة: ' + (c.withoutSubs || 0) + (c.drm ? ' (محمي DRM: ' + c.drm + ')' : '') + ' · تعذّر: ' + (c.failed || 0) +
         (b.files?.length ? ' · الملف: ' + b.files.join(', ') : '') + (b.truncated ? ' · أول 100 فيديو فقط' : '');
   }
 }

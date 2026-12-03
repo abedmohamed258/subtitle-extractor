@@ -1192,6 +1192,51 @@ test('ibnCollectLessonsInPage: ينتظر hydration ويفتح الأقسام ا
   ok(fnSrc.includes('aria-expanded="false"') && fnSrc.includes("inShell") && fnSrc.includes('document.querySelector'), 'دعم hydration وتوسيع الأقسام خارج الشريط العلوي');
 });
 
+test('course_harvest + universal_batch: حصّاد عام بلا كلمات جامدة، توسيع <details>/accordions، وإلغاء الدفعة العامة', async () => {
+  const harvest = await import(path.join(ROOT, 'core/course_harvest.js'));
+  const uni = await import(path.join(ROOT, 'background/universal_batch.js'));
+  eq(harvest.isYouTubePlaylistUrl('https://www.youtube.com/playlist?list=PL123'), true);
+  eq(harvest.isYouTubePlaylistUrl('https://lotfyzahran.example/course/1'), false);
+  eq(uni.cancelUniversalBatch(), false);
+
+  // محاكاة صفحة كورس عامة فيها <details> مطوي وأقسام بأي مسميات مختلفة عن كلمات الشرح الجامدة
+  const det = { open: false, dataset: {}, closest: () => null };
+  const hiddenBtn = {
+    disabled: false, dataset: {}, innerText: 'الفصل الخامس: الكيمياء الحيوية',
+    getAttribute: (k) => (k === 'aria-expanded' ? 'false' : null),
+    closest: () => null,
+    clicked: false,
+    click() { this.clicked = true; this.setExp = 'true'; linksAfterExpand.push({ href: 'https://lotfyzahran.example/unit/5/lec/12', innerText: 'الدرس 12 مشاهدة', closest: () => null, getAttribute: () => null }); },
+  };
+  const linksAfterExpand = [
+    { href: 'https://lotfyzahran.example/home', innerText: 'الرئيسية', closest: () => ({}), getAttribute: () => null },
+    { href: 'https://lotfyzahran.example/unit/5/lec/10', innerText: 'الدرس 10 مشاهدة', closest: () => null, getAttribute: () => null },
+    { href: 'https://lotfyzahran.example/unit/5/lec/11', innerText: 'واجب الدرس 11 عرض', closest: () => null, getAttribute: () => null },
+  ];
+  const prevDoc = globalThis.document;
+  const prevLoc = globalThis.location;
+  globalThis.location = { href: 'https://lotfyzahran.example/course/5', origin: 'https://lotfyzahran.example', pathname: '/course/5' };
+  globalThis.document = {
+    title: 'كورس لطفي زهران',
+    querySelector: (sel) => (sel.includes('a[href]') ? linksAfterExpand[1] : { innerText: 'كورس ثالثة ثانوي' }),
+    querySelectorAll: (sel) => {
+      if (sel.startsWith('details')) return det.open ? [] : [det];
+      if (sel.includes('aria-expanded="false"')) return hiddenBtn.clicked ? [] : [hiddenBtn];
+      if (sel === 'a[href]') return linksAfterExpand;
+      return [];
+    },
+  };
+  try {
+    const res = await harvest.expandAndCollectCourseInPage();
+    ok(det.open === true, 'يفتح <details> المغلق');
+    ok(hiddenBtn.clicked === true, 'يوسّع أقسام aria-expanded حتى بلا كلمة الشرح/المذاكرة');
+    ok(res.lessons.some((l) => l.url.includes('/unit/5/lec/12')) && res.lessons.length === 3, 'يلتقط الدروس بعد التوسيع ويستبعد الروابط العامة');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.location = prevLoc;
+  }
+});
+
 /* ================================================================
  * النتيجة النهائية (تُطبع بعد جميع الاختبارات)
  * ================================================================ */

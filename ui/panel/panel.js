@@ -44,7 +44,7 @@ function onPush(msg) {
   } else if (msg.type === 'panel-extract') {
     extractBestCandidate();
   } else if (msg.type === MSG.BATCH_UPDATE && msg.batch) {
-    if (msg.batch.kind === 'yt' || msg.batch.kind === 'ibn') renderYtBatch(msg.batch);
+    if (msg.batch.kind === 'yt' || msg.batch.kind === 'ibn' || msg.batch.kind === 'universal') renderYtBatch(msg.batch);
     else renderBatchUpdate(msg.batch);
   }
 }

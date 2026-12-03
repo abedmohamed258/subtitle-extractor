@@ -3,11 +3,12 @@
  */
 
 import { MSG } from '../../core/constants.js';
-import { parseIbnCourseUrl } from '../../core/ibn.js';
+import { isYouTubePlaylistUrl } from '../../core/course_harvest.js';
 import * as store from '../sniffer_store.js';
 import { coursesForTab, runBatch, cancelBatch } from '../batch.js';
 import { runYtBatch, cancelYtBatch } from '../yt_batch.js';
-import { runIbnBatch, cancelIbnBatch } from '../ibn_batch.js';
+import { cancelIbnBatch } from '../ibn_batch.js';
+import { runUniversalBatch, cancelUniversalBatch } from '../universal_batch.js';
 import { pushToPanel } from '../panel_ports.js';
 
 export function registerBatchRoutes(routes) {
@@ -49,7 +50,14 @@ export function registerBatchRoutes(routes) {
       const tabId = typeof msg.tabId === 'number' ? msg.tabId : sender?.tab?.id;
       if (typeof tabId !== 'number') { sendResponse({ error: 'no-tab' }); return false; }
       const broadcast = (batch) => pushToPanel(tabId, { type: 'panel-push', msg: { type: MSG.BATCH_UPDATE, batch } });
-      (parseIbnCourseUrl(msg.url) ? runIbnBatch : runYtBatch)(String(msg.url || ''), broadcast, msg.fast ? { politenessMs: 0, retryMs: 50 } : undefined)
+      const rawUrl = String(msg.url || '');
+      const runner = isYouTubePlaylistUrl(rawUrl)
+        ? runYtBatch(rawUrl, broadcast, msg.fast ? { politenessMs: 0, retryMs: 50 } : undefined)
+        : runUniversalBatch(rawUrl, broadcast, {
+            sourceTabId: tabId,
+            ...(msg.fast ? { politenessMs: 0, retryMs: 50 } : {}),
+          });
+      runner
         .then((state) => { if (msg.awaitResult) sendResponse({ batch: state }); })
         .catch((e) => { if (msg.awaitResult) sendResponse({ error: String((e && e.message) || e) }); });
       if (msg.awaitResult) return true;
@@ -61,7 +69,7 @@ export function registerBatchRoutes(routes) {
   routes.set(MSG.YT_BATCH_STOP, {
     extOnly: true,
     handle(msg, sender, sendResponse) {
-      sendResponse({ ok: Boolean(cancelYtBatch(msg.batchId) || cancelIbnBatch(msg.batchId)) });
+      sendResponse({ ok: Boolean(cancelYtBatch(msg.batchId) || cancelIbnBatch(msg.batchId) || cancelUniversalBatch(msg.batchId)) });
       return false;
     },
   });
