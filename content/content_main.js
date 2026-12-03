@@ -33,6 +33,8 @@
   const DOM_DEBOUNCE = 800;
   const DISMISS_TTL_DAYS = 7;
 
+  const isExtAlive = () => { try { return Boolean(chrome?.runtime?.id); } catch { return false; } };
+
   const isTop = (() => {
     try {
       return window === window.top;
@@ -42,6 +44,7 @@
   })();
 
   const send = (msg) => {
+    if (!isExtAlive()) return;
     try {
       const p = chrome.runtime.sendMessage(msg);
       if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -52,10 +55,11 @@
 
   const sendSync = (msg) => {
     // إرسال بانتظار الرد (لأجل whoami)
+    if (!isExtAlive()) return Promise.resolve(null);
     return new Promise((resolve) => {
       try {
         chrome.runtime.sendMessage(msg, (res) => {
-          void chrome.runtime.lastError;
+          void chrome.runtime?.lastError;
           resolve(res || null);
         });
       } catch {
@@ -543,6 +547,7 @@
   };
 
   const panelUrl = () => {
+    if (!isExtAlive()) return '';
     try {
       const base = chrome.runtime.getURL('ui/panel/panel.html');
       return myTabId == null ? base : base + '?tab=' + myTabId;
@@ -566,7 +571,7 @@
     panelFrame = document.createElement('iframe');
     panelFrame.className = 'subex-panel';
     panelFrame.src = src;
-    panelFrame.title = 'لوحة مستخرج الترجمات';
+    panelFrame.title = 'لوحة ستوديو الكورسات — CourseStudio';
     panelFrame.setAttribute('allow', 'clipboard-write');
     hideBubble();
     (document.body || document.documentElement).appendChild(panelFrame);

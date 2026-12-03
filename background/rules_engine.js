@@ -17,6 +17,8 @@ const EXCLUDED_MATCHES = ['*://accounts.google.com/*', '*://accounts.youtube.com
 const COMPAT_SCRIPT_ID = 'subex-compat-force';
 
 let syncChain = Promise.resolve();
+let syncTimer = null;
+let pendingResolvers = [];
 
 function isLinuxRuntime() {
   return /linux/i.test(navigator.platform || '') && !/android/i.test(navigator.userAgent || '');
@@ -112,10 +114,18 @@ async function runSyncSessionRules() {
   await syncCompatContentScript(active, globalOn, excludedForGlobal);
 }
 
-/** مزامنة قواعد التوافق مع نظام Linux (User-Agent + Client Hints) بشكل متسلسل يمنع التضارب. */
+/** مزامنة قواعد التوافق مع نظام Linux (User-Agent + Client Hints) بشكل مدمج يمنع التكرار والتضارب. */
 export function syncSessionRules() {
-  syncChain = syncChain.then(runSyncSessionRules, runSyncSessionRules);
-  return syncChain;
+  return new Promise((resolve) => {
+    pendingResolvers.push(resolve);
+    if (syncTimer) return;
+    syncTimer = setTimeout(() => {
+      syncTimer = null;
+      const waiters = pendingResolvers.splice(0, pendingResolvers.length);
+      syncChain = syncChain.then(runSyncSessionRules, runSyncSessionRules)
+        .then(() => waiters.forEach((fn) => fn()), () => waiters.forEach((fn) => fn()));
+    }, 60);
+  });
 }
 
 export function clearTempDomainRules() {
