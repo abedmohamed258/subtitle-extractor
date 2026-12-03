@@ -184,13 +184,59 @@
     } catch { /* لا شيء */ }
   });
 
-  /* مساعد تبديل الجودة الحقيقي داخل قائمة تروس YouTube (إذا تجاهل setPlaybackQualityRange) */
+  /* مساعد تبديل وتثبيت جودة YouTube الحقيقي (يدعم embedded controls=0 مثل العباقرة، مع yt-player-quality وربط أحداث المشغّل) */
   let ytMenuBusy = false;
+  let ytMenuLastAt = 0;
   let ytAutoWanted = false;
+  function syncYtQualityStorage(qHeight) {
+    try {
+      if (!/(?:^|\.)youtube(?:-nocookie)?\.com$/i.test(location.hostname)) return;
+      if (qHeight > 0) {
+        const now = Date.now();
+        localStorage.setItem('subex_yt_q', String(qHeight));
+        localStorage.setItem('yt-player-quality', JSON.stringify({
+          data: JSON.stringify({ quality: qHeight, previousQuality: qHeight }),
+          expiration: now + 30 * 86400 * 1000,
+          creation: now,
+        }));
+      } else {
+        localStorage.removeItem('subex_yt_q');
+      }
+    } catch { /* لا شيء */ }
+  }
+  function hookYtEvents(p) {
+    if (!p || p.__subexYtHooked || typeof p.addEventListener !== 'function') return;
+    p.__subexYtHooked = true;
+    const reApplyYt = () => {
+      try {
+        if (wanted == null || wanted === 'auto') { report(); return; }
+        const lv = pickLevel(
+          (p.getAvailableQualityLevels ? p.getAvailableQualityLevels() : []).filter((q) => YT[q]).map((q) => ({ id: q, h: YT[q] })),
+          wanted
+        );
+        if (!lv) return;
+        syncYtQualityStorage(lv.h);
+        const curH = YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0;
+        if (curH !== lv.h) {
+          p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id);
+          p.setPlaybackQuality && p.setPlaybackQuality(lv.id);
+        }
+        setTimeout(() => { try { report(); } catch { /* لا شيء */ } }, 150);
+      } catch { /* لا شيء */ }
+    };
+    try { p.addEventListener('onPlaybackQualityChange', reApplyYt); } catch { /* لا شيء */ }
+    try {
+      p.addEventListener('onStateChange', (ev) => {
+        const st = typeof ev === 'number' ? ev : ev?.data;
+        if (st === 1 || st === 3 || st === 5) reApplyYt();
+      });
+    } catch { /* لا شيء */ }
+  }
   function ytSelectViaMenu(p, targetH) {
     if (ytMenuBusy || !p || typeof p.querySelector !== 'function') return false;
     const gear = p.querySelector('.ytp-settings-button');
     if (!gear) return false;
+    ytMenuLastAt = Date.now();
     ytMenuBusy = true;
     const menu = p.querySelector('.ytp-settings-menu');
     const prevOp = menu ? menu.style.opacity : '';
@@ -383,19 +429,33 @@
         }
       } },
     { name: 'YouTube',
-      find: () => { const p = document.getElementById('movie_player'); return p && typeof p.getAvailableQualityLevels === 'function' ? p : null; },
+      find: () => { const p = document.getElementById('movie_player'); if (p && typeof p.getAvailableQualityLevels === 'function') { hookYtEvents(p); return p; } return null; },
       levels: (p) => (p.getAvailableQualityLevels() || []).filter((q) => YT[q]).map((q) => ({ id: q, h: YT[q] })),
       cur: (p) => ({ h: YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0, auto: ytAutoWanted }),
-      set: (p, lv, force) => {
+      set: (p, lv, force, userClick) => {
+        hookYtEvents(p);
         if (!lv) {
           ytAutoWanted = true;
+          syncYtQualityStorage(0);
+          try { localStorage.removeItem('yt-player-quality'); } catch { /* لا شيء */ }
           p.setPlaybackQualityRange && p.setPlaybackQualityRange('tiny', 'highres');
           if (force) ytSelectViaMenu(p, 0);
         } else {
           ytAutoWanted = false;
+          syncYtQualityStorage(lv.h);
           p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id);
           p.setPlaybackQuality && p.setPlaybackQuality(lv.id);
-          if (force) ytSelectViaMenu(p, lv.h);
+          if (force) {
+            const openedMenu = ytSelectViaMenu(p, lv.h);
+            // في embeds بدون ترس تحكم (controls=0 مثل العباقرة): عند اختيار المستخدم جودة أعلى مباشرة أعد مزامنة الزمن لجلبها فورًا
+            if (userClick && !openedMenu && typeof p.getCurrentTime === 'function' && typeof p.seekTo === 'function') {
+              const curH = YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0;
+              const curT = p.getCurrentTime();
+              if (curH && curH !== lv.h && Number.isFinite(curT) && curT > 0.5) {
+                try { p.seekTo(curT, true); } catch { /* لا شيء */ }
+              }
+            }
+          }
         }
       } },
     { name: 'Bunny / MediaChrome',
@@ -463,6 +523,7 @@
         }
       } },
     { name: 'HTML5 Sources',
+      reloadsVideo: true,
       find: (v) => {
         const ss = [...(v.querySelectorAll('source') || [])].filter((s) => s.src && (s.getAttribute('size') || /(\d{3,4})p/i.test(s.getAttribute('label') || s.src)));
         return ss.length > 1 ? v : null;
@@ -543,14 +604,18 @@
     const d = detect();
     if (!d || !d.a) return;
     const key = d.a.name + '|' + (d.v.currentSrc || '');
-    if (!force && key === appliedKey) return;
     const lv = pickLevel(d.levels, wanted);
+    let curMatch = false;
     try {
       const c = d.a.cur(d.p);
-      if (lv ? (c.h === lv.h && (!lv.b || !c.b || c.b === lv.b) && (!c.auto || d.a.name === 'YouTube')) : c.auto) { appliedKey = key; return; }
+      curMatch = Boolean(lv ? (c.h === lv.h && (!lv.b || !c.b || c.b === lv.b) && (!c.auto || d.a.name === 'YouTube')) : c.auto);
     } catch { /* لا شيء */ }
-    if (!force && ++attempts > 3) return; // لا نُدخل المشغّل في حلقة إعادة تحميل
-    try { d.a.set(d.p, lv, !!force); appliedKey = key; } catch { /* المشغّل رفض الطلب */ }
+    if (curMatch) { appliedKey = key; return; }
+    // منع إغراق محوّلات إعادة التحميل أو DOM غير المستجيبة؛ أما محوّلات API (hls/dash/shaka/YouTube) فتواصل التثبيت إذا ارتدّت الجودة
+    if (!force && (d.a.reloadsVideo || d.a.pinFallback) && key === appliedKey) return;
+    if (!force && (d.a.reloadsVideo || d.a.pinFallback) && ++attempts > 3) return;
+    const useMenuForce = !!force || (d.a.name === 'YouTube' && Date.now() - ytMenuLastAt > 6000 && ++attempts <= 3);
+    try { d.a.set(d.p, lv, useMenuForce, !!force); appliedKey = key; } catch { /* المشغّل رفض الطلب */ }
   }
   function report() {
     const d = detect();

@@ -10,7 +10,7 @@ import { IS_EXT, swSend } from '../shared/runtime.js';
 import { state } from './state.js';
 
 const PC_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5];
-const PC_BOOSTS = [[1, 'إيقاف'], [1.5, '150%'], [2, '200%'], [3, '300%']];
+const PC_BOOSTS = [[1, '100% (عادي)'], [1.5, '150%'], [2, '200%'], [3, '300%']];
 const r2 = (x) => Math.round(Number(x) * 100) / 100;
 
 export const pc = { prefs: {}, bookmarks: {}, scope: 'site', host: '', frames: {}, inited: false, lastKey: '', lastBmKey: '' };
@@ -95,7 +95,7 @@ function bindFineControl({ rangeSel, numSel, key, toPref, lo, hi }) {
 }
 
 function boostNoteText(bs) {
-  if (!bs) return 'مُوقَف افتراضيًا. يعمل بعد أول نقرة داخل الفيديو، ولا يعمل مع الفيديو المحمي بـ DRM.';
+  if (!bs) return 'الصوت على 100% (الوضع الطبيعي). التضخيم يعمل بعد أول نقرة داخل الفيديو، ولا يعمل مع DRM.';
   if (bs.status === 'on') return 'التضخيم يعمل (' + Math.round(bs.level * 100) + '%). مع حدّ يمنع التشويه.';
   if (bs.status === 'wait-gesture') return 'اضغط مرة داخل الفيديو ليبدأ التضخيم (قيد من المتصفح).';
   if (String(bs.status).startsWith('blocked:drm')) return 'غير متاح: الفيديو محمي بـ DRM والمتصفح يمنع معالجة صوته.';
@@ -103,7 +103,7 @@ function boostNoteText(bs) {
   if (bs.status === 'error') return 'تعذّر تشغيل التضخيم على هذا المشغّل.';
   if (bs.possible === 'nosrc') return 'لا يوجد مصدر فيديو مباشر بعد. شغّل الفيديو ثم أعد المحاولة.';
   if (bs.possible !== true && bs.possible) return 'قد لا يعمل هنا.';
-  return 'مُوقَف افتراضيًا. يعمل بعد أول نقرة داخل الفيديو، ولا يعمل مع الفيديو المحمي بـ DRM.';
+  return 'الصوت على 100% (الوضع الطبيعي). التضخيم يعمل بعد أول نقرة داخل الفيديو، ولا يعمل مع DRM.';
 }
 
 function pcLessonKey() {

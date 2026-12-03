@@ -99,18 +99,15 @@
     if (n.gain) {
       if (block) {
         n.gain.gain.value = 1;
+        if (n.comp) n.comp.ratio.value = 1;
         n.status = 'blocked:' + block;
-        try { if (n.ctx && n.ctx.state === 'running') n.ctx.suspend().catch(() => {}); } catch { /* لا شيء */ }
+        try { if (n.ctx && n.ctx.state === 'suspended') n.ctx.resume().catch(() => {}); } catch { /* لا شيء */ }
         return;
       }
       n.gain.gain.value = level;
+      if (n.comp) n.comp.ratio.value = level > 1 ? 10 : 1;
       n.status = level > 1 ? 'on' : 'off';
-      try {
-        if (n.ctx) {
-          if (level <= 1 && n.ctx.state === 'running') n.ctx.suspend().catch(() => {});
-          else if (level > 1 && n.ctx.state === 'suspended') n.ctx.resume().catch(() => {});
-        }
-      } catch { /* لا شيء */ }
+      try { if (n.ctx && n.ctx.state === 'suspended') n.ctx.resume().catch(() => {}); } catch { /* لا شيء */ }
       return;
     }
     if (block) { n.status = 'blocked:' + block; return; }
@@ -130,7 +127,7 @@
       const src = ctx.createMediaElementSource(v);
       const gain = ctx.createGain();
       const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -6; comp.knee.value = 6; comp.ratio.value = 10;
+      comp.threshold.value = -6; comp.knee.value = 6; comp.ratio.value = level > 1 ? 10 : 1;
       comp.attack.value = 0.003; comp.release.value = 0.25;
       gain.gain.value = level;
       src.connect(gain); gain.connect(comp); comp.connect(ctx.destination);
@@ -151,14 +148,47 @@
     }
   }
 
+  const IS_YT_ORIGIN = /(?:^|\.)youtube(?:-nocookie)?\.com$/i.test(location.hostname);
+  function seedYtQualityStorage(qNum) {
+    if (!IS_YT_ORIGIN) return;
+    try {
+      if (qNum > 0) {
+        const now = Date.now();
+        localStorage.setItem('subex_yt_q', String(qNum));
+        localStorage.setItem('yt-player-quality', JSON.stringify({
+          data: JSON.stringify({ quality: qNum, previousQuality: qNum }),
+          expiration: now + 30 * 86400 * 1000,
+          creation: now,
+        }));
+      } else {
+        localStorage.removeItem('subex_yt_q');
+      }
+    } catch { /* لا شيء */ }
+  }
+  // تهيئة متزامنة عند document_start قبل قراءة مشغّل YouTube لـ localStorage
+  if (IS_YT_ORIGIN) {
+    try {
+      const cachedYt = Number(localStorage.getItem('subex_yt_q') || 0);
+      if (Number.isFinite(cachedYt) && cachedYt > 0) seedYtQualityStorage(cachedYt);
+    } catch { /* لا شيء */ }
+  }
+
   function syncPinnedQualityStorage(quality) {
     try {
       const raw = quality != null && quality !== 'auto' ? String(quality).trim() : '';
       const qNum = Number(raw.split('@')[0]);
-      const nextVal = raw && Number.isFinite(qNum) && qNum > 0 ? raw : '';
+      const validNum = raw && Number.isFinite(qNum) && qNum > 0 ? qNum : 0;
+      const nextVal = validNum ? raw : '';
       const curVal = localStorage.getItem('subex_hls_q') || '';
       if (nextVal && curVal !== nextVal) localStorage.setItem('subex_hls_q', nextVal);
       else if (!nextVal && curVal) localStorage.removeItem('subex_hls_q');
+      if (IS_YT_ORIGIN) {
+        if (validNum) seedYtQualityStorage(validNum);
+        else if (quality === 'auto' || quality == null) {
+          localStorage.removeItem('subex_yt_q');
+          if (quality === 'auto') localStorage.removeItem('yt-player-quality');
+        }
+      }
     } catch { /* لا شيء */ }
   }
 

@@ -1237,6 +1237,18 @@ test('course_harvest + universal_batch: حصّاد عام بلا كلمات جا
   }
 });
 
+test('CourseStudio v2.3.6: عدم كتم الصوت عند 100%، تثبيت جودة YouTube، ونزول نموذج CPU في Colab', () => {
+  const pcSrc = readFileSync(path.join(ROOT, 'content/player_controls.js'), 'utf8');
+  const pcvSrc = readFileSync(path.join(ROOT, 'ui/panel/player_controls_view.js'), 'utf8');
+  const pmSrc = readFileSync(path.join(ROOT, 'content/player_main.js'), 'utf8');
+  const nbRaw = readFileSync(path.join(ROOT, 'colab/Whisper_T4_Subtitles.ipynb'), 'utf8');
+  ok(!pcSrc.includes('.suspend()'), 'applyBoost لا يوقف AudioContext مطلقًا بعد الارتباط');
+  ok(pcSrc.includes('yt-player-quality') && pcSrc.includes('previousQuality'), 'يزرع yt-player-quality بالصيغة الحديثة عند document_start');
+  ok(pcvSrc.includes('100% (عادي)') && !pcvSrc.includes("[1, 'إيقاف']"), 'زر التضخيم الافتراضي يعرض 100% (عادي)');
+  ok(pmSrc.includes('onPlaybackQualityChange') && pmSrc.includes('curMatch'), 'YouTube يربط أحداث الجودة ويعيد فرضها إذا ارتدت');
+  ok(nbRaw.includes("if DEVICE == 'cpu':") && nbRaw.includes("'small'"), 'نوتبوك Colab ينزّل النموذج تلقائيًا عند العمل على CPU بدون GPU');
+});
+
 test('injectColabConfig: يحقن إعدادات الدرس داخل خلايا .ipynb بنحو بايثون سليم', async () => {
   const ch = await import(path.join(ROOT, 'background/colab_handoff.js'));
   const raw = readFileSync(path.join(ROOT, 'colab/Whisper_T4_Subtitles.ipynb'), 'utf8');

@@ -57,6 +57,9 @@ export async function expandAndCollectCourseInPage() {
     if (!target) {
       const candidates = [
         ...document.querySelectorAll('button[aria-expanded="false"], [role="button"][aria-expanded="false"], .accordion-button.collapsed, [data-bs-toggle="collapse"].collapsed, [data-toggle="collapse"].collapsed'),
+        ...[...document.querySelectorAll('[class*="header-row" i], [class*="unit" i][class*="header" i], [class*="chapter" i][class*="header" i]')].filter(
+          (el) => typeof getComputedStyle !== 'function' || getComputedStyle(el).cursor === 'pointer'
+        ),
       ];
       target = candidates.find((b) => {
         if (!isSafeExpandable(b) || b.dataset.subexExp) return false;
