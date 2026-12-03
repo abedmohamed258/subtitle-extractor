@@ -6,9 +6,17 @@ A Chrome (MV3) extension that gives you complete playback control (precision spe
 
 امتداد كروم متكامل للتحكم الاحترافي بفيديو أي منصة تعليمية (سرعة دقيقة `0.25–4×`، تضخيم صوت حتى `300%`، تبديل الجودة وتثبيت مسار HLS، تكرار جزء محدد `A-B Loop`، علامات زمنية بالثانية، ونافذة عائمة PiP) مع استخراج الترجمات والنصوص للكورسات **المشترك بها فقط** للمذاكرة الشخصية بالصيغ: SRT / VTT / TXT / Markdown للذكاء الاصطناعي. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 2.3.5
+## Current version: 2.3.6
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
+
+## v2.3.6
+
+- **Elabakra & Embedded YouTube (`controls=0`) Quality Persistence (`content/player_controls.js`, `content/player_main.js`)**:
+  - Synchronously seeds and maintains YouTube's `yt-player-quality` (`{"quality":N,"previousQuality":N}`) at `document_start`, hooks `onPlaybackQualityChange`/`onStateChange` on `#movie_player`, removes permanent lockout after initial poll attempts (`appliedKey` / `attempts > 3`) for API players, and re-syncs position when switching directly on `controls=0` embeds (e.g., Elabakra).
+  - Expands clickable unit headers (`[class*="header-row"]`, `cursor: pointer`) in [core/course_harvest.js](core/course_harvest.js).
+- **Volume Boost `100% (عادي)` Audio Fix (`content/player_controls.js`, `ui/panel/player_controls_view.js`, `ui/panel/panel.html`)**: Replaced `إيقاف` label with `100% (عادي)` and stopped calling `AudioContext.suspend()` once `createMediaElementSource` is attached (preventing total audio silence when resetting boost back to 100%).
+- **Colab CPU Auto Step-Down (`colab/Whisper_T4_Subtitles.ipynb`)**: Automatically selects `small` / `base` with `beam_size=2` when running on CPU (`vram_gb == 0`) so free-tier GPU exhaustion (`Failed to assign a backend`) no longer stalls for hours on `large-v3`.
 
 ## v2.3.5
 
