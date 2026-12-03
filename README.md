@@ -6,9 +6,13 @@ A Chrome (MV3) extension that gives you complete playback control (precision spe
 
 امتداد كروم متكامل للتحكم الاحترافي بفيديو أي منصة تعليمية (سرعة دقيقة `0.25–4×`، تضخيم صوت حتى `300%`، تبديل الجودة وتثبيت مسار HLS، تكرار جزء محدد `A-B Loop`، علامات زمنية بالثانية، ونافذة عائمة PiP) مع استخراج الترجمات والنصوص للكورسات **المشترك بها فقط** للمذاكرة الشخصية بالصيغ: SRT / VTT / TXT / Markdown للذكاء الاصطناعي. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 2.3.0
+## Current version: 2.3.1
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
+
+## v2.3.1
+
+- **Zero-404 Smart Colab Launcher (`background/handlers/extraction.js`, `background/colab_handoff.js`, `ui/panel/result_view.js`)**: Automatically detects whether the GitHub repository is publicly reachable (`200` on GitHub Contents API); when private (`404`), injects the lesson's exact `url`, embed `referer`, `lang`, and `title` directly into `Whisper_T4_Subtitles.ipynb` (`injectColabConfig`), downloads the ready `.ipynb`, and opens `colab.research.google.com/` cleanly with zero manual copying or Python editing.
 
 ## v2.3.0
 
