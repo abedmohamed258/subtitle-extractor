@@ -6,9 +6,13 @@ A Chrome (MV3) extension that gives you complete playback control (precision spe
 
 امتداد كروم متكامل للتحكم الاحترافي بفيديو أي منصة تعليمية (سرعة دقيقة `0.25–4×`، تضخيم صوت حتى `300%`، تبديل الجودة وتثبيت مسار HLS، تكرار جزء محدد `A-B Loop`، علامات زمنية بالثانية، ونافذة عائمة PiP) مع استخراج الترجمات والنصوص للكورسات **المشترك بها فقط** للمذاكرة الشخصية بالصيغ: SRT / VTT / TXT / Markdown للذكاء الاصطناعي. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 2.3.4
+## Current version: 2.3.5
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
+
+## v2.3.5
+
+- **Colab Python 3.13 `ctranslate2` Fix (`colab/Whisper_T4_Subtitles.ipynb`, `colab/Whisper_Audio_To_Subtitles.ipynb`)**: Removed fallback downgrade to `ctranslate2==4.4.0` (which has no PyPI wheel for `cp313` and caused `CalledProcessError` exit code 1 on Python 3.13 Colab) and updated the VAD sanity probe to use the public `get_speech_timestamps()` API while preserving `numpy<2.5` and 10-minute streaming WAV chunking.
 
 ## v2.3.4
 
