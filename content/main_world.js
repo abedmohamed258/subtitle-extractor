@@ -31,8 +31,8 @@
   const MAX_BODY = 2 * 1024 * 1024; // 2MB
 
   // نفس منطق core/classify.js (نسخة مصغرة إلزامية — classic script بلا استيراد)
-  const MEDIA_RE = /\.(m3u8|mpd|vtt|srt|ass|ttml|mp4|m4v|webm|mkv|mov|mp3|m4a|aac|wav|ogg|json)(?:[?#]|$)/i;
-  const BODY_RE = /\.(m3u8|mpd|vtt|srt|ass|ttml|json)(?:[?#]|$)/i;
+  const MEDIA_RE = /\.(m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp|mp4|m4v|webm|mkv|mov|mp3|m4a|aac|wav|ogg|json)(?:[?#]|$)/i;
+  const BODY_RE = /\.(m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp|json)(?:[?#]|$)/i;
   const SENSITIVE_RE = /(login|logout|signin|sign-in|signup|register|password|passwd|wp-login|checkout|payment|billing|cart|wc-api|woocommerce-api|oauth|token|session|admin)/i;
   const CT_MEDIA_RE = /(mpegurl|dash\+xml|text\/vtt|x-subtitle|^video\/|^audio\/|json)/i;
   const CT_BODY_RE = /(mpegurl|dash\+xml|text\/vtt|x-subtitle|json|^text\/)/i;

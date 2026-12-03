@@ -17,7 +17,6 @@ import { groupCandidates, groupTitle } from '../../core/group.js';
 import { MSG } from '../../core/constants.js';
 import { formatDuration, cuesToMarkdown, cleanCues, chunkText, AI_PROMPTS } from '../../core/format.js';
 import { normalizeText } from '../../core/library.js';
-import { suggestModel, MODEL_MATRIX } from '../../core/models.js';
 import { GRADE_LABEL } from '../../core/learndash.js';
 
 const $ = (s) => document.querySelector(s);
@@ -38,18 +37,16 @@ const LEVEL_LABEL = {
   'platform-api': 'نقاط نهاية المنصة',
 };
 
-const MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024 * 1024; // سقف تنزيل في الذاكرة: 2GB
-
 const state = {
   status: null,
   candidates: [],
   job: null,
+  lastJobId: null,
   trackIndex: 0,
   secondIndex: null,
   format: 'srt',
   theme: 'auto',
   handoff: null,
-  downloadBusy: false,
   batch: { loaded: false, courses: [], gradeFilter: 'sec3', format: 'md', running: false },
 };
 
@@ -90,6 +87,7 @@ function connectPort() {
 
 function onPush(msg) {
   if (msg.type === MSG.JOB_UPDATE && msg.job) {
+    if (msg.job.id && msg.job.id !== state.lastJobId) resetJobSelections(msg.job.id);
     state.job = msg.job;
     if (msg.job.handoff) state.handoff = msg.job.handoff;
     renderJob();
@@ -187,7 +185,7 @@ function renderStats() {
   const emeEl = document.getElementById('stat-eme');
   if (emeEl) emeEl.classList.toggle('hidden', !(state.status && state.status.eme && state.status.eme.length));
   const readyEl = document.getElementById('stat-ready');
-  if (readyEl) readyEl.classList.toggle('hidden', !state.candidates.some((c) => c.kind === 'subtitle' || c.source === 'track'));
+  if (readyEl) readyEl.classList.toggle('hidden', !state.candidates.some((c) => c.kind === 'subtitle' || c.kind === 'json' || c.source === 'track'));
 }
 
 function renderStatus(st) {
@@ -206,6 +204,14 @@ function renderStatus(st) {
     $('#platform-note').textContent = st.platform.verified
       ? 'ملف تعريف مُتحقق ميدانيًا'
       : 'ملف تعريف عام (وضع الالتقاط الشبكي يعمل بغض النظر عنه)';
+  } else if (st.onSupportedSite) {
+    $('#platform-name').textContent = 'YouTube / مشغّل مضمّن';
+    $('#platform-dot').style.background = 'var(--accent)';
+    $('#platform-note').textContent = 'استخراج مباشر لترجمات المشغّل';
+  } else {
+    $('#platform-name').textContent = 'خارج المنصات المحددة';
+    $('#platform-dot').style.background = 'var(--muted)';
+    $('#platform-note').textContent = '';
   }
   const lang = (st.settings && st.settings.langHint) || 'ar';
   state.langHint = lang;
@@ -219,11 +225,11 @@ function renderStatus(st) {
   }
   state.candidates = st.candidates || [];
   state.job = st.job || null;
+  if (st.job && st.job.id && st.job.id !== state.lastJobId) resetJobSelections(st.job.id);
   if (st.job && st.job.handoff) state.handoff = st.job.handoff;
   renderStats();
   renderCandidates();
   renderJob();
-  renderHandoff();
   renderHistory(st.history || []);
   maybeShowBatchCard(st);
 }
@@ -290,7 +296,18 @@ function candBadges(c) {
   return badges;
 }
 
+function resetJobSelections(newId = null) {
+  state.lastJobId = newId;
+  state.trackIndex = 0;
+  state.secondIndex = null;
+  state.aiKey = '';
+  state.aiPart = 0;
+  const dualOn = $('#dual-on');
+  if (dualOn) dualOn.checked = false;
+}
+
 async function extractCandidate(c) {
+  resetJobSelections(null);
   const res = await swSend({ type: MSG.EXTRACT, candidateId: c.id });
   if (res && res.error) toast(res.error, 'err');
   else {
@@ -381,14 +398,11 @@ function renderJob() {
   const tracksBox = $('#tracks-box');
   if (job.status === 'done' && tracks.length) {
     tracksBox.classList.remove('hidden');
+    $('#needs-input-box').classList.add('hidden');
     $('#result-source').textContent = 'من: ' + (LEVEL_LABEL[job.source] || job.source || '—');
+    state.trackIndex = Math.min(state.trackIndex, tracks.length - 1);
     renderTrackPills(tracks);
-    const track = tracks[Math.min(state.trackIndex, tracks.length - 1)];
-    $('#cue-count').textContent = track.cues.length + ' مقطع ترجمة';
-    const last = track.cues[track.cues.length - 1];
-    $('#cue-duration').textContent = 'حتى ' + formatDuration(last ? last.end : 0);
-    $('#cue-preview').textContent = track.cues.slice(0, 3).map((c) => c.text.replace(/\s+/g, ' ')).join(' · ');
-    tvSet(track.cues);
+    applySelectedTrack(tracks[state.trackIndex]);
     const warn = $('#result-warning');
     if (job.warning) {
       warn.textContent = job.warning;
@@ -401,12 +415,36 @@ function renderJob() {
     $('#result-warning').classList.add('hidden');
     $('#result-source').textContent =
       job.status === 'needs-input' ? 'لا ترجمة جاهزة' : job.status === 'failed' ? 'فشل' : 'جارٍ…';
+    renderNeedsInput(job);
   }
+}
 
-  if (job.handoff) {
-    state.handoff = job.handoff;
-    renderHandoff();
+function applySelectedTrack(track) {
+  if (!track || !track.cues) return;
+  $('#cue-count').textContent = track.cues.length + ' مقطع ترجمة';
+  const last = track.cues[track.cues.length - 1];
+  $('#cue-duration').textContent = 'حتى ' + formatDuration(last ? last.end : 0);
+  $('#cue-preview').textContent = track.cues.slice(0, 3).map((c) => c.text.replace(/\s+/g, ' ')).join(' · ');
+  tvSet(track.cues);
+  state.aiKey = '';
+  state.aiPart = 0;
+}
+
+function renderNeedsInput(job) {
+  const box = $('#needs-input-box');
+  if (!box) return;
+  if (job.status !== 'needs-input') {
+    box.classList.add('hidden');
+    return;
   }
+  box.classList.remove('hidden');
+  const h = job.handoff;
+  const drm = !!(h && h.drmBlocked);
+  const reason = h && h.videoPlan && h.videoPlan.reason;
+  $('#needs-input-msg').textContent = drm
+    ? reason
+    : 'لم تُعثر على ترجمة منشورة لهذا الفيديو. إن كان لديك تسجيل شخصي أو ملف صوت مسموح، يمكنك تفريغه بنوتبوك Whisper.';
+  $('#btn-goto-audio').classList.toggle('hidden', drm);
 }
 
 function renderTrackPills(tracks) {
@@ -428,10 +466,7 @@ function renderTrackPills(tracks) {
     b.addEventListener('click', () => {
       state.trackIndex = i;
       renderTrackPills(tracks);
-      const track = tracks[i];
-      $('#cue-count').textContent = track.cues.length + ' مقطع ترجمة';
-      const last = track.cues[track.cues.length - 1];
-      $('#cue-duration').textContent = 'حتى ' + formatDuration(last ? last.end : 0);
+      applySelectedTrack(tracks[i]);
     });
     box.appendChild(b);
   });
@@ -501,10 +536,18 @@ $('#btn-download-subs').addEventListener('click', async () => {
     trackIndex: state.trackIndex,
     secondIndex: state.secondIndex,
     baseName: baseNameFromJob(job),
+    pageUrl: job.pageUrl || window.__pcUrl || '',
     clean: $('#opt-clean').checked,
   });
   if (res && res.ok) toast('نُزّل: ' + res.name);
   else toast((res && res.error) || 'تعذّر التنزيل', 'err');
+});
+
+$('#btn-goto-audio').addEventListener('click', () => {
+  const more = document.getElementById('more-tools');
+  const audio = document.getElementById('audio-card');
+  if (more) more.open = true;
+  if (audio) audio.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 });
 
 $('#btn-copy-ai').addEventListener('click', async () => {
@@ -540,7 +583,10 @@ $('#btn-ytb-start').addEventListener('click', async () => {
   const r = await swSend({ type: MSG.YT_BATCH_START, url });
   if (!r || r.error) { $('#ytb-progress').classList.add('hidden'); toast((r && r.error) || 'تعذّر البدء', 'err'); }
 });
-$('#btn-ytb-stop').addEventListener('click', () => swSend({ type: MSG.YT_BATCH_STOP, batchId: ytbId }));
+$('#btn-ytb-stop').addEventListener('click', async () => {
+  const r = await swSend({ type: MSG.YT_BATCH_STOP, batchId: ytbId });
+  toast(r && r.ok ? 'جارٍ إيقاف الدفعة…' : 'لا دفعة نشطة');
+});
 function renderYtBatch(b) {
   ytbId = b.id;
   const total = b.lessonsTotal || 0, done = b.lessonsDone || 0;
@@ -571,159 +617,6 @@ function baseNameFromJob(job) {
   }
   t = String(t).replace(/[\\/:*?"<>|#%&{}$!'@+`=]/g, ' ').replace(/\s+/g, ' ').trim();
   return (t || 'subtitles').slice(0, 60);
-}
-
-/* ============ تنزيل الفيديو (بث مباشر عبر الإضافة) ============ */
-async function downloadVideo(candidate, btn) {
-  return toast('تنزيل الفيديو غير مدعوم في v1.1 — الأداة لاستخراج الترجمات فقط', 'err');
-  // eslint-disable-next-line no-unreachable
-  if (state.downloadBusy) return toast('تنزيل جارٍ بالفعل…', 'err');
-  const plan = await swSend({ type: MSG.VIDEO_PLAN, url: candidate.url, candidateId: candidate.id });
-  if (!plan) return toast('تعذّر الاتصال بالخلفية', 'err');
-
-  if (plan.mode === 'blocked') {
-    renderHandoffNote(plan.reason, true);
-    $('#colab-steps').open = false;
-    return toast(plan.reason || 'محتوى محمي — لا يمكن تنزيله', 'err');
-  }
-  if (plan.mode === 'none') {
-    renderHandoffNote(plan.reason, false);
-    return toast(plan.reason || 'لا يوجد مصدر فيديو قابل للتنزيل', 'err');
-  }
-  if (plan.mode === 'ytdlp') {
-    renderYtDlp(plan.ytDlpCmd);
-    $('#colab-steps').open = true;
-    toast('بث HLS — استخدم أمر yt-dlp الجاهز بالأسفل');
-    return;
-  }
-
-  // mode === 'fetch' — بث عبر الإضافة مع تقدم لحظي وسقف حجم وإلغاء
-  const origin = plan.originPattern;
-  let cdnDomain = null;
-  if (origin) {
-    const has = await chrome.permissions.contains({ origins: [origin] }).catch(() => true);
-    if (!has) {
-      const granted = await chrome.permissions.request({ origins: [origin] }).catch(() => false);
-      if (!granted) {
-        renderYtDlp(plan.ytDlpCmd);
-        return toast('بدون صلاحية النطاق لن نقرأ من CDN — استخدم أمر yt-dlp');
-      }
-    }
-    try {
-      cdnDomain = new URL(plan.url).hostname;
-    } catch {
-      cdnDomain = null;
-    }
-  }
-
-  state.downloadBusy = true;
-  const card = btn ? btn.closest('.cand') : null;
-  const old = btn ? btn.textContent : '';
-  const prog = document.createElement('div');
-  prog.className = 'progress';
-  prog.innerHTML = '<div style="width:0%"></div>';
-  const info = document.createElement('div');
-  info.className = 'tiny muted';
-  info.style.marginTop = '4px';
-  if (card) {
-    card.appendChild(prog);
-    card.appendChild(info);
-  }
-  if (cdnDomain) await swSend({ type: 'cdn-rule', action: 'add', domain: cdnDomain });
-
-  const ctrl = new AbortController();
-  try {
-    const res = await fetch(plan.url, { credentials: 'include', signal: ctrl.signal });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const total = Number(res.headers.get('content-length') || 0);
-    if (total > MAX_DOWNLOAD_BYTES) throw new Error('الملف أكبر من 2GB — استخدم yt-dlp');
-    const reader = res.body.getReader();
-    const chunks = [];
-    let received = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      received += value.length;
-      if (received > MAX_DOWNLOAD_BYTES) {
-        ctrl.abort();
-        throw new Error('تجاوز الحد 2GB — استخدم yt-dlp');
-      }
-      const pct = total ? Math.round((received / total) * 100) : 0;
-      prog.firstChild.style.width = (pct || 3) + '%';
-      info.textContent =
-        (total ? pct + '% — ' : '') +
-        (received / 1048576).toFixed(1) +
-        ' MB' +
-        (total ? ' / ' + (total / 1048576).toFixed(1) + ' MB' : '');
-    }
-    const blob = new Blob(chunks);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = plan.filename || 'video.mp4';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    const href = a.href;
-    setTimeout(() => URL.revokeObjectURL(href), 30000);
-    prog.firstChild.style.width = '100%';
-    toast('نُزّل الفيديو: ' + a.download);
-  } catch (e) {
-    toast('فشل التنزيل: ' + (e.message || e) + ' — جرّب أمر yt-dlp', 'err');
-    if (plan.ytDlpCmd) renderYtDlp(plan.ytDlpCmd);
-  } finally {
-    state.downloadBusy = false;
-    if (btn) btn.textContent = old;
-    prog.remove();
-    info.remove();
-    if (cdnDomain) await swSend({ type: 'cdn-rule', action: 'clear' });
-  }
-}
-
-function renderYtDlp(cmd) {
-  return; // captions only: no video-download guidance
-  if (!cmd) return;
-  $('#ytdlp-box').classList.remove('hidden');
-  const box = $('#ytdlp-cmd');
-  box.textContent = cmd;
-  if (!box.querySelector('.btn-copy')) {
-    const b = document.createElement('button');
-    b.className = 'btn btn-ghost btn-sm btn-copy';
-    b.textContent = 'نسخ';
-    b.addEventListener('click', () => copyText(box.textContent));
-    box.appendChild(b);
-  }
-}
-
-/* ============ مسار Colab ============ */
-function renderHandoffNote(text, danger) {
-  let note = $('#handoff-note');
-  if (!note) {
-    note = document.createElement('div');
-    note.id = 'handoff-note';
-    note.className = 'small';
-    note.style.cssText = 'border-radius:10px;padding:10px 12px;margin:8px 0';
-    $('#colab-card').insertBefore(note, $('#colab-card').querySelector('.model-card'));
-  }
-  note.textContent = text || '';
-  note.style.background = danger ? 'var(--danger-soft)' : 'var(--warn-soft)';
-  note.style.color = danger ? 'var(--danger)' : 'var(--warn)';
-  note.classList.remove('hidden');
-}
-
-function renderHandoff() {
-  return; // captions only: Colab/Whisper handoff UI removed
-  // eslint-disable-next-line no-unreachable
-  const h = state.handoff;
-  if (!h) return;
-  const m = h.model || suggestModel('ar');
-  $('#model-name').textContent = 'faster-whisper — ' + m.model;
-  $('#model-lang').textContent = m.lang === 'ar' ? 'عربي (لهجات)' : m.lang === 'en' ? 'English' : 'تلقائي';
-  $('#model-why').textContent = m.rationale || MODEL_MATRIX[m.lang]?.note || '';
-  if (h.videoPlan && (h.videoPlan.mode === 'blocked' || h.videoPlan.mode === 'none') && h.videoPlan.reason) {
-    renderHandoffNote(h.videoPlan.reason, h.videoPlan.mode === 'blocked');
-  }
-  if (h.ytDlpCmd && h.videoPlan && h.videoPlan.mode === 'ytdlp') renderYtDlp(h.ytDlpCmd);
 }
 
 
@@ -771,9 +664,10 @@ async function loadBatchCourses() {
   state.batch.courses = res.courses || [];
   const grades = [...new Set(state.batch.courses.map((c) => c.grade).filter(Boolean))];
   state.batch.grades = grades.sort((a, b) => GRADE_ORDER.indexOf(a) - GRADE_ORDER.indexOf(b));
-  if (state.batch.grades.includes('sec3')) state.batch.gradeFilter = 'sec3';
+  state.batch.gradeFilter = state.batch.grades.includes('sec3') ? 'sec3' : (state.batch.grades[0] || 'all');
   $('#batch-hint').textContent =
     'جاهز: ' + state.batch.courses.length + ' دورة ظاهرة لكل المنصة. اختر الصف ثم الدورات — السحب يتم بصلاحيات حسابك فقط.';
+  $('#batch-controls').classList.remove('hidden');
   renderGradePills();
   renderCourseList();
 }
@@ -981,6 +875,13 @@ async function init() {
   connectPort();
   const st = await swSend({ type: MSG.GET_STATUS });
   renderStatus(st);
+  pcInit();
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area === 'local' && ch.settings && ch.settings.newValue) {
+      state.theme = ch.settings.newValue.theme || 'auto';
+      applyTheme();
+    }
+  });
 }
 
 init().catch((e) => console.warn('[SubExtract panel]', e));
@@ -1022,8 +923,7 @@ $('#btn-probe-copy').addEventListener('click', async () => {
 const PC_SPEEDS = [0.75, 1, 1.25, 1.5, 2, 3];
 const PC_BOOSTS = [[1, 'إيقاف'], [1.5, '150%'], [2, '200%'], [3, '300%']];
 const r2 = (x) => Math.round(Number(x) * 100) / 100;
-const PC_Q_LABEL_OLD = { auto: 'تلقائي', tiny: '144p', small: '240p', medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '4K', highres: 'أعلى' };
-const pc = { prefs: {}, scope: 'site', host: '', frames: {} };
+const pc = { prefs: {}, scope: 'site', host: '', frames: {}, inited: false };
 
 function pcHost() {
   try { return new URL(window.__pcUrl || '').hostname; } catch { return ''; }
@@ -1061,27 +961,27 @@ function pcSeg(el, items, current, onPick, disabled) {
     el.appendChild(b);
   }
 }
-let pcTimer = null;
+const pcTimers = {};
 function pcFineSet(rangeSel, numSel, v) {
   const r = $(rangeSel), n = $(numSel);
   if (document.activeElement !== r) r.value = String(v);
   if (document.activeElement !== n) n.value = String(v);
 }
 function pcBindFine() {
-  const hook = (rangeSel, numSel, key, toPref, fromInput, lo, hi) => {
+  const hook = (rangeSel, numSel, key, toPref, lo, hi) => {
     const r = $(rangeSel), n = $(numSel);
     const commit = (raw) => {
       let v = Number(raw); if (!Number.isFinite(v)) return;
       v = Math.min(hi, Math.max(lo, v));
       r.value = String(v); if (document.activeElement !== n) n.value = String(v);
-      clearTimeout(pcTimer); pcTimer = setTimeout(() => pcSave(key, toPref(v)), 150);
+      clearTimeout(pcTimers[key]); pcTimers[key] = setTimeout(() => pcSave(key, toPref(v)), 150);
     };
     r.addEventListener('input', () => { n.value = r.value; commit(r.value); });
     n.addEventListener('input', () => commit(n.value));
     n.addEventListener('change', () => { let v = Math.min(hi, Math.max(lo, Number(n.value) || lo)); n.value = String(v); r.value = String(v); commit(v); });
   };
-  hook('#pc-speed-range', '#pc-speed-num', 'speed', (v) => r2(v), null, 0.25, 4);
-  hook('#pc-boost-range', '#pc-boost-num', 'boost', (v) => r2(v / 100), null, 100, 300);
+  hook('#pc-speed-range', '#pc-speed-num', 'speed', (v) => r2(v), 0.25, 4);
+  hook('#pc-boost-range', '#pc-boost-num', 'boost', (v) => r2(v / 100), 100, 300);
 }
 
 function pcRender() {
@@ -1132,7 +1032,8 @@ function pcRender() {
   pcSeg($('#pc-scope'), [['site', host || 'هذا الموقع'], ['global', 'كل المواقع']], pc.scope, (v) => { pc.scope = v; pcRender(); });
 }
 async function pcInit() {
-  if (!IS_EXT || !$('#pc-card')) return;
+  if (!IS_EXT || !$('#pc-card') || pc.inited) return;
+  pc.inited = true;
   const r = await chrome.storage.local.get(['playerPrefs']);
   pc.prefs = r.playerPrefs || {};
   pc.host = pcHost();
@@ -1150,7 +1051,6 @@ async function pcInit() {
     await chrome.storage.local.set({ playerPrefs: p }); pc.prefs = p; toast('أُعيد الضبط. أعد تحميل الصفحة لإرجاع السرعة الأصلية.'); pcRender();
   });
 }
-setTimeout(pcInit, 600);
 
 
 /* فتح «أدوات إضافية» تلقائيًا عندما يعمل شيء بداخلها */

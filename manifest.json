@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "مستخرج الترجمات — Subtitle Extractor",
   "short_name": "SubExtract",
-  "version": "1.8.30",
+  "version": "1.8.31",
   "description": "استخرج ترجمات كورساتك المشترك فيها فقط (SRT/VTT/TXT/Markdown) من منصات تعليمية عربية، بما فيها الدروس المضمّنة من YouTube، مع مسار Whisper مجاني على Google Colab.",
   "minimum_chrome_version": "116",
   "author": "SubExtract Project",
@@ -240,7 +240,11 @@
         "*://*.faresaamer.com/*",
         "*://elabakra.com/*",
         "*://*.elabakra.com/*",
-        "*://www.youtube.com/*"
+        "*://www.youtube.com/*",
+        "*://www.youtube-nocookie.com/*",
+        "*://player.vimeo.com/*",
+        "*://iframe.mediadelivery.net/*",
+        "*://player.mediadelivery.net/*"
       ]
     }
   ]

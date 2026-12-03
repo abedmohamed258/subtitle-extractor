@@ -134,10 +134,27 @@ export function setDom(tabId, report) {
     t.dom = report;
   }
   t.domVideos = t.domVideos || [];
+  const frameUrl = report.url || '';
   for (const v of report.videos || []) {
-    if (!v.src) continue;
-    if (!t.domVideos.some((x) => x.src === v.src)) {
-      t.domVideos.push({ ...v, frameUrl: report.url || '' });
+    const src = v.src || '';
+    const vTracks = Array.isArray(v.tracks) ? v.tracks : [];
+    if (!src && !vTracks.length) continue;
+    const existing = t.domVideos.find((x) => (x.src || '') === src && (x.frameUrl || '') === frameUrl);
+    if (!existing) {
+      t.domVideos.push({ ...v, src, tracks: vTracks.slice(), frameUrl });
+    } else {
+      if (v.duration && !existing.duration) existing.duration = v.duration;
+      if (v.width && !existing.width) { existing.width = v.width; existing.height = v.height; }
+      existing.tracks = existing.tracks || [];
+      for (const tr of vTracks) {
+        if (!tr || !tr.src) continue;
+        const prev = existing.tracks.find((pt) => pt.src === tr.src);
+        if (!prev) existing.tracks.push({ ...tr });
+        else {
+          if (tr.lang && !prev.lang) prev.lang = tr.lang;
+          if (tr.label && !prev.label) prev.label = tr.label;
+        }
+      }
     }
   }
   return true;
@@ -156,7 +173,7 @@ export function pruneTab(tabId) {
   tabs.delete(tabId);
 }
 
-const KIND_RANK = { subtitle: 0, hls: 1, dash: 2, media: 3, json: 4 };
+const KIND_RANK = { subtitle: 0, json: 1, hls: 2, dash: 3, media: 4 };
 
 /** قائمة المرشّحين المصنّفة والم rankة — بلا أجسام (للعرض في الواجهة). */
 export function getCandidates(tabId) {
@@ -240,6 +257,9 @@ export function getCandidates(tabId) {
     const ra = KIND_RANK[a.kind] ?? 9;
     const rb = KIND_RANK[b.kind] ?? 9;
     if (ra !== rb) return ra - rb;
+    const ta = a.source === 'track' ? 0 : 1;
+    const tb = b.source === 'track' ? 0 : 1;
+    if (ta !== tb) return ta - tb;
     const sa = pageHost && domainOf(a.url) === pageHost ? 0 : 1;
     const sb = pageHost && domainOf(b.url) === pageHost ? 0 : 1;
     if (sa !== sb) return sa - sb;

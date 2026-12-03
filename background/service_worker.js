@@ -10,9 +10,9 @@
  *    داخل الصفحة. المنافذ حصرية لأصل الامتداد فلا يمكن لأي سكربت في الصفحة تزويرها.
  */
 
-import { MSG, DEFAULT_SETTINGS, STORE, PLATFORM_MATCH_RE } from '../core/constants.js';
+import { MSG, DEFAULT_SETTINGS, STORE, isSupportedPageUrl } from '../core/constants.js';
 import * as store from './sniffer_store.js';
-import { syncSessionRules, addTempDomainRule, clearTempDomainRules } from './rules_engine.js';
+import { syncSessionRules, clearTempDomainRules } from './rules_engine.js';
 import { setPanelPusher, runExtraction, buildHandoff, downloadTextFile, buildSubtitleText, latestJobForTab, pruneTabJobs } from './jobs.js';
 import { coursesForTab, runBatch, cancelBatch } from './batch.js';
 import { runIbnBatch, cancelIbnBatch } from './ibn_batch.js';
@@ -23,6 +23,7 @@ import { getProfileForUrl } from '../core/profiles.js';
 import { effectiveSettings } from '../core/settings.js';
 import { libPut } from '../core/library.js';
 import { cuesToVtt, extForFormat } from '../core/format.js';
+import { videoKey } from '../core/group.js';
 
 /* ============ التهيئة ============ */
 
@@ -37,8 +38,9 @@ chrome.runtime.onInstalled.addListener((details) => {
     }
   });
   syncSessionRules().catch((e) => console.warn('[SubExtract] فشل مزامنة قواعد الجلسة:', e));
+  clearTempDomainRules().catch(() => {});
   if (details.reason === 'install') {
-    console.info('[SubExtract] تم التثبيت. صلاحيات المضيف مقتصرة على المنصات الست.');
+    console.info('[SubExtract] تم التثبيت. صلاحيات المضيف مقتصرة على المنصات الثماني.');
   }
 });
 
@@ -61,9 +63,13 @@ chrome.commands.onCommand.addListener((command) => {
       if (command === 'toggle-panel') {
         chrome.tabs.sendMessage(tab.id, { type: 'subex-toggle-panel' }, () => void chrome.runtime.lastError);
       } else if (command === 'quick-extract') {
-        // إن كانت اللوحة مفتوحة، اطلب منها الاستخراج عبر منفذ الإضافة فقط (لا قناة عبر الصفحة).
-        if (panelPorts.has(tab.id)) pushToPanel(tab.id, { type: 'panel-extract' });
-        else chrome.tabs.sendMessage(tab.id, { type: 'subex-quick-extract' }, () => void chrome.runtime.lastError);
+        // إن كانت اللوحة مفتوحة (ولو مطوية)، أظهرها واطلب الاستخراج عبر منفذ الإضافة.
+        if (panelPorts.has(tab.id)) {
+          chrome.tabs.sendMessage(tab.id, { type: MSG.OPEN_PANEL }, () => void chrome.runtime.lastError);
+          pushToPanel(tab.id, { type: 'panel-extract' });
+        } else {
+          chrome.tabs.sendMessage(tab.id, { type: 'subex-quick-extract' }, () => void chrome.runtime.lastError);
+        }
       }
     } catch { /* تبويب بلا سكربت محتوى */ }
   });
@@ -73,6 +79,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   store.pruneTab(tabId);
   pruneTabJobs(tabId);
   panelPorts.delete(tabId);
+  clearTabFallback(tabId);
 });
 
 /* ============ منافذ اللوحة (دفع لحظي موثوق) ============ */
@@ -116,8 +123,8 @@ function scheduleCandidatesPush(tabId) {
   const t = setTimeout(() => {
     pushTimers.delete(tabId);
     const candidates = store.getCandidates(tabId);
-    // الفقاعة تعدّ الترجمات فقط: HLS/DASH/فيديو ليست ترجمة، والوعد بعددها كان مضلّلًا
-    const captions = candidates.filter((c) => c.kind === 'subtitle' || c.source === 'track');
+    // الفقاعة تعدّ الترجمات فقط (بما فيها JSON المُتحقَّق من احتوائه ترجمات): HLS/DASH/فيديو ليست ترجمة
+    const captions = candidates.filter((c) => c.kind === 'subtitle' || c.kind === 'json' || c.source === 'track');
     const msg = { type: MSG.CANDIDATES, count: captions.length, candidates };
     try {
       chrome.tabs.sendMessage(tabId, msg, () => void chrome.runtime.lastError);
@@ -131,17 +138,23 @@ function scheduleCandidatesPush(tabId) {
 
 /* مشغّل YouTube مضمّن أعاد ملف ترجمة فارغًا: نقرأ لوحة النص ونضيف النتيجة كمرشّح ترجمة VTT عادي. */
 const embedFallbackDone = new Set();
+function clearTabFallback(tabId) {
+  const prefix = tabId + ':';
+  for (const k of embedFallbackDone) {
+    if (k.startsWith(prefix)) embedFallbackDone.delete(k);
+  }
+}
 function panelFallbackForEmbed(tabId, url) {
   const m = /^https:\/\/www\.youtube\.com\/api\/timedtext\/([\w-]{11})\.([\w-]{1,12})\.(auto|manual)\.vtt$/.exec(String(url || ''));
   if (!m) return;
-  const key = m[1]; // بالفيديو فقط: تبويب المساعد نفسه يُنتج الحدث ذاته ولا نريد حلقة
+  const key = tabId + ':' + m[1]; // لكل تبويب وفيديو: يمنع التكرار داخل نفس الصفحة ويسمح عند التحديث
   if (embedFallbackDone.has(key)) return;
   embedFallbackDone.add(key);
   if (embedFallbackDone.size > 500) embedFallbackDone.clear();
   fetchYtCaptions(m[1])
     .then((r) => {
-      if (!r.cues || !r.cues.length) return;
-      store.addNet(tabId, [{ kind: 'fetch', url: 'https://www.youtube.com/api/timedtext/' + m[1] + '.' + m[2] + '.' + m[3] + '.vtt', status: 200, ct: 'text/vtt', body: cuesToVtt(r.cues) }]);
+      if (!r.cues || !r.cues.length || !store.getContext(tabId)) return;
+      store.addNet(tabId, [{ kind: 'fetch', url: 'https://www.youtube.com/api/timedtext/' + m[1] + '.' + m[2] + '.' + m[3] + '.vtt', status: 200, ct: 'text/vtt', body: cuesToVtt(r.cues), title: r.title || '' }]);
       scheduleCandidatesPush(tabId);
     })
     .catch(() => {});
@@ -181,6 +194,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // إصلاح محكمة المنطق #1: سياق الإطار الأعلى فقط هو المرجع — سياق الإطار
         // الفرعي (مشغّل داخل iframe) لا يمسح المخزن ولا يستبدل العنوان/العنوان.
         if (msg.isTop) {
+          const prevCtx = store.getContext(tabId);
+          if ((prevCtx && prevCtx.url !== msg.url) || msg.readyState === 'loading') {
+            clearTabFallback(tabId);
+          }
           store.setContext(tabId, { url: msg.url, title: msg.title || '', isTop: true, ts: Date.now() });
           scheduleCandidatesPush(tabId);
         }
@@ -221,7 +238,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({
             context,
             platform: profile ? { id: profile.id, name: profile.name, color: profile.color, verified: profile.verified } : null,
-            onSupportedSite: !!(context && PLATFORM_MATCH_RE.test(safeHost(context.url))),
+            onSupportedSite: !!(context && isSupportedPageUrl(context.url)),
             candidates: store.getCandidates(tabId),
             eme: store.getEme(tabId),
             job: latestJobForTab(tabId) || null,
@@ -325,7 +342,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             await downloadTextFile(name, text, SUB_MIME[msg.format] || 'text/plain');
             try {
               const tr = msg.tracks[Math.min(msg.trackIndex || 0, msg.tracks.length - 1)];
-              await libPut({ title: msg.baseName || 'subtitles', url: typeof msg.pageUrl === 'string' ? msg.pageUrl : '', source: tr.label || '', cues: tr.cues });
+              const pageUrl = typeof msg.pageUrl === 'string' ? msg.pageUrl : '';
+              const vk = pageUrl ? videoKey(pageUrl) : '';
+              const videoId = vk.startsWith('yt:') ? vk.slice(3) : '';
+              await libPut({ title: msg.baseName || 'subtitles', url: pageUrl, videoId, source: tr.label || '', cues: tr.cues });
             } catch { /* المكتبة اختيارية */ }
             sendResponse({ ok: true, name });
           } catch (e) {
@@ -355,26 +375,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           try {
             await downloadTextFile('subextract_job.json', JSON.stringify(msg.jobJson || {}, null, 2), 'application/json');
             sendResponse({ ok: true });
-          } catch (e) {
-            sendResponse({ error: String(e) });
-          }
-        })();
-        return true;
-      }
-
-      case 'cdn-rule': {
-        // قاعدة UA مؤقتة لنطاق CDN أثناء تنزيل مباشر من اللوحة (تُزال فورًا بعد الانتهاء).
-        (async () => {
-          try {
-            if (msg.action === 'add' && typeof msg.domain === 'string' && /^[a-z0-9.-]+$/i.test(msg.domain)) {
-              await addTempDomainRule(msg.domain);
-              sendResponse({ ok: true });
-            } else if (msg.action === 'clear') {
-              await clearTempDomainRules();
-              sendResponse({ ok: true });
-            } else {
-              sendResponse({ error: 'طلب قاعدة غير صالح' });
-            }
           } catch (e) {
             sendResponse({ error: String(e) });
           }

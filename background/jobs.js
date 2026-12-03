@@ -19,6 +19,7 @@ import { LIMITS, MSG, STORE, DEFAULT_SETTINGS } from '../core/constants.js';
 import { urlKind, parseM3u8, toWindowsUA, arabicRatio } from '../core/classify.js';
 import { createPipeline } from '../core/pipeline.js';
 import { parseSubtitle, parseTimestampMap, applyTimestampMap, mergeCues, cuesToSrt, cuesToVtt, cuesToTxt, cuesToTxtTimed, cuesToJson, cuesToCsv, cuesToMarkdown, cuesToAss, mergeBilingual, cleanCues } from '../core/format.js';
+import { videoKey } from '../core/group.js';
 import { getProfileForUrl } from '../core/profiles.js';
 import { suggestModel, INITIAL_PROMPTS, TRANSCRIBE_PARAMS, MODEL_MATRIX } from '../core/models.js';
 import * as store from './sniffer_store.js';
@@ -185,14 +186,24 @@ function broadcast(tabId, msg) {
 
 /* ============ مستويات الاستخراج ============ */
 
+function prioritizeCandidates(cands, chosen) {
+  if (!chosen) return cands;
+  const chosenKey = videoKey(chosen.url);
+  return cands.slice().sort((a, b) => {
+    const score = (c) => (c.id === chosen.id ? 0 : videoKey(c.url) === chosenKey ? 1 : 2);
+    return score(a) - score(b);
+  });
+}
+
 function buildLevels(ctx) {
-  return [
-    {
+  const levelMap = {
+    'dom-tracks': {
       id: 'dom-tracks',
       label: 'مسارات الترجمة المضمنة في المشغّل',
       async run() {
         const tracks = [];
-        const cands = store.getCandidates(ctx.tabId).filter((c) => c.source === 'track');
+        const raw = store.getCandidates(ctx.tabId).filter((c) => c.source === 'track');
+        const cands = prioritizeCandidates(raw, ctx.candidate);
         for (const c of cands) {
           try {
             const res = await fetchText(c.url);
@@ -206,12 +217,13 @@ function buildLevels(ctx) {
         return { cues: tracks[0].cues, tracks, meta: { count: tracks.length } };
       },
     },
-    {
+    'sniffed-subs': {
       id: 'sniffed-subs',
       label: 'ملفات الترجمة الملتقطة من الشبكة',
       async run() {
         const tracks = [];
-        const cands = store.getCandidates(ctx.tabId).filter((c) => c.kind === 'subtitle');
+        const raw = store.getCandidates(ctx.tabId).filter((c) => c.kind === 'subtitle' || c.kind === 'json');
+        const cands = prioritizeCandidates(raw, ctx.candidate);
         for (const c of cands.slice(0, 8)) {
           try {
             let text = store.getBody(ctx.tabId, c.id);
@@ -220,7 +232,10 @@ function buildLevels(ctx) {
               text = res.text;
             }
             const cues = parseSubtitle(text, c.url);
-            if (cues.length) tracks.push({ lang: '', label: 'ترجمة من الشبكة (' + filenameFromUrl(c.url, 'sub') + ')', cues });
+            if (cues.length) {
+              const label = c.meta?.label || 'ترجمة من الشبكة (' + filenameFromUrl(c.url, 'sub') + ')';
+              tracks.push({ lang: c.meta?.lang || '', label, cues });
+            }
           } catch {
             /* نجرّب التالي */
           }
@@ -229,13 +244,12 @@ function buildLevels(ctx) {
         return { cues: tracks[0].cues, tracks, meta: { count: tracks.length } };
       },
     },
-    {
+    'hls-subs': {
       id: 'hls-subs',
       label: 'مسارات ترجمة HLS',
       async run() {
         const hlsCands = store.getCandidates(ctx.tabId).filter((c) => c.kind === 'hls');
-        const primary = ctx.candidate && ctx.candidate.kind === 'hls' ? ctx.candidate : hlsCands[0];
-        const targets = primary ? [primary, ...hlsCands.filter((c) => c.id !== primary.id)] : hlsCands;
+        const targets = prioritizeCandidates(hlsCands, ctx.candidate && ctx.candidate.kind === 'hls' ? ctx.candidate : null);
         for (const cand of targets.slice(0, 3)) {
           try {
             let masterText = store.getBody(ctx.tabId, cand.id);
@@ -267,7 +281,7 @@ function buildLevels(ctx) {
         return null;
       },
     },
-    {
+    'platform-api': {
       id: 'platform-api',
       label: 'نقاط نهاية المنصة',
       async run(c) {
@@ -291,7 +305,18 @@ function buildLevels(ctx) {
         return null;
       },
     },
-  ];
+  };
+
+  let order = ['dom-tracks', 'sniffed-subs', 'hls-subs', 'platform-api'];
+  const exp = ctx.explicitCandidate;
+  if (exp) {
+    if ((exp.kind === 'subtitle' || exp.kind === 'json') && exp.source !== 'track') {
+      order = ['sniffed-subs', 'dom-tracks', 'hls-subs', 'platform-api'];
+    } else if (exp.kind === 'hls') {
+      order = ['hls-subs', 'dom-tracks', 'sniffed-subs', 'platform-api'];
+    }
+  }
+  return order.map((id) => levelMap[id]);
 }
 
 /** جلب مسار ترجمة HLS كاملًا: playlist ← مقاطع VTT ← دمج مع X-TIMESTAMP-MAP. */
@@ -337,7 +362,8 @@ export async function runExtraction(tabId, { candidateId } = {}) {
   const context = store.getContext(tabId);
   const profile = context ? getProfileForUrl(context.url) : null;
   const all = store.getCandidates(tabId);
-  const candidate = all.find((c) => c.id === candidateId) || all[0] || null;
+  const explicitCandidate = candidateId ? all.find((c) => c.id === candidateId) || null : null;
+  const candidate = explicitCandidate || all[0] || null;
 
   const jobId = 'job-' + Date.now().toString(36) + '-' + (++jobSeq).toString(36);
   const job = {
@@ -361,7 +387,7 @@ export async function runExtraction(tabId, { candidateId } = {}) {
   startKeepAlive();
 
   try {
-    const ctx = { tabId, candidate, profile, store };
+    const ctx = { tabId, candidate, explicitCandidate, profile, store };
     const levels = buildLevels(ctx);
     const pipeline = createPipeline(levels);
     const result = await pipeline.run(ctx, {
@@ -460,9 +486,10 @@ export async function buildHandoff(tabId, { candidateId } = {}) {
       ' -o ' + shellQuote('lesson.%(ext)s') + ' ' + shellQuote(targetUrl)
     : 'yt-dlp -o ' + shellQuote('lesson.%(ext)s') + ' ' + shellQuote('الصق رابط الفيديو هنا');
 
+  const extVersion = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getManifest && chrome.runtime.getManifest().version) || '1.8.31';
   const jobJson = {
     app: 'SubExtract',
-    version: '1.0.0',
+    version: extVersion,
     platform: profile ? profile.id : null,
     pageUrl: context?.url || '',
     videoUrl: targetUrl,
@@ -488,7 +515,7 @@ export async function buildHandoff(tabId, { candidateId } = {}) {
 
 /* ============ خدمات التنزيل ============ */
 
-const EXT_MIME = { md: 'text/markdown', vtt: 'text/vtt', srt: 'application/x-subrip', txt: 'text/plain', json: 'application/json', ipynb: 'application/x-ipynb+json', csv: 'text/csv' };
+const EXT_MIME = { md: 'text/markdown', vtt: 'text/vtt', srt: 'application/x-subrip', txt: 'text/plain', json: 'application/json', ipynb: 'application/x-ipynb+json', csv: 'text/csv', ass: 'text/x-ssa' };
 
 /** يحدد نوع MIME من امتداد الملف. السبب: Chrome يستبدل الامتداد بـ .txt إذا لم يطابق MIME الامتداد المطلوب. */
 export function mimeForFilename(filename, fallback = 'text/plain') {

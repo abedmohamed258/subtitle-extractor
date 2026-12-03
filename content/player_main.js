@@ -84,7 +84,7 @@
       find: () => { try { const j = window.jwplayer && window.jwplayer(); return j && typeof j.getQualityLevels === 'function' && (j.getQualityLevels() || []).length ? j : null; } catch { return null; } },
       levels: (p) => (p.getQualityLevels() || []).map((l, i) => ({ id: i, h: num(l.height || parseInt(l.label, 10)), b: num(l.bitrate) })).filter((l) => l.h),
       cur: (p) => { const q = p.getQualityLevels() || []; const i = p.getCurrentQuality(); const l = q[i] || {}; return { h: num(l.height || parseInt(l.label, 10)), auto: i === 0 && /auto/i.test(l.label || '') }; },
-      set: (p, lv) => { const q = p.getQualityLevels() || []; if (!lv) { const a = q.findIndex((l) => /auto/i.test(l.label || '')); if (a >= 0) p.setCurrentQuality(a); } else p.setCurrentQuality(q.findIndex((l, i) => i === lv.id)); } },
+      set: (p, lv) => { const q = p.getQualityLevels() || []; if (!lv) { const a = q.findIndex((l) => /auto/i.test(l.label || '')); if (a >= 0) p.setCurrentQuality(a); } else if (lv.id >= 0 && lv.id < q.length) p.setCurrentQuality(lv.id); } },
     { name: 'Plyr',
       find: (v) => { const p = v.plyr; return p && p.config && p.config.quality && Array.isArray(p.config.quality.options) && p.config.quality.options.length > 1 ? p : null; },
       levels: (p) => p.config.quality.options.map((h) => ({ id: h, h: num(h) })).filter((l) => l.h),

@@ -23,7 +23,7 @@ function toSeconds(ts) {
   return Number(h || 0) * 3600 + Number(mm) * 60 + Number(ss) + Number(ms.padEnd(3, '0')) / 1000;
 }
 
-function fromSeconds(s, sep) {
+export function fromSeconds(s, sep) {
   if (!isFinite(s) || s < 0) s = 0;
   // حساب المللي كعدد صحيح أولًا يمنع حالة 1000ms بعد التقريب
   const totalMs = Math.round(s * 1000);
@@ -145,7 +145,93 @@ export function parseSubtitle(text, hint = '') {
   const t = String(text || '');
   if (/^\uFEFF?WEBVTT/i.test(t) || /\.vtt(\?|$)/i.test(hint)) return parseVtt(t);
   if (/<tt[\s>]/i.test(t) || /\.(ttml|xml|dfxp)(\?|$)/i.test(hint)) return parseTtml(t);
+  const trimmed = t.replace(/^\uFEFF/, '').trimStart();
+  if (/\.json3?(?:\?|$)/i.test(hint) || trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    const jCues = parseJsonSubtitles(t);
+    if (jCues.length || /\.json3?(?:\?|$)/i.test(hint)) return jCues;
+  }
   return parseSrt(t);
+}
+
+function parseJsonTimestamp(val, isMs) {
+  if (typeof val === 'number') return Number.isFinite(val) ? (isMs ? val / 1000 : val) : NaN;
+  if (typeof val === 'string') {
+    const n = Number(val.trim());
+    if (Number.isFinite(n) && val.trim() !== '') return isMs ? n / 1000 : n;
+    const s = toSeconds(val);
+    if (Number.isFinite(s)) return s;
+    return ttmlTime(val);
+  }
+  return NaN;
+}
+
+function extractJsonCueList(data) {
+  if (Array.isArray(data)) return data;
+  if (!data || typeof data !== 'object') return [];
+  if (Array.isArray(data.events)) return data.events;
+  for (const key of ['cues', 'captions', 'subtitles', 'transcript', 'segments']) {
+    if (Array.isArray(data[key])) return data[key];
+  }
+  return [];
+}
+
+function parseJson3Cue(it, nextItem) {
+  const startMs = Number(it.tStartMs);
+  if (!Number.isFinite(startMs)) return null;
+  const start = Math.max(0, startMs / 1000);
+  const durMs = Number(it.dDurationMs);
+  const nextMs = nextItem && Number.isFinite(Number(nextItem.tStartMs)) ? Number(nextItem.tStartMs) : NaN;
+  const end = Number.isFinite(durMs) && durMs > 0
+    ? start + durMs / 1000
+    : (Number.isFinite(nextMs) && nextMs > startMs ? Math.min(nextMs / 1000, start + 5) : start + 3);
+  const raw = it.segs.map((s) => (s && typeof s.utf8 === 'string' ? s.utf8 : '')).join('');
+  const text = cleanCueText(raw);
+  return text ? { start, end, text } : null;
+}
+
+function parseGenericJsonCue(it) {
+  const startKey = ['start', 'startTime', 'begin', 'from', 'offset', 'tStartMs', 'startMs'].find((k) => it[k] != null);
+  if (!startKey) return null;
+  const start = parseJsonTimestamp(it[startKey], startKey.endsWith('Ms'));
+  if (!Number.isFinite(start) || start < 0) return null;
+
+  const endKey = ['end', 'endTime', 'to', 'endMs'].find((k) => it[k] != null);
+  const durKey = ['dur', 'duration', 'dDurationMs', 'durationMs'].find((k) => it[k] != null);
+  let end = endKey ? parseJsonTimestamp(it[endKey], endKey.endsWith('Ms')) : NaN;
+  if (!Number.isFinite(end) && durKey) {
+    const dur = parseJsonTimestamp(it[durKey], durKey.endsWith('Ms'));
+    if (Number.isFinite(dur) && dur >= 0) end = start + dur;
+  }
+  if (!Number.isFinite(end)) end = start + 3;
+  if (end < start) return null;
+
+  const rawText = ['text', 'content', 'caption', 'line', 'utf8'].map((k) => it[k]).find((v) => typeof v === 'string');
+  const text = cleanCueText(rawText);
+  return text ? { start, end, text } : null;
+}
+
+/**
+ * تحليل ترجمات JSON (YouTube json3 أو مصفوفات/كائنات {start, end, text}).
+ * يعيد [] عند JSON غير صالح أو بلا مقاطع زمنية معروفة.
+ */
+export function parseJsonSubtitles(text) {
+  let data;
+  try {
+    data = JSON.parse(String(text || '').replace(/^\uFEFF/, ''));
+  } catch {
+    return [];
+  }
+  const items = extractJsonCueList(data);
+  if (!items.length) return [];
+
+  const cues = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!it || typeof it !== 'object') continue;
+    const cue = Array.isArray(it.segs) ? parseJson3Cue(it, items[i + 1]) : parseGenericJsonCue(it);
+    if (cue) cues.push(cue);
+  }
+  return dedupeRolling(cues);
 }
 
 function ttmlTime(v) {
@@ -194,7 +280,8 @@ export function stampLabel(sec) {
  */
 export function cuesToMarkdown(cues, title = 'Transcript', options = {}) {
   const lvl = options.level || 1;
-  const out = ['#'.repeat(lvl) + ' ' + title];
+  const safeTitle = String(title || 'Transcript').replace(/[\r\n]+/g, ' ').trim() || 'Transcript';
+  const out = ['#'.repeat(lvl) + ' ' + safeTitle];
   const last = cues.length ? cues[cues.length - 1].end : 0;
   const meta = [];
   if (options.source) meta.push('المصدر: ' + options.source);

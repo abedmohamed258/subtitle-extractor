@@ -213,9 +213,14 @@
     schedule();
   });
 
+  let hadVideo = false;
   const start = () => {
-    new MutationObserver(() => { if (document.querySelector('video')) { applyAll(); schedule(); } })
-      .observe(document.documentElement, { childList: true, subtree: true });
+    new MutationObserver(() => {
+      const has = !!document.querySelector('video');
+      if (has) { hadVideo = true; applyAll(); schedule(); }
+      else if (hadVideo) { hadVideo = false; schedule(); }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+    if (document.querySelector('video')) hadVideo = true;
     applyAll();
     setInterval(() => { if (document.querySelector('video')) report(); }, 4000);
   };

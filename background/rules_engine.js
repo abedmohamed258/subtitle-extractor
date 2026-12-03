@@ -6,14 +6,11 @@
  * لمستخدمي Windows/macOS أيضًا وتسبب انحرافًا في البصمة بلا مبرر.
  *
  * القواعد:
- *  - لكل نطاق من المنصات الست: إعادة كتابة User-Agent + sec-ch-ua-platform
+ *  - لكل نطاق من المنصات الثماني: إعادة كتابة User-Agent + sec-ch-ua-platform
  *    (+ mobile + platform-version) إلى نظير Windows، مع الحفاظ على إصدار
  *    Chrome الحقيقي المستخرج من navigator.userAgent الفعلي.
- *  - قواعد مؤقتة (id >= 9000) لنطاقات CDN أثناء تنزيل فيديو من مصدر خارجي،
- *    تُزال فور انتهاء التنزيل.
  *
- * ملاحظة صلاحيات: تعديل ترويسات طلب ما يتطلب صلاحية مضيف على عنوانه؛
- * لذلك تُفعَّل قواعد CDN فقط بعد منح صلاحية النطاق الاختيارية من اللوحة.
+ * ملاحظة صلاحيات: تعديل ترويسات طلب ما يتطلب صلاحية مضيف على عنوانه.
  */
 
 import { PLATFORM_DOMAINS } from '../core/constants.js';
@@ -60,30 +57,6 @@ export async function syncSessionRules() {
 
   await dnr.updateSessionRules({ removeRuleIds: siteIds, addRules: rules });
   return { active: true, siteRules: rules.length, tempRules: persistentTemp.length };
-}
-
-let tempRuleSeq = 0;
-
-/** إضافة قاعدة UA مؤقتة لنطاق CDN واحد (بعد منح صلاحية المضيف). معرّفات تصاعدية تمنع التصادم. */
-export async function addTempDomainRule(domain) {
-  return null; // v1.1: معطّل
-  // eslint-disable-next-line no-unreachable
-  const dnr = chrome.declarativeNetRequest;
-  const current = await dnr.getSessionRules();
-  const existing = current.find(
-    (r) => r.id >= TEMP_RULE_BASE && r.condition && r.condition.requestDomains && r.condition.requestDomains.includes(domain)
-  );
-  if (existing) return existing.id;
-  const maxId = current.reduce((m, r) => Math.max(m, r.id || 0), TEMP_RULE_BASE - 1);
-  const id = Math.max(TEMP_RULE_BASE + tempRuleSeq++, maxId + 1);
-  const rule = {
-    id,
-    priority: 2,
-    condition: { requestDomains: [domain] },
-    action: { type: 'modifyHeaders', requestHeaders: windowsHeaders() },
-  };
-  await dnr.updateSessionRules({ addRules: [rule] });
-  return id;
 }
 
 /** إزالة كل قواعد CDN المؤقتة. */

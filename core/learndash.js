@@ -412,7 +412,7 @@ export function parseProfileCourses(html, origin) {
     } catch {
       /* لا شيء */
     }
-    out.push({ id: out.length + 1, title: title || 'دورة ' + (out.length + 1), url, grade: 'sec3' });
+    out.push({ id: out.length + 1, title: title || 'دورة ' + (out.length + 1), url, grade: 'sec3', fromProfile: true });
   }
   return out;
 }

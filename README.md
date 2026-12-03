@@ -6,7 +6,7 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.30
+## Current version: 1.8.31
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
@@ -22,6 +22,17 @@ Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-ver
 More: auto-retry on transient failures in batches, ETA and retry count in the progress chip, library export as one .md or a ZIP (one file per lesson, optional numbered names, duplicates merged), chunked copy for AI chat. Web version plan: [`docs/WEB_PLAN.md`](docs/WEB_PLAN.md).
 
 Tests: `node tests/run_tests.mjs` (unit) and the real-Chrome scripts in `tests/live/` (need puppeteer-core and Chrome).
+
+## v1.8.31
+
+- **JSON caption parser (`parseJsonSubtitles`) + pipeline support**: `parseSubtitle` now parses YouTube `json3` (`events`/`tStartMs`/`segs`) and generic timed JSON captions (`cues`/`captions`/`subtitles`/`transcript`/arrays), `classify.js` allows YouTube `/api/timedtext` JSON, and `sniffed-subs` + bubble/ready-state counters include verified `json` caption candidates.
+- **Candidate-targeted extraction & `<track>` preservation**: `sniffer_store.setDom` now preserves `<track>` subtitles even on `<video>` tags without `src` (and merges dynamically added tracks + falls back to `<source[src]>`), while `buildLevels` runs the selected candidate's level and prioritizes same-video sources cleanly.
+- **Profile & platform completeness**: added the missing `faresaamer` profile in `core/profiles.js`, unified `isSupportedPageUrl` so the popup recognizes YouTube watch/playlist/embed and Vimeo/Bunny embed tabs instead of showing "unsupported" (plus panel fallback label `'YouTube / مشغّل مضمّن'`), and grouped candidates cleanly in the popup.
+- **UI, batch & content-script bug fixes**:
+  - Fixed `.subex-panel.collapsed` selector in `content/content_main.js` (was `[collapsed]`, so collapsing never hid the panel iframe), read standard `<track srclang>`, reset bubbles on SPA navigation, and guarded `maybeBubble` when transitioning from a no-captions/playlist bubble.
+  - Fixed `#batch-controls` staying `hidden` after `loadBatchCourses()` on LearnDash platforms, updated `#cue-preview` and transcript viewer (`tvSet`) when switching tracks, reset dual-track state on new jobs, fixed `cancelBatch`/`cancelYtBatch`/`cancelIbnBatch` active tracking, and passed `pageUrl` on panel downloads so Library links work.
+  - Fixed `yt_embed.js` per-track error isolation and SPA `yt-navigate-finish` polling; scoped `embedFallbackDone` per tab so reloads still recover embed transcripts; raised `yt_panel.js` timeout budget and preserved manual Arabic track labels.
+  - Fixed `tests/run_tests.mjs` so all tests execute (including async tests) before the final summary and exit-code check, stripped dead video-download / unused `cdn-rule` code, synced docs, and removed the broken `node_modules` symlink.
 
 ## Older notes (1.4.0)
 
@@ -47,6 +58,8 @@ Live-checked platform players (login + lesson page, extension not loaded): ibnal
 | Abdelmaaboud | abdelmaaboud.com | yes | not confirmed (lecture page failed to load) |
 | Roshdy Lab | roshdylab.com | yes | not confirmed |
 | Fares Amer | faresaamer.com | yes | not confirmed |
+| Ahmed Elgohary | ahmed-elgohary.com | yes | YouTube watch/embed |
+| Elabakra | elabakra.com | — | LearnDash / YouTube embed |
 | Ahmed El-Gohary | ahmed-elgohary.com | no (Telegram-only login) | not tested |
 
 "Login tested" means the sign-in worked in a cloud browser. It does not mean the extension was run live on that platform. Live runs of the extension itself are still pending.

@@ -16,7 +16,7 @@
  */
 
 import { LIMITS, MSG } from '../core/constants.js';
-import { parseSubtitle, cuesToSrt, cuesToTxt, cuesToMarkdown, cleanCues } from '../core/format.js';
+import { parseSubtitle, cuesToSrt, cuesToTxt, cuesToMarkdown, cleanCues, fromSeconds } from '../core/format.js';
 import { getProfileForUrl } from '../core/profiles.js';
 import { suggestModel } from '../core/models.js';
 import {
@@ -144,7 +144,6 @@ export async function runBatch(tabId, { courseIds, format = 'txt', perLessonSrt 
     for (const course of wanted) {
       if (cancelled.has(batchId)) break;
       let lessons = [];
-      let authRequired = false;
       if (course.url && !course.rest) {
         // دورات من صفحة الحساب: صفحة الدورة نفسها تسرد دروسها
         try {
@@ -154,7 +153,11 @@ export async function runBatch(tabId, { courseIds, format = 'txt', perLessonSrt 
           /* ننتقل للمسارات الأخرى */
         }
       }
-      const r = lessons.length ? { lessons } : await listLessons(origin, course.id, fetchJsonWithSession);
+      const r = lessons.length
+        ? { lessons }
+        : !course.fromProfile
+          ? await listLessons(origin, course.id, fetchJsonWithSession)
+          : { lessons: [], authRequired: true };
       lessons = r.lessons || [];
       if (r.authRequired || !lessons.length) {
         // مسار احتياطي عام (عناوين الدروس عامة)
@@ -224,6 +227,7 @@ export async function runBatch(tabId, { courseIds, format = 'txt', perLessonSrt 
           }
 
           // مشغّل YouTube المغلّف (data-video-id): نقرأ ترجمة الفيديو المعلنة بجلسة المستخدم
+          let ytNoSubs = false;
           if (!best) {
             const ytIds = [...new Set([...pageRes.text.matchAll(/data-video-id="([\w-]{11})"/g)].map((m) => m[1]))].slice(0, 4);
             const parts = [];
@@ -237,12 +241,7 @@ export async function runBatch(tabId, { courseIds, format = 'txt', perLessonSrt 
               const merged = parts.length === 1 ? parts[0] : parts.flat();
               best = { cues: merged, label: 'YouTube ' + ytSource };
             } else if (ytIds.length) {
-              entry.error = 'فيديو YouTube بلا ترجمة متاحة';
-              state.counts.withoutSubs++;
-              state.results.push(entry);
-              state.lessonsDone = i + 1;
-              push();
-              continue;
+              ytNoSubs = true;
             }
           }
 
@@ -252,6 +251,9 @@ export async function runBatch(tabId, { courseIds, format = 'txt', perLessonSrt 
             entry.source = best.label;
             state.counts.withSubs++;
             libPut({ title: lesson.title, course: course.title, url: lesson.url, source: best.label, cues: best.cues }).catch(() => {});
+          } else if (ytNoSubs) {
+            entry.error = 'فيديو YouTube بلا ترجمة متاحة';
+            state.counts.withoutSubs++;
           } else if (lessonNeedsAsr(parsed)) {
             state.asrNeeded.push({
               courseTitle: course.title,
@@ -392,15 +394,19 @@ export function buildCombined(entries, format) {
 }
 
 function srtTime(sec) {
-  const srt = cuesToSrt([{ start: sec, end: sec, text: 'x' }]);
-  return srt.split('\n')[1].split(' --> ')[0];
+  return fromSeconds(sec, ',');
 }
 
 /* ============ التحكم ============ */
 
 export function cancelBatch(batchId) {
-  if (!batchId) return false;
-  cancelled.add(batchId);
+  if (batchId) {
+    if (!running.has(batchId)) return false;
+    cancelled.add(batchId);
+    return true;
+  }
+  if (!running.size) return false;
+  for (const id of running.keys()) cancelled.add(id);
   return true;
 }
 

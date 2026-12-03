@@ -124,6 +124,8 @@
   // تنقّل SPA: يعيد إرسال السياق فتفرّغ الخلفية المخزن للدرس الجديد
   window.addEventListener(EV_SPA, () => {
     if (!isTop) return;
+    bubbleShown = false;
+    hideBubble();
     sendContext();
     setTimeout(sendDom, 400);
   });
@@ -131,7 +133,7 @@
   /* ============ 3) PerformanceObserver للموارد ============ */
   try {
     // تزامن مع core/classify.js (الامتدادات + الاستبعادات)
-    const RES_RE = /\.(m3u8|mpd|vtt|srt|ass|ttml|mp4|m4v|webm|mkv|mov|m4s|ts|mp3|m4a|aac|wav|ogg|json)(?:[?#]|$)/i;
+    const RES_RE = /\.(m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp|mp4|m4v|webm|mkv|mov|m4s|ts|mp3|m4a|aac|wav|ogg|json)(?:[?#]|$)/i;
     const SENS_RE = /(login|logout|signin|sign-in|signup|register|password|passwd|wp-login|checkout|payment|billing|cart|wc-api|woocommerce-api|oauth|token|session|admin)/i;
     const po = new PerformanceObserver((list) => {
       for (const e of list.getEntries()) {
@@ -161,12 +163,17 @@
             // خاصية src (لا السمة) تعيد عنوانًا مطلقًا دائمًا
             src: t.src || '',
             kind: t.kind || '',
-            lang: t.getAttribute('lang') || '',
+            lang: t.srclang || t.getAttribute('srclang') || t.getAttribute('lang') || '',
             label: t.label || '',
           });
         }
+        let vSrc = v.currentSrc || v.src || '';
+        if (!vSrc) {
+          const srcEl = v.querySelector('source[src]');
+          if (srcEl) vSrc = srcEl.src || '';
+        }
         videos.push({
-          src: v.currentSrc || v.src || '',
+          src: vSrc,
           poster: t_attr(v, 'poster'),
           duration: isFinite(v.duration) ? v.duration : 0,
           width: v.videoWidth || 0,
@@ -383,7 +390,7 @@
     st.id = STYLE_ID;
     st.textContent = `
 .subex-panel{position:fixed;bottom:16px;right:16px;width:400px;max-width:calc(100vw - 32px);height:min(640px,calc(100vh - 32px));border:0;border-radius:10px;z-index:2147483000;box-shadow:0 8px 28px rgba(0,0,0,.28);background:transparent;color-scheme:light dark;}
-.subex-panel[collapsed]{display:none;}
+.subex-panel.collapsed{display:none;}
 .subex-bubble{position:fixed;bottom:16px;right:16px;z-index:2147483000;display:flex;align-items:center;gap:8px;padding:10px 16px;border:0;border-radius:8px;cursor:pointer;font:600 13px/1 system-ui,"Segoe UI",Tahoma,sans-serif;color:#fff;background:#1f6f54;box-shadow:none;border:1px solid #14503c;animation:subex-in .35s cubic-bezier(.2,.9,.3,1.2);}
 .subex-bubble:hover{filter:brightness(1.08);}
 .subex-bubble .subex-dot{width:8px;height:8px;border-radius:50%;background:#a7e3c6;box-shadow:none;}
@@ -467,8 +474,14 @@
     injectStyle();
     lastBubbleCount = typeof count === 'number' && count > 0 ? count : lastBubbleCount;
     if (bubbleEl && bubbleEl.isConnected) {
-      if (bubbleEl.querySelector('.subex-count')) bubbleEl.querySelector('.subex-count').textContent = String(lastBubbleCount);
-      return;
+      const countEl = bubbleEl.querySelector('.subex-count');
+      if (!noCaps && countEl) {
+        countEl.textContent = String(lastBubbleCount);
+        return;
+      }
+      if (noCaps && !countEl) return;
+      bubbleEl.remove();
+      bubbleEl = null;
     }
     bubbleEl = document.createElement('button');
     bubbleEl.className = 'subex-bubble';
@@ -523,7 +536,7 @@
     if (count <= 0 || (panelFrame && panelFrame.isConnected)) return;
     lastBubbleCount = count;
     if (bubbleShown) {
-      if (bubbleEl && bubbleEl.isConnected) bubbleEl.querySelector('.subex-count').textContent = String(count);
+      if (bubbleEl && bubbleEl.isConnected) showBubble(count);
       return;
     }
     try {

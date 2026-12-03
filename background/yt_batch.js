@@ -1,6 +1,7 @@
 /**
  * background/yt_batch.js — دفعة قائمة تشغيل YouTube (ترجمات فقط، بجلسة المستخدم داخل متصفحه).
  */
+import { PLATFORM_MATCH_RE } from '../core/constants.js';
 import { parseVtt } from '../core/format.js';
 import {
   parsePlaylistId, playlistUrl, watchUrl, parsePlaylistHtml, extractPlayerResponse,
@@ -45,9 +46,15 @@ export async function fetchYtCaptions(videoId) {
 }
 
 const cancelled = new Set();
+const active = new Set();
 export function cancelYtBatch(id) {
-  if (!id) return false;
-  cancelled.add(id);
+  if (id) {
+    if (!active.has(id)) return false;
+    cancelled.add(id);
+    return true;
+  }
+  if (!active.size) return false;
+  for (const a of active) cancelled.add(a);
   return true;
 }
 
@@ -63,13 +70,14 @@ export async function runYtBatch(input, onUpdate, { politenessMs = 400, retryMs 
     state.phase = 'error';
     let host = '';
     try { host = new URL(String(input)).hostname; } catch { /* لا شيء */ }
-    state.error = /(^|\.)(ibnalazhar|elabakra|mrmohamedatef|ahmed-elgohary|roshdylab|abdelmaaboud|selahelazharybooks|faresaamer)\.com$/i.test(host) && !/ibnalazhar/i.test(host)
+    state.error = PLATFORM_MATCH_RE.test(host) && !/(^|\.)ibnalazhar\.com$/i.test(host)
       ? 'سحب الكورس كاملًا غير متاح لهذا الموقع بعد (الدفعات: قوائم YouTube وكورسات ابن الأزهر فقط). افتح الدرس نفسه واضغط "استخراج الترجمات" لدرس واحد.'
       : 'الرابط لا يحتوي قائمة تشغيل (list=…)';
     push();
     return state;
   }
   try {
+    active.add(id);
     startKeepAlive();
     push();
     const page = await fetchText(playlistUrl(listId));
@@ -120,6 +128,7 @@ export async function runYtBatch(input, onUpdate, { politenessMs = 400, retryMs 
     state.error = arabicError(e);
   } finally {
     cancelled.delete(id);
+    active.delete(id);
     stopKeepAlive();
     push();
   }

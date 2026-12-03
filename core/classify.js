@@ -19,7 +19,7 @@ export function urlKind(url, contentType = '') {
   const ct = String(contentType).toLowerCase();
   if (/mpegurl/.test(ct) || HLS_EXT.test(url)) return 'hls';
   if (/dash\+xml/.test(ct) || DASH_EXT.test(url)) return 'dash';
-  if (/^text\/vtt|application\/x-subtitle/.test(ct) || SUB_EXT.test(url)) return 'subtitle';
+  if (/^text\/vtt|application\/(?:x-subtitle|ttml\+xml)/.test(ct) || SUB_EXT.test(url)) return 'subtitle';
   if (/^(video|audio)\//.test(ct) || MEDIA_EXT.test(url)) return 'media';
   if (/json/.test(ct) || JSON_EXT.test(url)) return 'json';
   return 'other';
@@ -28,8 +28,8 @@ export function urlKind(url, contentType = '') {
 /** هل الاستجابة نصية تستحق التقاط جسدها (manifest/ترجمة/JSON فقط — لا فيديو)? */
 export function isTextual(url, contentType = '') {
   const ct = String(contentType).toLowerCase();
-  if (/\.(m3u8|mpd|vtt|srt|ass|ttml|json)(?:$|[?#])/i.test(url)) return true;
-  return /mpegurl|dash\+xml|text\/vtt|x-subtitle|\/json|^text\//.test(ct);
+  if (/\.(m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp|json)(?:$|[?#])/i.test(url)) return true;
+  return /mpegurl|dash\+xml|text\/vtt|x-subtitle|ttml\+xml|\/json|^text\//.test(ct);
 }
 
 export function isSensitiveUrl(url) {
@@ -151,15 +151,16 @@ const NOISE_JSON_PATH = /(\/(icons?|lucide|fonts?|locales?|i18n|lang|analytics|t
 
 /**
  * هل هذا الـJSON قد يحمل ترجمة أصلًا؟ أي JSON آخر (إعدادات، i18n، حالة صيانة، أعلام ميزات)
- * لا يُضاف كمرشّح إطلاقًا: parseSubtitle لا يعرف JSON، فهو ضجيج يعدّ ترجمات وهمية.
- * التلميح إما من المسار أو من جسم الاستجابة (مفاتيح كابشن/مقاطع بزمن).
+ * لا يُضاف كمرشّح إطلاقًا كي لا يعدّ ترجمات وهمية.
+ * التلميح إما من المسار أو من جسم الاستجابة (مفاتيح كابشن/YouTube json3/مقاطع بزمن).
  */
-const CAPTION_HINT = /(caption|subtitle|subtitles|closed-?caption|timed?text|transcript|webvtt|\.vtt|cues?\b)/i;
+const CAPTION_HINT = /(caption|subtitle|subtitles|closed-?caption|timed?text|transcript|webvtt|\.vtt|\.json3|cues?\b)/i;
 export function jsonLooksLikeCaptions(url, body) {
   if (CAPTION_HINT.test(String(url || ''))) return true;
   const s = String(body || '');
   if (!s) return false;
   if (/"(captions?|subtitles?|cues?|transcript|timedtext)"\s*:/.test(s)) return true;
+  if (/"events"\s*:\s*\[/.test(s) && /"tStartMs"\s*:/.test(s) && /"segs"\s*:/.test(s)) return true;
   const timed = /"(start|begin|from|offset|startTime)"\s*:\s*[\d"]/.test(s) && /"(end|to|dur|duration|endTime)"\s*:/.test(s);
   return timed && /"(text|content|caption|line)"\s*:/.test(s);
 }
@@ -177,7 +178,7 @@ export function isNoiseUrl(url, kind, baseUrl) {
   if (host && NOISE_HOST.test(host)) return true;
   if (kind === 'json' && NOISE_JSON_PATH.test(path)) return true;
   if (host && /(^|\.)youtube(-nocookie)?\.com$/i.test(host)) {
-    if (kind === 'subtitle') return false;
+    if (kind === 'subtitle' || (kind === 'json' && /\/api\/timedtext/i.test(path))) return false;
     return true; // على YouTube لا نعرض إلا مسارات الترجمة
   }
   return false;

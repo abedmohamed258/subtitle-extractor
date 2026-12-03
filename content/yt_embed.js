@@ -52,22 +52,26 @@
         if (seen.has(key)) continue;
         seen.add(key);
         u.searchParams.set('fmt', 'vtt');
-        const res = await origFetch(u.toString(), { credentials: 'include' });
-        const body = await res.text();
-        if (!body || !res.ok) {
-          // YouTube يعيد الملف فارغًا لطلب بلا رمز المشغّل: نطلب من الخلفية قراءة لوحة النص (نفس ما يراه المشاهد)
-          post({ kind: 'yt-empty', url: 'https://www.youtube.com/api/timedtext/' + vid + '.' + lang + '.' + kind + '.vtt', status: 0, ct: 'text/vtt', body: '', title: vtitle });
-          continue;
-        }
-        if (res.ok && body && body.length < 2 * 1024 * 1024) {
-          post({
-            kind: 'fetch',
-            url: 'https://www.youtube.com/api/timedtext/' + vid + '.' + lang + '.' + kind + '.vtt',
-            status: 200,
-            ct: 'text/vtt',
-            body,
-            title: vtitle,
-          });
+        try {
+          const res = await origFetch(u.toString(), { credentials: 'include' });
+          const body = await res.text();
+          if (!body || !res.ok) {
+            // YouTube يعيد الملف فارغًا لطلب بلا رمز المشغّل: نطلب من الخلفية قراءة لوحة النص (نفس ما يراه المشاهد)
+            post({ kind: 'yt-empty', url: 'https://www.youtube.com/api/timedtext/' + vid + '.' + lang + '.' + kind + '.vtt', status: 0, ct: 'text/vtt', body: '', title: vtitle });
+            continue;
+          }
+          if (body.length < 2 * 1024 * 1024) {
+            post({
+              kind: 'fetch',
+              url: 'https://www.youtube.com/api/timedtext/' + vid + '.' + lang + '.' + kind + '.vtt',
+              status: 200,
+              ct: 'text/vtt',
+              body,
+              title: vtitle,
+            });
+          }
+        } catch {
+          /* فشل جلب مسار واحد لا يوقف بقية المسارات */
         }
       }
     } catch {
@@ -99,22 +103,23 @@
     } catch {
       /* لا شيء */
     }
-  };
-  tryInitial();
-  // في /watch يُعرَّف ytInitialPlayerResponse بعد document_start، ثم يتغير عند التنقل داخل الموقع
-  let n = 0;
-  const iv = setInterval(() => {
-    tryInitial();
     try {
-      const pr = typeof document.querySelector === 'function' && document.querySelector('#movie_player') && document.querySelector('#movie_player').getPlayerResponse;
-      if (pr) handlePlayerResponse(document.querySelector('#movie_player').getPlayerResponse());
+      const mp = typeof document.querySelector === 'function' && document.querySelector('#movie_player');
+      if (mp && typeof mp.getPlayerResponse === 'function') handlePlayerResponse(mp.getPlayerResponse());
     } catch {
       /* لا شيء */
     }
-    if (++n > 30) clearInterval(iv);
-  }, 1000);
-  window.addEventListener('yt-navigate-finish', () => {
-    n = 0;
+  };
+  let iv = null;
+  const startPoll = () => {
     tryInitial();
-  });
+    if (iv) clearInterval(iv);
+    let n = 0;
+    iv = setInterval(() => {
+      tryInitial();
+      if (++n > 30) { clearInterval(iv); iv = null; }
+    }, 1000);
+  };
+  startPoll();
+  window.addEventListener('yt-navigate-finish', startPoll);
 })();

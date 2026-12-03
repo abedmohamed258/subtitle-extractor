@@ -1,5 +1,5 @@
 /**
- * core/profiles.js — ملفات تعريف المنصات الست (data-driven).
+ * core/profiles.js — ملفات تعريف المنصات الثماني (data-driven).
  *
  * مبدأ الصدق الهندسي: هذه الملفات تحمل أنماطًا عامة شائعة في مواقع WordPress/LMS
  * وليست نقاط نهاية مؤكدة. الحقول apiHints تبدأ فارغة عمدًا، وتُملأ بعد تحقق ميداني
@@ -80,7 +80,20 @@ export const PROFILES = [
     apiHints: [],
     verified: false,
     notes: 'اسم العرض مشتق من النطاق. أنماط الدورات عامة وتحتاج تحققًا ميدانيًا.',
-  },  {
+  },
+  {
+    id: 'faresaamer',
+    name: 'Fares Amer — فارس عامر',
+    domains: ['faresaamer.com'],
+    color: '#1d4ed8',
+    defaultLang: 'ar',
+    courseUrl: /\/(my-courses|course|courses|lesson|lessons|topic|tutorials?|module|دورة|دورات|درس|دروس|المنهج|الفيديوهات)/i,
+    videoSelectors: ['video', 'iframe[src*="player"]', 'iframe[src*="vimeo"]', 'iframe[src*="youtube"]', 'iframe[src*="mediadelivery"]', 'iframe[src*="bunny"]'],
+    apiHints: [],
+    verified: false,
+    notes: 'منصة Angular (SPA)؛ لوحظ وجود إطارات/مشغلات مضمنة وتحتاج تحققًا ميدانيًا لمسار الترجمة.',
+  },
+  {
     id: 'elabakra',
     name: 'Elabakra — العباقرة',
     domains: ['elabakra.com'],

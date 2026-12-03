@@ -13,7 +13,12 @@ import { downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 const cancelled = new Set();
 const active = new Set();
 export function cancelIbnBatch(id) {
-  if (id) { cancelled.add(id); return true; }
+  if (id) {
+    if (!active.has(id)) return false;
+    cancelled.add(id);
+    return true;
+  }
+  if (!active.size) return false;
   for (const a of active) cancelled.add(a); // بلا معرّف: أوقف كل دفعة نشطة
   return true;
 }

@@ -12,7 +12,7 @@ async function panelScraper() {
   const rowsEl = () => [...document.querySelectorAll('transcript-segment-view-model')];
   const out = { ok: false, title: '', rows: [], dur: null, kinds: null, videoId: null, reason: '' };
   try {
-    for (let i = 0; i < 40 && !document.querySelector('#movie_player, video'); i++) await sleep(500);
+    for (let i = 0; i < 25 && !document.querySelector('#movie_player, video'); i++) await sleep(500);
     const v = document.querySelector('video');
     if (v) { try { v.muted = true; v.pause(); } catch { /* لا شيء */ } }
     const mp = document.querySelector('#movie_player');
@@ -44,13 +44,13 @@ async function panelScraper() {
     }
     let last = -1;
     let stable = 0;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 25; i++) {
       await sleep(700);
       const n = rowsEl().length;
       if (n > 0 && n === last) { stable++; if (stable >= 3) break; } else stable = 0;
       last = n;
       // النقرة الأولى قد تذهب لتفعيل اللوحة فقط: نعيدها مرة واحدة إن بقيت اللوحة فارغة
-      if (n === 0 && i === 12 && clickedBtn) { try { clickedBtn.click(); } catch { /* لا شيء */ } }
+      if (n === 0 && i === 10 && clickedBtn) { try { clickedBtn.click(); } catch { /* لا شيء */ } }
     }
     out.rows = rowsEl().map((e) => e.innerText);
     out.picker = 'not-needed';
@@ -69,9 +69,9 @@ async function panelScraper() {
           else {
             item.click();
             let last2 = -1, st2 = 0;
-            for (let i = 0; i < 25; i++) { await sleep(700); const n = rowsEl().length; if (n > 0 && n === last2) { st2++; if (st2 >= 2) break; } else st2 = 0; last2 = n; }
+            for (let i = 0; i < 20; i++) { await sleep(700); const n = rowsEl().length; if (n > 0 && n === last2) { st2++; if (st2 >= 2) break; } else st2 = 0; last2 = n; }
             const rows2 = rowsEl().map((e) => e.innerText);
-            if (rows2.length && isAr(rows2)) { out.rows = rows2; out.picker = 'selected-ar'; } else out.picker = 'select-failed';
+            if (rows2.length && (isAr(rows2) || rows2.join('\n') !== out.rows.join('\n'))) { out.rows = rows2; out.picker = 'selected-ar'; } else out.picker = 'select-failed';
           }
         }
       }
@@ -98,7 +98,7 @@ let busy = Promise.resolve();
 /** يقرأ نص فيديو واحد: {title, cues, source, duration, error}. يُسلسل الطلبات (تبويب واحد في كل مرة). */
 export const helperTabs = new Set();
 
-export function fetchYtTranscriptPanel(videoId, { timeoutMs = 45000 } = {}) {
+export function fetchYtTranscriptPanel(videoId, { timeoutMs = 65000 } = {}) {
   const run = async () => {
     const res = { title: '', cues: null, source: null, duration: null, error: null };
     if (!/^[\w-]{11}$/.test(String(videoId || ''))) { res.error = 'معرّف فيديو غير صالح'; return res; }
@@ -126,8 +126,10 @@ export function fetchYtTranscriptPanel(videoId, { timeoutMs = 45000 } = {}) {
       res.cues = cues;
       const first = (r.kinds || [])[0] || '';
       res.source = 'لوحة النص' + (first ? ' ' + first.replace(':asr', ' (تلقائي)').replace(':man', '') : '');
-      if (r.picker === 'selected-ar') res.source = 'لوحة النص ar (تلقائي) · اختيرت العربية';
-      else if (r.picker === 'no-selector' || r.picker === 'no-arabic' || r.picker === 'select-failed') res.source += ' · لغة اللوحة الافتراضية (تعذّر اختيار العربية)';
+      if (r.picker === 'selected-ar') {
+        const arKind = (r.kinds || []).find((k) => /^ar\b/i.test(k)) || '';
+        res.source = 'لوحة النص ar' + (arKind.endsWith(':asr') ? ' (تلقائي)' : '') + ' · اختيرت العربية';
+      } else if (r.picker === 'no-selector' || r.picker === 'no-arabic' || r.picker === 'select-failed') res.source += ' · لغة اللوحة الافتراضية (تعذّر اختيار العربية)';
     } catch (e) {
       res.error = (e && e.message) || String(e);
     } finally {

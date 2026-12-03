@@ -3,9 +3,9 @@
  */
 
 import { confirmDialog } from '../shared/ui.js';
-import { MSG, STORE, DEFAULT_SETTINGS } from '../../core/constants.js';
+import { MSG, STORE, DEFAULT_SETTINGS, PLATFORM_DOMAINS } from '../../core/constants.js';
 import { SITE_DOMAINS, sanitizeSites } from '../../core/settings.js';
-import { searchEntries, hitUrl, stampLabel, libAll, libCount, libClear, libToMarkdown, libToZipFiles } from '../../core/library.js';
+import { searchEntries, hitUrl, stampLabel, normalizeText, libAll, libCount, libClear, libToMarkdown, libToZipFiles } from '../../core/library.js';
 import { makeZip } from '../../core/zip.js';
 
 const $ = (s) => document.querySelector(s);
@@ -47,9 +47,25 @@ async function loadSettings() {
   applyTheme(s.theme);
 }
 
+let currentTheme = 'auto';
 function applyTheme(theme) {
-  const mode = theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme;
+  currentTheme = theme || 'auto';
+  const mode = currentTheme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : currentTheme;
   document.documentElement.dataset.theme = mode;
+}
+
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+  if (currentTheme === 'auto') applyTheme('auto');
+});
+
+if (IS_EXT && chrome.storage?.onChanged) {
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area === 'local' && ch[STORE.SETTINGS]?.newValue) {
+      const t = ch[STORE.SETTINGS].newValue.theme || 'auto';
+      $('#opt-theme').value = t;
+      applyTheme(t);
+    }
+  });
 }
 
 async function saveSettings(patch) {
@@ -80,14 +96,13 @@ async function renderPermissions() {
     return;
   }
   const all = await chrome.permissions.getAll().catch(() => ({ origins: [] }));
-  const PLATFORM_DOMAINS_SET = ['mrmohamedatef.com', 'ibnalazhar.com', 'ahmed-elgohary.com', 'roshdylab.com', 'abdelmaaboud.com', 'selahelazharybooks.com', 'faresaamer.com', 'elabakra.com'];
   const fixed = new Set((chrome.runtime.getManifest().host_permissions || []));
   const optional = (all.origins || []).filter((o) => {
     if (fixed.has(o)) return false;
     // مطابقة لاحقة دقيقة لاسم المضيف — لا مطابقة نصية تسمح بنطاقات مشابهة خبيثة
     try {
       const host = new URL(o.replace(/\/\*$/, '').replace(/^\*:\/\//, 'https://').replace(/^(https?:\/\/)\*\./, '$1')).hostname.replace(/^www\./, '');
-      return !PLATFORM_DOMAINS_SET.some((d) => host === d || host.endsWith('.' + d));
+      return !PLATFORM_DOMAINS.some((d) => host === d || host.endsWith('.' + d));
     } catch {
       return true;
     }
@@ -183,7 +198,7 @@ function highlight(text, terms) {
   // نبحث بالنص الأصلي: نقارن بعد التوحيد على مستوى الكلمة كي لا يختل الفهرس
   const words = text.split(/(\s+)/);
   for (const w of words) {
-    const n = w.replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+    const n = normalizeText(w);
     if (n && terms.some((t) => n.includes(t))) { const m = document.createElement('mark'); m.textContent = w; frag.appendChild(m); } else frag.appendChild(document.createTextNode(w));
   }
   return frag;
@@ -240,6 +255,7 @@ $('#lib-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearc
 $('#lib-clear').addEventListener('click', async () => {
   if (!(await confirmDialog({ title: 'حذف المكتبة', message: 'سيُحذف كل ما استخرجته وحُفظ محليًا. لا يمكن التراجع.', confirmText: 'حذف المكتبة', danger: true }))) return;
   await libClear();
+  $('#lib-q').value = '';
   $('#lib-results').innerHTML = '';
   refreshLibStat();
   toast('حُذفت المكتبة');
@@ -267,6 +283,7 @@ $('#lib-export').addEventListener('click', async () => {
   const a = document.createElement('a');
   a.href = url; a.download = 'library.md'; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+  toast('صُدّرت المكتبة في library.md');
 });
 
 $('#lib-zip').addEventListener('click', async () => {
@@ -278,6 +295,7 @@ $('#lib-zip').addEventListener('click', async () => {
   a.href = url; a.download = 'library.zip'; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   $('#lib-stat').textContent = 'صُدّر ' + files.length + ' ملف في library.zip';
+  toast('صُدّر ' + files.length + ' ملف في library.zip');
 });
 
 
@@ -322,7 +340,10 @@ async function renderVideoDefaults() {
     const parts = [];
     if (s.speed != null) parts.push('السرعة ' + s.speed + 'x');
     if (s.boost != null && s.boost > 1) parts.push('الصوت ' + Math.round(s.boost * 100) + '%');
-    if (s.quality != null) parts.push('الجودة ' + s.quality);
+    if (s.quality != null) {
+      const qStr = s.quality === 'auto' ? 'تلقائي' : String(s.quality).includes('@') ? String(s.quality).split('@')[0] + 'p · ' + (Number(String(s.quality).split('@')[1]) / 1e6).toFixed(2) + 'M' : s.quality + 'p';
+      parts.push('الجودة ' + qStr);
+    }
     d.textContent = parts.join(' · ') || '—'; name.appendChild(d);
     const btn = document.createElement('button'); btn.className = 'btn btn-ghost btn-sm'; btn.textContent = 'حذف';
     btn.onclick = async () => {

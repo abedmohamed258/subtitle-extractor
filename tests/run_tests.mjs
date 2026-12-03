@@ -13,15 +13,27 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 let passed = 0;
 const failures = [];
+const pending = [];
 
 function test(name, fn) {
-  try {
-    fn();
+  const pass = () => {
     passed++;
     console.log('  ok -', name);
-  } catch (e) {
+  };
+  const fail = (e) => {
     failures.push({ name, error: e });
     console.log('  FAIL -', name, '→', e.message);
+  };
+  try {
+    const res = fn();
+    if (res && typeof res.then === 'function') {
+      const p = res.then(pass, fail);
+      pending.push(p);
+      return p;
+    }
+    pass();
+  } catch (e) {
+    fail(e);
   }
 }
 
@@ -329,7 +341,7 @@ test('dashIsProtected + arabicRatio + isTextual', () => {
 console.log('\n[3] core/pipeline.js');
 const pipe = await import(path.join(ROOT, 'core/pipeline.js'));
 
-test('أول مستوى ناجح يفوز والبقية لا تُنفَّذ', async () => {
+await test('أول مستوى ناجح يفوز والبقية لا تُنفَّذ', async () => {
   const calls = [];
   const p = pipe.createPipeline([
     { id: 'a', label: 'A', run: async () => { calls.push('a'); return null; } },
@@ -343,7 +355,7 @@ test('أول مستوى ناجح يفوز والبقية لا تُنفَّذ', a
   eq(res.trace.length, 2);
 });
 
-test('الأخطاء تُلتقط ولا توقف السلسلة', async () => {
+await test('الأخطاء تُلتقط ولا توقف السلسلة', async () => {
   const p = pipe.createPipeline([
     { id: 'boom', label: 'ينفجر', run: async () => { throw new Error('انفجار'); } },
     { id: 'ok', label: 'ينجح', run: async () => ({ cues: [{ start: 0, end: 1, text: 'y' }] }) },
@@ -353,7 +365,7 @@ test('الأخطاء تُلتقط ولا توقف السلسلة', async () => {
   ok(res.trace[0].error.includes('انفجار'));
 });
 
-test('فشل الكل → نتيجة فارغة وأثر كامل', async () => {
+await test('فشل الكل → نتيجة فارغة وأثر كامل', async () => {
   const p = pipe.createPipeline([{ id: 'x', label: 'X', run: async () => null }]);
   const res = await p.run({});
   eq(res.cues.length, 0);
@@ -367,7 +379,7 @@ test('createPipeline يرفض مصفوفة فارغة', () => {
   ok(threw);
 });
 
-test('onLevel hook يُستدعى لكل مستوى', async () => {
+await test('onLevel hook يُستدعى لكل مستوى', async () => {
   const seen = [];
   const p = pipe.createPipeline([
     { id: 'a', label: 'A', run: async () => null },
@@ -377,20 +389,27 @@ test('onLevel hook يُستدعى لكل مستوى', async () => {
   eq(seen.join(','), 'a:false,b:true');
 });
 
+const { MATCH_PATTERNS, PLATFORM_DOMAINS, PAGE_EVENTS, isSupportedPageUrl } = await import(path.join(ROOT, 'core/constants.js'));
+
 /* ================================================================
  * 4) ملفات المنصات (core/profiles.js)
  * ================================================================ */
 console.log('\n[4] core/profiles.js');
 const prof = await import(path.join(ROOT, 'core/profiles.js'));
 
-test('التحقق البنيوي يمر على الملفات الستة', () => {
+test('التحقق البنيوي يمر على كل المنصات الثماني', () => {
   ok(prof.validateProfiles());
+  for (const d of PLATFORM_DOMAINS) {
+    const p = prof.getProfileForUrl('https://' + d + '/lesson/1');
+    ok(p && p.domains.includes(d), 'ملف تعريف مفقود للمنصة: ' + d);
+  }
 });
 
 test('getProfileForUrl: نطاقات وwww ونطاقات فرعية', () => {
   eq(prof.getProfileForUrl('https://ahmed-elgohary.com/course/1').id, 'ahmed-elgohary');
   eq(prof.getProfileForUrl('https://www.ibnalazhar.com/lessons/x').id, 'ibnalazhar');
   eq(prof.getProfileForUrl('https://cdn.roshdylab.com/x').id, 'roshdylab');
+  eq(prof.getProfileForUrl('https://faresaamer.com/my-courses/1').id, 'faresaamer');
   eq(prof.getProfileForUrl('https://evil-ibnalazhar.com/'), null, 'نطاق مشابه لا يُقبل');
   eq(prof.getProfileForUrl('https://google.com/'), null);
   eq(prof.getProfileForUrl('ليس رابطًا'), null);
@@ -429,7 +448,6 @@ test('Prompt عربي مخصص وإنجليزي مخصص', () => {
  * 6) سلامة manifest وبنية المشروع
  * ================================================================ */
 console.log('\n[6] manifest وبنية الملفات');
-const { MATCH_PATTERNS, PLATFORM_DOMAINS, PAGE_EVENTS } = await import(path.join(ROOT, 'core/constants.js'));
 
 const manifest = JSON.parse(readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
 
@@ -440,7 +458,7 @@ test('MV3 وصلاحيات دنيا', () => {
   eq(manifest.permissions.length, 4, 'أربع صلاحيات فقط (scripting لقراءة لوحة النص في تبويب خلفي)');
 });
 
-test('host_permissions تطابق أنماط المنصات الستة تمامًا', () => {
+test('host_permissions تطابق أنماط المنصات الثماني والمشغلات المعلنة تمامًا', () => {
   const YT = ['*://www.youtube.com/embed/*', '*://www.youtube.com/watch*', '*://www.youtube-nocookie.com/embed/*', '*://player.vimeo.com/*', '*://iframe.mediadelivery.net/*', '*://player.mediadelivery.net/*', '*://www.youtube.com/playlist*', '*://www.youtube.com/api/timedtext*'];
   eq(JSON.stringify(manifest.host_permissions), JSON.stringify([...MATCH_PATTERNS, ...YT]));
 });
@@ -476,10 +494,17 @@ test('الملفات المُشار إليها موجودة فعلاً', () => {
   for (const f of files) ok(existsSync(path.join(ROOT, f)), 'ملف مفقود: ' + f);
 });
 
-test('web_accessible_resources محصورة بأنماط المنصات (لا <all_urls>)', () => {
+const WAR_EMBED_MATCHES = new Set([
+  '*://www.youtube.com/*',
+  '*://www.youtube-nocookie.com/*',
+  '*://player.vimeo.com/*',
+  '*://iframe.mediadelivery.net/*',
+  '*://player.mediadelivery.net/*',
+]);
+test('web_accessible_resources محصورة بأنماط المنصات والمشغلات (لا <all_urls>)', () => {
   for (const war of manifest.web_accessible_resources) {
     for (const m of war.matches) {
-      ok(MATCH_PATTERNS.includes(m) || PLATFORM_DOMAINS.some((d) => m.includes(d)) || m === '*://www.youtube.com/*', 'نمط WAR متسع: ' + m);
+      ok(MATCH_PATTERNS.includes(m) || PLATFORM_DOMAINS.some((d) => m.includes(d)) || WAR_EMBED_MATCHES.has(m), 'نمط WAR متسع: ' + m);
     }
   }
 });
@@ -510,7 +535,7 @@ test('أسماء أحداث الصفحة متطابقة بين العالمين 
 });
 
 test('فلتر الامتدادات متزامن بين main_world وclassify', () => {
-  for (const ext of ['m3u8', 'mpd', 'vtt', 'srt', 'ass', 'ttml', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'mp3', 'm4a', 'aac', 'wav', 'ogg', 'json']) {
+  for (const ext of ['m3u8', 'mpd', 'vtt', 'srt', 'ass', 'ssa', 'ttml', 'dfxp', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'mp3', 'm4a', 'aac', 'wav', 'ogg', 'json']) {
     ok(mainWorldSrc.includes(ext), `main_world ينقصه امتداد ${ext}`);
   }
 });
@@ -537,6 +562,7 @@ console.log('\n[8] فحص نحوي شامل');
 function listJs(dir) {
   const out = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === 'node_modules' || e.name === '.git') continue;
     const full = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...listJs(full));
     else if (e.name.endsWith('.js')) out.push(full);
@@ -614,13 +640,17 @@ test('putBody: لا طرح مزدوج عند إعادة إضافة نفس الم
   ok(diag.tabs.every((t) => t.bodyBytes >= 0), 'لا بايتات سالبة');
 });
 
-test('setDom: دمج إطارات فرعية بلا استبدال تقرير الأعلى', () => {
+test('setDom: دمج إطارات فرعية ومسارات <track> بلا src أو عند التحديث', () => {
   store.setContext(2, { url: 'https://roshdylab.com/lesson/9', isTop: true });
   store.setDom(2, { url: 'https://roshdylab.com/lesson/9', isTop: true, videos: [{ src: 'https://roshdylab.com/v/top.mp4', tracks: [] }], iframes: [] });
   store.setDom(2, { url: 'https://player.roshdylab.com/embed', isTop: false, videos: [{ src: 'https://cdn.roshdylab.com/iframe.m3u8', tracks: [] }], iframes: [] });
+  store.setDom(2, { url: 'https://roshdylab.com/lesson/9', isTop: true, videos: [{ src: '', tracks: [{ src: '/t/ar.vtt', lang: 'ar', label: 'العربية' }] }], iframes: [] });
+  store.setDom(2, { url: 'https://roshdylab.com/lesson/9', isTop: true, videos: [{ src: 'https://roshdylab.com/v/top.mp4', tracks: [{ src: '/t/en.vtt', lang: 'en', label: 'English' }] }], iframes: [] });
   const cands = store.getCandidates(2);
   ok(cands.some((c) => c.url.endsWith('top.mp4')), 'فيديو الإطار الأعلى باقٍ');
   ok(cands.some((c) => c.url.endsWith('iframe.m3u8')), 'فيديو الإطار الفرعي مدمج');
+  ok(cands.some((c) => c.source === 'track' && c.url.endsWith('/t/ar.vtt')), '<track> داخل <video> بلا src يُحفظ');
+  ok(cands.some((c) => c.source === 'track' && c.url.endsWith('/t/en.vtt')), '<track> المُضاف لاحقًا لنفس الفيديو يُدمج');
 });
 
 test('ضجيج فارس عامر: JSON الإعدادات لا يُضاف، والرابط النسبي يصير مطلقًا', () => {
@@ -640,13 +670,15 @@ test('ضجيج فارس عامر: JSON الإعدادات لا يُضاف، وا
   ok(v && v.url === 'https://faresaamer.com/subs/lesson-1.vtt', 'الرابط النسبي صار مطلقًا');
 });
 
-test('tزامن content_main مع classify: الامتدادات والاستبعادات', () => {
-  for (const ext of ['m3u8', 'mpd', 'vtt', 'srt', 'ass', 'ttml', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'm4s', 'ts', 'mp3', 'm4a', 'aac', 'wav', 'ogg', 'json']) {
+test('تزامن content_main مع classify: الامتدادات والاستبعادات وطي اللوحة', () => {
+  for (const ext of ['m3u8', 'mpd', 'vtt', 'srt', 'ass', 'ssa', 'ttml', 'dfxp', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'm4s', 'ts', 'mp3', 'm4a', 'aac', 'wav', 'ogg', 'json']) {
     ok(contentMainSrc.includes(ext), `content_main ينقصه امتداد ${ext}`);
   }
   for (const term of ['sign-in', 'passwd', 'wc-api', 'woocommerce-api', 'session']) {
     ok(contentMainSrc.includes(term), `content_main ينقصه استبعاد ${term}`);
   }
+  ok(contentMainSrc.includes('.subex-panel.collapsed'), 'CSS طي اللوحة يطابق classList.collapsed');
+  ok(contentMainSrc.includes('srclang'), 'content_main يقرأ سمة srclang من <track>');
 });
 
 test('TTML: تحليل وmarkdown', () => {
@@ -678,17 +710,6 @@ test('DRM vendor: VdoCipher يُعرَّف ويُعلَّم، وضجيج YouTube
   if (!cl.jsonLooksLikeCaptions('https://x.com/api/lessons/12/captions.json', '')) throw new Error('captions hint');
   if (!cl.jsonLooksLikeCaptions('https://x.com/api/t', '{"cues":[{"start":0,"end":1,"text":"a"}]}')) throw new Error('body hint');
 });
-
-/* ================================================================
- * النتيجة
- * ================================================================ */
-console.log('\n================================');
-if (failures.length) {
-  console.log(`النتيجة: ${passed} ناجح / ${failures.length} فاشل`);
-  process.exit(1);
-} else {
-  console.log(`النتيجة: ${passed}/${passed} — كل الاختبارات ناجحة`);
-}
 
 import * as ytp from '../core/ytplaylist.js';
 test('تنظيف ذكي + markdown جاهز للـ AI', () => {
@@ -774,3 +795,109 @@ test('إعدادات لكل موقع: تنظيف + دمج + مطابقة الن�
   const other = sset.effectiveSettings({ defaultFormat: 'srt', sites: clean }, 'ibnalazhar.com');
   eq(other.defaultFormat, 'srt');
 });
+
+test('parseJsonSubtitles: json3 و كائن cues ومصفوفة بأوقات ونصوص', () => {
+  const json3 = JSON.stringify({
+    events: [
+      { tStartMs: 1000, dDurationMs: 2500, segs: [{ utf8: 'بسم ' }, { utf8: 'الله' }] },
+      { tStartMs: 4000, segs: [{ utf8: '\n' }] },
+      { tStartMs: 5000, dDurationMs: 1500, segs: [{ utf8: 'الدرس <b>الأول</b>' }] },
+    ],
+  });
+  const c3 = fmt.parseSubtitle(json3, 'https://www.youtube.com/api/timedtext?v=abc&fmt=json3');
+  eq(c3.length, 2);
+  eq(c3[0].start, 1);
+  eq(c3[0].end, 3.5);
+  eq(c3[0].text, 'بسم الله');
+  eq(c3[1].text, 'الدرس الأول');
+
+  const obj = JSON.stringify({ cues: [{ start: 0, end: 1.5, text: 'أولاً' }, { start: '00:00:02.000', dur: '2.5s', text: 'ثانياً' }] });
+  const co = fmt.parseSubtitle(obj, 'https://faresaamer.com/api/captions.json');
+  eq(co.length, 2);
+  eq(co[1].start, 2);
+  eq(co[1].end, 4.5);
+
+  eq(fmt.parseJsonSubtitles('not json').length, 0);
+  eq(fmt.parseJsonSubtitles('{"api":"https://x"}').length, 0);
+});
+
+test('isSupportedPageUrl: المنصات ومشغلات الفيديو المعلنة فقط', () => {
+  ok(isSupportedPageUrl('https://faresaamer.com/my-courses/1'));
+  ok(isSupportedPageUrl('https://sub.ibnalazhar.com/lesson'));
+  ok(isSupportedPageUrl('https://www.youtube.com/watch?v=AAAAAAAAAAA'));
+  ok(isSupportedPageUrl('https://www.youtube.com/playlist?list=PL1234567890'));
+  ok(isSupportedPageUrl('https://www.youtube-nocookie.com/embed/AAAAAAAAAAA'));
+  ok(isSupportedPageUrl('https://player.vimeo.com/video/123456'));
+  ok(isSupportedPageUrl('https://iframe.mediadelivery.net/embed/1/2'));
+  ok(!isSupportedPageUrl('https://www.youtube.com/'));
+  ok(!isSupportedPageUrl('https://evil-faresaamer.com/'));
+  ok(!isSupportedPageUrl('not-a-url'));
+});
+
+const ldMod = await import(path.join(ROOT, 'core/learndash.js'));
+test('parseProfileCourses: يوسم الدورات بـ fromProfile وmimeForFilename يدعم ass', () => {
+  const cs = ldMod.parseProfileCourses('<a href="/courses/math-1/">شوف الكورس</a>', 'https://mrmohamedatef.com');
+  eq(cs.length, 1);
+  eq(cs[0].fromProfile, true);
+  eq(jobsMod.mimeForFilename('lesson.ass'), 'text/x-ssa');
+});
+
+await test('runExtraction: يدعم JSON الملتقط ويحترم المرشح المختار قبل track', async () => {
+  const tabId = 99;
+  store.setContext(tabId, { url: 'https://faresaamer.com/lesson/1', title: 'درس تجريبي', isTop: true });
+  store.setDom(tabId, {
+    url: 'https://faresaamer.com/lesson/1',
+    isTop: true,
+    videos: [{ src: 'https://faresaamer.com/v.mp4', tracks: [{ src: 'https://faresaamer.com/sub.vtt', kind: 'subtitles', lang: 'en', label: 'EN' }] }],
+    iframes: [],
+  });
+  store.addNet(tabId, [{
+    kind: 'fetch',
+    url: 'https://faresaamer.com/api/captions.json',
+    ct: 'application/json',
+    status: 200,
+    body: JSON.stringify({ cues: [{ start: 0, end: 2, text: 'نص من JSON' }] }),
+  }]);
+  const jsonCand = store.getCandidates(tabId).find((c) => c.kind === 'json');
+  ok(jsonCand, 'JSON المرصود موجود');
+  // تهيئة كائن chrome خفيف لمستويات لا تختبرها هذه الحالة (pushHistory / keepAlive)
+  const prevChrome = globalThis.chrome;
+  globalThis.chrome = {
+    runtime: { lastError: null, getPlatformInfo: (cb) => cb && cb() },
+    storage: { local: { get: (_k, cb) => cb({}), set: (_v, cb) => cb && cb() } },
+    tabs: { sendMessage: () => {} },
+  };
+  try {
+    const job = await jobsMod.runExtraction(tabId, { candidateId: jsonCand.id });
+    eq(job.status, 'done');
+    eq(job.source, 'sniffed-subs');
+    eq(job.tracks[0].cues[0].text, 'نص من JSON');
+  } finally {
+    globalThis.chrome = prevChrome;
+    store.pruneTab(tabId);
+  }
+});
+
+const batchMod = await import(path.join(ROOT, 'background/batch.js'));
+const ytBatchMod = await import(path.join(ROOT, 'background/yt_batch.js'));
+const ibnBatchMod = await import(path.join(ROOT, 'background/ibn_batch.js'));
+test('cancelBatch/YtBatch/IbnBatch: ترجع false عند عدم وجود دفعة نشطة', () => {
+  eq(batchMod.cancelBatch(), false);
+  eq(batchMod.cancelBatch('nonexistent'), false);
+  eq(ytBatchMod.cancelYtBatch(), false);
+  eq(ytBatchMod.cancelYtBatch('nonexistent'), false);
+  eq(ibnBatchMod.cancelIbnBatch(), false);
+  eq(ibnBatchMod.cancelIbnBatch('nonexistent'), false);
+});
+
+/* ================================================================
+ * النتيجة النهائية (تُطبع بعد جميع الاختبارات)
+ * ================================================================ */
+await Promise.all(pending);
+console.log('\n================================');
+if (failures.length) {
+  console.log(`النتيجة: ${passed} ناجح / ${failures.length} فاشل`);
+  process.exit(1);
+} else {
+  console.log(`النتيجة: ${passed}/${passed} — كل الاختبارات ناجحة`);
+}

@@ -5,6 +5,8 @@
 
 import '../shared/ui.js';
 import { MSG } from '../../core/constants.js';
+import { PROFILES } from '../../core/profiles.js';
+import { groupCandidates, groupTitle } from '../../core/group.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -51,6 +53,17 @@ async function loadTheme() {
   state.theme = settings?.theme || 'auto';
   applyTheme(state.theme);
 }
+
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+  if (state.theme === 'auto') applyTheme('auto');
+});
+
+chrome.storage.onChanged?.addListener((ch, area) => {
+  if (area === 'local' && ch.settings && ch.settings.newValue) {
+    state.theme = ch.settings.newValue.theme || 'auto';
+    applyTheme(state.theme);
+  }
+});
 
 $('#btn-theme').addEventListener('click', async () => {
   const order = ['auto', 'light', 'dark'];
@@ -138,17 +151,9 @@ function renderEmpty(title, sub) {
   $('#empty-sub').textContent = sub;
   $('#status-line').textContent = 'غير مدعوم';
   $('#platform-chips').innerHTML = '';
-  const chips = [
-    ['mrmohamedatef.com', 'محمد عاطف'],
-    ['ibnalazhar.com', 'ابن الأزهر'],
-    ['ahmed-elgohary.com', 'أحمد الجوهري'],
-    ['roshdylab.com', 'رشدي لاب'],
-    ['abdelmaaboud.com', 'عبد المعبود'],
-    ['selahelazharybooks.com', 'كتب صلاح الأزهري'],
-    ['faresaamer.com', 'فارس عامر'],
-    ['elabakra.com', 'العباقرة'],
-  ];
-  for (const [host, name] of chips) {
+  for (const p of PROFILES) {
+    const host = p.domains[0];
+    const label = p.name.includes('—') ? p.name.split('—')[1].trim() : p.name;
     const a = document.createElement('a');
     a.className = 'site';
     a.href = 'https://' + host + '/';
@@ -157,7 +162,7 @@ function renderEmpty(title, sub) {
     a.title = host;
     const nm = document.createElement('span');
     nm.className = 'site-name';
-    nm.textContent = name;
+    nm.textContent = label;
     a.appendChild(nm);
     $('#platform-chips').appendChild(a);
   }
@@ -166,9 +171,9 @@ function renderEmpty(title, sub) {
 function renderCandidates(st) {
   const list = $('#candidate-list');
   list.innerHTML = '';
-  $('#cand-count').textContent = String(state.candidates.length);
 
   if (!state.candidates.length) {
+    $('#cand-count').textContent = '0';
     const d = document.createElement('div');
     d.className = 'empty';
     d.innerHTML = '<div class="big"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 14h5M7 10.5h3M15 10.5h2M15 14h2"/></svg></div><div>لم يُرصد فيديو بعد</div><div class="tiny faint">شغّل الفيديو في الصفحة 5-10 ثوانٍ ثم حدّث هذه النافذة</div>';
@@ -176,8 +181,15 @@ function renderCandidates(st) {
     return;
   }
 
-  const strong = state.candidates.length === 1;
-  for (const c of state.candidates.slice(0, 5)) {
+  const langHint = (st.settings && st.settings.langHint) || 'ar';
+  const { videos, others } = groupCandidates(state.candidates, { langHint });
+  const groups = videos.length ? videos : others;
+  $('#cand-count').textContent = String(groups.length);
+  const single = groups.length === 1;
+  const ctx = { pageTitle: (st.context && st.context.title) || '', single };
+
+  for (const g of groups.slice(0, 5)) {
+    const c = g.primary;
     const el = document.createElement('div');
     el.className = 'cand';
     const badges = [`<span class="badge-kind k-${escapeHtml(c.kind)}">${escapeHtml(KIND_LABEL[c.kind] || c.kind)}</span>`];
@@ -186,11 +198,13 @@ function renderCandidates(st) {
     if (c.source === 'dom') badges.push('<span class="chip"><bdi>DOM</bdi></span>');
     if (c.meta && c.meta.width) badges.push(`<span class="chip"><bdi dir="ltr">${Number(c.meta.width)}×${Number(c.meta.height)}</bdi></span>`);
     if (c.hasBody) badges.push('<span class="chip chip-ok">جسم ملتقط</span>');
+    if (g.count > 1) badges.push(`<span class="chip">${g.count} مصادر</span>`);
     el.innerHTML = `
+      <div class="small ellipsis" style="font-weight:600;margin-bottom:4px">${escapeHtml(groupTitle(g, ctx))}</div>
       <div class="row wrap" style="gap:5px">${badges.join('')}</div>
       <span class="cand-url">${escapeHtml(c.url)}</span>
       <div class="row-actions">
-        <button class="btn ${strong ? 'btn-primary' : 'btn-ghost'} btn-sm grow" data-act="extract" ${c.drmSuspected ? 'disabled' : ''}>استخراج الترجمات</button>
+        <button class="btn ${single ? 'btn-primary' : 'btn-ghost'} btn-sm grow" data-act="extract" ${c.drmSuspected ? 'disabled' : ''}>استخراج الترجمات</button>
         <button class="btn-icon" data-act="copy" title="نسخ الرابط" aria-label="نسخ الرابط">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
@@ -222,7 +236,9 @@ function renderJob(job) {
     el.textContent = 'آخر نتيجة: ' + (job.tracks || []).length + ' مسار ترجمة — افتح اللوحة للتنزيل';
   } else if (job.status === 'needs-input') {
     el.className = 'chip chip-warn';
-    el.textContent = 'لا ترجمة جاهزة — مسار Whisper/Colab جاهز في اللوحة';
+    el.textContent = job.handoff && job.handoff.drmBlocked
+      ? 'فيديو محمي بـ DRM — لا ترجمة متاحة'
+      : 'لا ترجمة جاهزة — افتح اللوحة للتفاصيل';
   } else if (job.status === 'failed') {
     el.className = 'chip chip-danger';
     el.textContent = 'فشل الاستخراج: ' + (job.error || '');
