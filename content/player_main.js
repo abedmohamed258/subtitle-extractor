@@ -53,9 +53,15 @@
   function ancestorObjects(v) {
     const out = [];
     let el = v;
-    for (let i = 0; el && i < 6; i++) {
-      for (const prop of ['hls', '_hls', 'player', '_player', 'dash', 'shaka', 'plyr']) {
-        try { if (el[prop] && typeof el[prop] === 'object') out.push(el[prop]); } catch { /* لا شيء */ }
+    for (let i = 0; el && i < 7; i++) {
+      for (const prop of ['hls', '_hls', 'hlsjs', 'player', '_player', 'dash', 'shaka', 'plyr']) {
+        try {
+          const val = el[prop];
+          if (val && typeof val === 'object') {
+            out.push(val);
+            if (val.hls && typeof val.hls === 'object') out.push(val.hls);
+          }
+        } catch { /* لا شيء */ }
       }
       el = el.parentElement || (el.getRootNode && el.getRootNode().host) || null;
     }
@@ -508,15 +514,17 @@
   function detect() {
     const v = primaryVideo();
     if (!v) return null;
+    let singleFallback = null;
     for (const a of adapters) {
       let p = null;
       try { p = a.find(v); } catch { p = null; }
       if (!p) continue;
       let levels = [];
       try { levels = a.levels(p); } catch { levels = []; }
-      if (levels.length) return { a, p, v, levels };
+      if (levels.length >= 2) return { a, p, v, levels };
+      if (levels.length === 1 && !singleFallback) singleFallback = { a, p, v, levels };
     }
-    return { a: null, p: null, v, levels: [] };
+    return singleFallback || { a: null, p: null, v, levels: [] };
   }
   function pickLevel(levels, target) {
     if (target === 'auto' || target == null) return null;

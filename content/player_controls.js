@@ -313,6 +313,7 @@
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || typeof msg !== 'object' || !isExtAlive()) return false;
     if (msg.type === 'subex-rescan') {
+      window.dispatchEvent(new CustomEvent('subex-rescan-world'));
       applyAll(false);
       report();
       return false;

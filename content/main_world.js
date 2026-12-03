@@ -214,12 +214,22 @@
     }
   };
 
-  const emitManifestForPlayer = (url, body) => {
+  const seenManifests = new Map(); // url -> original unpinned M3U8 text
+  const emitManifestForPlayer = (url, body, remember = true) => {
     if (typeof body !== 'string' || !/#EXT-X-STREAM-INF:/i.test(body)) return;
+    if (remember && url) {
+      seenManifests.set(url, body);
+      if (seenManifests.size > 8) seenManifests.delete(seenManifests.keys().next().value);
+    }
     try {
       window.dispatchEvent(new CustomEvent('subex-hls-manifest', { detail: JSON.stringify({ url, body }) }));
     } catch { /* لا شيء */ }
   };
+  try {
+    window.addEventListener('subex-rescan-world', () => {
+      for (const [u, b] of seenManifests) emitManifestForPlayer(u, b, false);
+    });
+  } catch { /* لا شيء */ }
 
   async function readCappedText(res) {
     const cl = Number(res.headers?.get?.('content-length') || 0);
@@ -325,6 +335,7 @@
               emitManifestForPlayer(this.__subex.url, raw);
               const pinned = pinM3u8Variant(raw, pinH);
               if (pinned && pinned !== raw) {
+                this.__subexPinnedRaw = raw;
                 Object.defineProperty(this, 'responseText', { get: () => pinned, configurable: true });
                 Object.defineProperty(this, 'response', { get: () => pinned, configurable: true });
               }
@@ -344,10 +355,10 @@
               const textual = BODY_RE.test(info.url) || /(mpegurl|dash\+xml|text\/vtt|x-subtitle|subrip)/i.test(ct) || (okUrl(info.url) && CT_BODY_RE.test(ct));
               let body = null;
               if (textual && (this.responseType === '' || this.responseType === 'text')) {
-                const t = this.responseText;
+                const t = this.__subexPinnedRaw || this.responseText;
                 if (typeof t === 'string' && t.length <= MAX_BODY) body = t;
               }
-              if (body) emitManifestForPlayer(info.url, body);
+              if (body && !this.__subexPinnedRaw) emitManifestForPlayer(info.url, body);
               post({ kind: 'xhr', url: info.url, status: this.status, ct, body });
             } catch { /* لا شيء */ }
           }, { once: true });
