@@ -1130,6 +1130,32 @@ test('CourseStudio v2.2.0: الهوية الجديدة، PC_ACTION، العلا�
   ok(cmSrc.includes('isExtAlive'), 'content_main محمي بعد إعادة التحميل');
 });
 
+test('runHlsSubs: لا يجلب مقاطع الفيديو (.ts/.m4s/.mp4) باعتبارها ملفات ترجمة', async () => {
+  let segFetches = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    const s = String(u);
+    if (/\.(ts|m4s|mp4)/i.test(s)) segFetches++;
+    return { ok: true, status: 200, url: s, headers: new Headers(), text: async () => '' };
+  };
+  try {
+    store.setContext(303, { url: 'https://ibnalazhar.com/lesson/1', title: 'درس تجريبي', isTop: true });
+    store.addNet(303, [{
+      kind: 'fetch',
+      url: 'https://vz-cdn.b-cdn.net/abc/720p/video.m3u8',
+      status: 200,
+      ct: 'application/vnd.apple.mpegurl',
+      body: '#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nseg0.ts\n#EXTINF:4.0,\nseg1.ts\n#EXTINF:4.0,\nseg2.m4s\n#EXT-X-ENDLIST\n',
+    }]);
+    const job = await jobsMod.runExtraction(303);
+    eq(segFetches, 0, 'يجب ألا يجلب أي مقطع فيديو .ts/.m4s');
+    eq(job.status, 'needs-input', 'ينتهي فورًا إلى needs-input بدل التعليق');
+    store.pruneTab(303);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 /* ================================================================
  * النتيجة النهائية (تُطبع بعد جميع الاختبارات)
  * ================================================================ */
