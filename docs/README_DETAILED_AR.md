@@ -1,114 +1,95 @@
-# مستخرج الترجمات — SubExtract (v1.2.0)
+# مستخرج الترجمات — SubExtract (v2.1.0)
 
-> **ما الجديد في 1.2.0:** دعم الدروس المضمّنة من YouTube (قراءة ترجمة المشغّل نفسه)، تصدير Markdown لـ Obsidian/محادثات AI، محلل TTML، ووضع توافق Linux اختياري (معطّل افتراضيًا). أُزيل زر تنزيل الفيديو: الأداة لاستخراج الترجمات فقط من كورساتك المشترك بها. لا تجاوز لـ DRM ولا وصول لمحتوى غير مشترك به.
+> **ملخص البنية الحالية:** امتداد Chrome (MV3) عام يعمل على **أي منصة تعليمية أو مشغّل ويب (`http/https`)** — بدون تقييد بمواقع محددة، مع 8 ملفات تعريف مرجعية جاهزة وميزة «منصاتي واختصاراتي» المخصّصة، وتحكم متكامل في المشغّل (السرعة، تضخيم الصوت حتى 300%، الجودة وتثبيت مسار HLS، صورة داخل صورة)، ووضع توافق Linux، ومكتبة بحث عربية محلية، ومسار تفريغ صوتي لملفاتك عبر Whisper على Google Colab. لا تنزيل فيديو ولا تجاوز DRM.
 
-امتداد Chrome (MV3) عالمي المستوى لاستخراج ترجمات كورساتك — **المشترك بها فقط** — من ست منصات تعليمية عربية، بصيغ SRT / VTT / TXT، مع مسار تفريغ صوتي مجاني بالكامل عبر Whisper على Google Colab (T4).
+## المنصات والعمل الشامل
 
-> **مشغّلات الفيديو:** YouTube المضمّن (مدعوم ومُختبر بمحاكاة) — Vimeo وغيره: دعم **عام وغير مُختبر حيًا**: تُقرأ مسارات الترجمة التي يعرضها المشغّل نفسه فقط (`video.textTracks`). إن لم يكن للمشغّل ترجمة فالمسار هو Whisper على Colab. أُضيفت منصة فارس عامر (faresaamer.com) للقائمة؛ لم تُختبر حيًا بعد.
-
-## المنصات المدعومة
-
-| المنصة | النطاق |
-|---|---|
-| محمد عاطف | mrmohamedatef.com |
-| ابن الأزهر | ibnalazhar.com |
-| أحمد الجوهري | ahmed-elgohary.com |
-| مختبر رشدي | roshdylab.com |
-| عبد المعبود | abdelmaaboud.com |
-| كتب صلاح الأزهري | selahelazharybooks.com |
+يعمل الالتقاط الشبكي ومراقبة `<track>` / `video.textTracks` وYouTube المضمّن والتحكم بالمشغّل على **كل مواقع الويب (`http://*/*` و`https://*/*`)**، مع ملفات تعريف مرجعية مدمجة لـ 8 منصات في `core/profiles.js` ودعم دفعات LearnDash (`mrmohamedatef.com`) ودفعات كورسات ابن الأزهر والجوهري (`ibnalazhar.com` / `ahmed-elgohary.com`) وقوائم YouTube.
 
 ## التثبيت (Load Unpacked)
 
-1. حمّل مجلد `subtitle-extractor` (أو فك `subtitle-extractor-v1.0.0.zip`).
-2. افتح `chrome://extensions` في كروم.
-3. فعّل **Developer mode** (وضع المطوّر) من الزاوية.
-4. اضغط **Load unpacked** واختر مجلد `subtitle-extractor`.
-5. ثبّت الأيقونة في شريط الأدوات (دبوس Pin) ليسهل الوصول.
-
-> يعمل الامتداد على Chrome/Edge/Brave/Opera إصدار 116 أو أحدث.
+1. حمّل مجلد `subtitle-extractor`.
+2. افتح `chrome://extensions` في Chrome وفعّل **Developer mode** (وضع المطوّر).
+3. اضغط **Load unpacked** واختر مجلد `subtitle-extractor`.
+4. ثبّت الأيقونة في شريط الأدوات. يعمل على Chrome/Edge/Brave إصدار 116 أو أحدث.
 
 ## الاستخدام في 4 خطوات
 
-1. **سجّل دخولك** إلى المنصة واشترك في الكورس (الامتداد لا يعمل إلا مع محتوى اشتركت به فعلًا).
-2. افتح صفحة الدرس وشغّل الفيديو **5-10 ثوانٍ** — ستظهر فقاعة «ترجمات الفيديو متاحة» أسفل الصفحة.
-3. اضغط الفقاعة (أو أيقونة الامتداد) تفتح اللوحة المخصصة:
-   - قائمة الفيديوهات المكتشفة (HLS / MP4 / مسارات ترجمة).
-   - زر **استخراج الترجمات**: يجرب 4 مستويات بالترتيب (مسارات المشغّل ← ترجمات الشبكة ← مسارات HLS ← نقاط نهاية المنصة).
-   - عند النجاح: اختر المسار والصيغة (SRT/VTT/TXT) واضغط تنزيل.
-4. إذا لم توجد ترجمة جاهزة: قسم **مسار Whisper المجاني** يتكفّل بالباقي — حمّل الفيديو + دفتر Colab + ملف `job.json`، وارفعها إلى [colab.research.google.com](https://colab.research.google.com) مع اختيار **T4 GPU**، وستحصل على ترجمة عالية الدقة. راجع `docs/WORKED_EXAMPLES.md` لمثالين كاملين خطوة بخطوة.
+1. **سجّل دخولك** إلى المنصة واشترك في الكورس.
+2. افتح صفحة الدرس وشغّل الفيديو **5–10 ثوانٍ** — تظهر فقاعة «ترجمة الفيديو متاحة» أو «أدوات المشغّل جاهزة».
+3. اضغط الفقاعة (أو أيقونة الإضافة) لفتح اللوحة:
+   - قائمة الفيديوهات والملفات المكتشفة مجمّعة حول الفيديو النشط.
+   - زر **استخراج الترجمة الآن**: يجرب **5 مستويات** بترتيب الأولوية حسب المرشّح المختار:
+     `dom-tracks` ← `sniffed-subs` ← `hls-subs` ← `platform-api` ← `yt-watch`.
+   - عند النجاح: اختر المسار (مع خيار الترجمة الثنائية والتنظيف الذكي)، عاين النص وابحث فيه مع الانتقال الزمني، ثم نزّل بأي من 8 صيغ (`SRT`, `VTT`, `TXT`, `TXT وقت`, `JSON`, `CSV`, `ASS`, `Markdown`) أو انسخ لـ AI.
+4. للتسجيلات الصوتية الخاصة أو عند غياب الترجمة المنشورة: قسـم **«عندك تسجيل صوتي بنفسك؟»** يتيح تنزيل دفتر `colab/Whisper_Audio_To_Subtitles.ipynb` مجانًا على T4 GPU.
 
-## لماذا لن يفشل أي فيديو؟ (خط الأنابيب متعدد المستويات)
+## خصوصيتك وأمنك
 
-```
-مسارات <track> في المشغّل
-   ↓ (فشل/فارغ)
-ملفات ترجمة التقطتها الشبكة (VTT/SRT)
-   ↓
-مسارات ترجمة داخل HLS (EXT-X-MEDIA)
-   ↓
-نقاط نهاية المنصة (معطلة حتى التحقق الميداني — بصدق)
-   ↓
-مسار Colab Whisper (تنزيل مباشر أو أمر yt-dlp جاهز أو منع صريح للمحتوى DRM)
-```
+- لا قراءة للكوكيز (`document.cookie` / `chrome.cookies` غير موجودة نهائيًا).
+- لا إرسال لأي خادم خارجي — المعالجة والبحث (`IndexedDB`) محليًا على جهازك فقط.
+- صلاحيات MV3 أربع فقط (`storage`, `downloads`, `declarativeNetRequest`, `scripting`) مع نطاق عرض عام `http://*/*` و`https://*/*`.
+- التحقق من المرسل (`isExtSender`) على كل أوامر الخلفية ومنافذ اللوحة، ومنع SSRF للشبكات الخاصة في `http_client.js`.
+- التفاصيل الكاملة في [`SECURITY_PRIVACY.md`](./SECURITY_PRIVACY.md).
 
-كل فيديو ينتهي إلى: **ترجمة جاهزة** أو **حزمة Colab موجهة** أو **رسالة واضحة** (مثل حماية DRM) — لا طريق مسدود صامت.
+## وضع توافق Linux
 
-## خصوصيتك
+بعض المنصات ترفض التشغيل على Linux عبر فحص `User-Agent` أو `navigator.platform`:
+- تفعيله per-site أو عامًا يضيف قواعد `declarativeNetRequest` جلسية وسكربت `content/compat_force.js` في عالم `MAIN` عند `document_start`.
+- **حد DRM موثق:** خطأ `Error 2105` من VdoCipher يصدر عن وحدة Widevine CDM نفسها على Linux، ولا تتجاوزه الإضافة.
 
-- لا نقرأ قيم الكوكيز إطلاقًا — المصادقة تتم بمرفقات المتصفح التلقائية فقط.
-- لا إرسال أي بيانات لأي خادم خارجي، ولا كود من مصدر بعيد، ولا ASR محلي، ولا مفاتيح API مدفوعة.
-- صلاحيات المضيف محصورة بالمنصات الثماني والمشغّلات المدمجة المصرح بها؛ صلاحيات `http/https` اختيارية تُمنح لكل نطاق عند الطلب فقط ويمكن سحبها من الإعدادات.
-- التفاصيل: `docs/SECURITY_PRIVACY.md`.
-
-## ملف توافق Linux (مهم لمستخدمي Ubuntu وغيرها)
-
-بعض المنصات (أبرزها أحمد الجوهري) ترفض تشغيل الفيديو على Linux. الامتداد يعالج ذلك من طرفين:
-
-- **داخل الصفحة**: سكربت عالم MAIN يعمل قبل سكربتات الموقع (document_start) ويوحّد بصمة النظام إلى Windows (userAgent / platform / userAgentData عالية الإنتروبيا / WebGL) مع الحفاظ على إصدار Chrome الحقيقي.
-- **على مستوى الشبكة**: قواعد `declarativeNetRequest` لجلسة المتصفح تعيد كتابة ترويسات `User-Agent` و`sec-ch-ua-platform` للمنصات الثماني — وتُفعَّل **فقط عندما يكون متصفحك فعليًا على Linux** وبتمكين وضع التوافق.
-- **خارج المتصفح**: أمر yt-dlp المولَّد يحمل نفس الترويسات المتوافقة.
-
-## بنية المشروع
+## بنية المشروع (معيارية بعد المراجعة المعمارية)
 
 ```
 subtitle-extractor/
-├── manifest.json            # MV3 — 4 صلاحيات + مضيفو المنصات الثماني والمشغّلات المدمجة
+├── manifest.json            # MV3 — 4 صلاحيات + http/https + content_scripts
 ├── content/
-│   ├── main_world.js        # تمويه Linux + التقاط fetch/XHR + رصد EME + رصد SPA
-│   └── content_main.js      # تجميع + مراقبة DOM + حقن اللوحة والفقاعة
+│   ├── compat_force.js      # تمويه platform/userAgentData المبكر على Linux
+│   ├── main_world.js        # التمويه + fetch/XHR + تثبيت HLS + رصد SPA/EME
+│   ├── yt_embed.js          # استخراج مسارات YouTube داخل الإطارات المضمّنة
+│   ├── embed_tracks.js      # مسح video.textTracks في المشغّلات المضمّنة
+│   ├── content_main.js      # عالم ISOLATED: DOM/tracks + الفقاعة وحقن اللوحة
+│   ├── player_main.js       # محوّلات جودة المشغّلات (hls/dash/shaka/plyr/yt/bunny)
+│   └── player_controls.js   # السرعة وتضخيم الصوت وPiP وربط جودة المشغّل
 ├── background/
-│   ├── service_worker.js    # موجّه الرسائل + منافذ الدفع اللحظي
-│   ├── jobs.js              # خط الأنابيب + مسار Colab + خدمات التنزيل
-│   ├── sniffer_store.js     # مخزن لكل تبويب (حد 4MB للأجسام)
-│   └── rules_engine.js      # قواعد dNR الديناميكية (Linux فقط)
-├── core/                    # وحدات نقية قابلة للاختبار
-│   ├── format.js            # VTT/SRT/TTML/JSON/TXT تحليلًا وبناءً
-│   ├── classify.js          # تصنيف الروابط + تحليل M3U8
-│   ├── pipeline.js          # محرك المستويات
-│   ├── profiles.js          # ملفات تعريف المنصات الثماني (data-driven)
-│   └── models.js            # مصفوفة اختيار نموذج Whisper حسب اللغة
+│   ├── service_worker.js    # نقطة الدخول وموجّه الرسائل المعياري (routes Map)
+│   ├── panel_ports.js       # منافذ اللوحة الموثقة ودفع الملخصات
+│   ├── tab_injector.js      # الحقن الآمن للإطارات وإعادة المسح
+│   ├── handlers/            # capture / extraction / player / batch
+│   ├── jobs.js              # منسق الاستخراج والسجل والتنزيل
+│   ├── extraction_levels.js # المستويات الخمسة لاستخراج الترجمات
+│   ├── http_client.js       # عميل الشبكة مع حماية SSRF وحد البايتات
+│   ├── keepalive.js         # إبقاء عامل الخدمة حيًا أثناء المهام
+│   ├── colab_handoff.js     # خطة الفيديو وتجهيز تسليم Colab
+│   ├── sniffer_store.js     # مخزن الحالة + chrome.storage.session
+│   ├── rules_engine.js      # قواعد dNR المتسلسلة + compat_force.js
+│   ├── batch.js             # دفعة LearnDash
+│   ├── ibn_batch.js         # دفعة ابن الأزهر والجوهري
+│   ├── yt_batch.js          # دفعة قوائم YouTube
+│   ├── yt_panel.js          # قراءة لوحة Show transcript عند الحاجة
+│   └── tab_wait.js          # انتظار تحميل التبويب مع مراقبة الإغلاق
+├── core/                    # وحدات نقية قابلة للاختبار في Node
+│   ├── constants.js / settings.js / classify.js / format.js
+│   ├── group.js / pipeline.js / profiles.js / models.js
+│   ├── learndash.js / library.js / ytplaylist.js / ytpanel.js / ibn.js / zip.js
 ├── ui/
-│   ├── shared/base.css      # نظام تصميم RTL كامل (فاتح/داكن)
-│   ├── panel/               # اللوحة داخل الصفحة (تجربة downsub)
-│   ├── popup/               # نافذة الأداة
-│   └── options/             # الإعدادات والأذونات والتشخيص
-├── colab/
-│   └── Whisper_T4_Subtitles.ipynb   # دفتر التفريغ المجاني على T4
-├── tests/                   # 48 اختبارًا حقيقيًا: node tests/run_tests.mjs
-└── docs/                    # السيناريوهات، الأمثلة، الأمن، الحدود، المحوّلات
+│   ├── shared/              # base.css / ui.js / dom.js / theme.js / runtime.js / candidates.js
+│   ├── panel/               # panel.html / panel.css + state/views معزولة
+│   ├── popup/               # popup.html / popup.css / popup.js
+│   └── options/             # options.html / options.css + sites/library/video modules
+├── colab/                   # Whisper_T4_Subtitles.ipynb + Whisper_Audio_To_Subtitles.ipynb
+├── tests/                   # 81 اختبارًا في run_tests.mjs + yt_embed_sim.mjs + validate_nb.py
+└── docs/                    # الأدلة والمصفوفات وتوثيق الأمن والحدود
 ```
 
 ## الاختبارات
 
 ```bash
-cd subtitle-extractor
-node tests/run_tests.mjs     # 48/48 — تنسيقات، HLS، خط أنابيب، أمن، تزامن، بنية
+node tests/run_tests.mjs     # 81/81 اختبار وحدة وتكامل
+node tests/yt_embed_sim.mjs  # محاكاة التقاط مشغّل YouTube
+python3 tests/validate_nb.py # فحص JSON وبناء الجملة لدفتري Colab
 ```
 
 ## حدود الاستخدام الأخلاقية
 
-الامتداد مصمم ليعمل **حصريًا** على المحتوى الذي اشتركت به. لا يتجاوز دروب الدفع ولا حمايات DRM ولا يوفر أي آلية للوصول إلى محتوى غير مصرح به — وهذا قرار تصميمي مقصود لا نقص في الإمكانات.
-
-## الترخيص
-
-خاص — مشروع شخصي. استخدمه ضمن شروط المنصات التي تشترك بها.
+الامتداد مصمم ليعمل **حصريًا** على المحتوى الذي اشتركت به. لا يتجاوز دروب الدفع ولا حمايات DRM ولا يوفر أي آلية للوصول إلى محتوى غير مصرح به.

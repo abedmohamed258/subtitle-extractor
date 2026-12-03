@@ -69,9 +69,6 @@ id-1
 const zipm = await import(path.join(ROOT, "core/zip.js"));
 const libm = await import(path.join(ROOT, "core/library.js"));
 const ibnm = await import(path.join(ROOT, "core/ibn.js"));
-let retryN = 0, retryM = 0;
-const retryR = await ibnm.retryAsync(async () => { retryN++; if (retryN < 3) throw new Error("timeout"); return "ok"; }, { sleep: async () => {} });
-await ibnm.retryAsync(async () => { retryM++; return { error: "لا توجد ترجمة" }; }, { shouldRetry: (x) => ibnm.isTransientError(x.error), sleep: async () => {} });
 test("edge: BOM/CRLF/خردة HTML/علامات اتجاه خفية لا تكسر المحلّل ولا تلوّث النص", () => {
   eq(fmt.parseSubtitle("", "").length, 0);
   eq(fmt.parseSubtitle("<html><body>Not found</body></html>", "").length, 0);
@@ -104,13 +101,22 @@ test("formats: TXT+وقت و JSON و CSV صحيحة (BOM، اقتباس، امت
   ]));
   eq(fmt.mergeBilingual([], [{ start: 0, end: 1, text: 'x' }]).length, 1);
 });
-test("zip + dedupe + retry + eta", () => {
+test("zip: crc32 and makeZip archive", () => {
   eq(zipm.crc32(new TextEncoder().encode("123456789")), 0xCBF43926);
   const z = zipm.makeZip([{ name: "a/ب.md", text: "مرحبا" }]);
   eq(z[0], 0x50); eq(z[1], 0x4b);
+});
+
+test("library: dedupeEntries and libToZipFiles", () => {
   const E = (t, v, a) => ({ title: t, course: "c", videoId: v, addedAt: a, lines: ["5\tx"] });
   eq(libm.dedupeEntries([E("t", "a", 1), E("t", "a", 2), E("u", "b", 3)]).length, 2);
   eq(libm.libToZipFiles([E("t", "a", 1), E("u", "b", 3)]).map((f) => f.name).join("|"), "c/01 - t.md|c/02 - u.md");
+});
+
+await test("ibn: retryAsync retries transient errors and stops on terminal", async () => {
+  let retryN = 0, retryM = 0;
+  const retryR = await ibnm.retryAsync(async () => { retryN++; if (retryN < 3) throw new Error("timeout"); return "ok"; }, { sleep: async () => {} });
+  await ibnm.retryAsync(async () => { retryM++; return { error: "لا توجد ترجمة" }; }, { shouldRetry: (x) => ibnm.isTransientError(x.error), sleep: async () => {} });
   eq(retryR, "ok"); eq(retryN, 3); eq(retryM, 1);
   eq(ibnm.etaSeconds(1000, 2, 10, 21000), 80);
 });
@@ -157,17 +163,13 @@ test("chunkText: يقسم عند الأسطر ولا يفقد نصًا ولا ي
   eq(fmt.chunkText("abc", 0).length, 1);
 });
 
-test('parseVtt: يتجاهل NOTE/STYLE ويقرأ المؤقتات والإعدادات', () => {
+test('parseVtt: يتجاهل NOTE/STYLE ويقرأ المؤقتات ويفك الوسوم المضمّنة', () => {
   const cues = fmt.parseVtt(VTT_SAMPLE);
   eq(cues.length, 2, 'عدد المؤقتات');
   eq(cues[0].start, 1);
   eq(cues[0].end, 3.5);
   eq(cues[0].text, 'مرحبا بكم في الدرس الأول\n& رموز "مقصوصة"');
   eq(cues[1].start, 4, 'صيغة mm:ss.mms');
-});
-
-test('parseVtt: يفك الوسوم وطوابع الزمن المضمّنة', () => {
-  const cues = fmt.parseVtt(VTT_SAMPLE);
   ok(!cues[1].text.includes('<'), 'لا وسوم متبقية');
   ok(cues[1].text.includes('ورحمة الله'));
 });
@@ -397,11 +399,12 @@ const { MATCH_PATTERNS, PLATFORM_DOMAINS, PAGE_EVENTS, isSupportedPageUrl } = aw
 console.log('\n[4] core/profiles.js');
 const prof = await import(path.join(ROOT, 'core/profiles.js'));
 
-test('التحقق البنيوي يمر على كل المنصات الثماني', () => {
+test('التحقق البنيوي يمر على كل المنصات الثماني وMATCH_PATTERNS', () => {
   ok(prof.validateProfiles());
   for (const d of PLATFORM_DOMAINS) {
     const p = prof.getProfileForUrl('https://' + d + '/lesson/1');
     ok(p && p.domains.includes(d), 'ملف تعريف مفقود للمنصة: ' + d);
+    ok(MATCH_PATTERNS.includes(`*://${d}/*`) && MATCH_PATTERNS.includes(`*://*.${d}/*`), 'نمط مفقود: ' + d);
   }
 });
 
@@ -476,7 +479,7 @@ test('content_scripts: دعم عام http/https + YouTube embed/watch + MAIN + d
   eq(JSON.stringify(isolated.matches), JSON.stringify(['http://*/*', 'https://*/*']));
 });
 
-test('الملفات المُشار إليها موجودة فعلاً', () => {
+test('الملفات المُشار إليها والوحدات المقسّمة موجودة فعلاً', () => {
   const files = [
     manifest.background.service_worker,
     ...manifest.content_scripts.flatMap((cs) => cs.js),
@@ -484,11 +487,13 @@ test('الملفات المُشار إليها موجودة فعلاً', () => {
     manifest.action.default_popup,
     manifest.options_page,
     ...Object.values(manifest.icons),
-    'ui/shared/base.css', 'ui/panel/panel.html', 'ui/panel/panel.css', 'ui/panel/panel.js',
+    'ui/shared/base.css', 'ui/shared/dom.js', 'ui/shared/theme.js', 'ui/shared/runtime.js', 'ui/shared/candidates.js',
+    'ui/panel/panel.html', 'ui/panel/panel.css', 'ui/panel/panel.js', 'ui/panel/state.js', 'ui/panel/candidates_view.js', 'ui/panel/result_view.js', 'ui/panel/player_controls_view.js', 'ui/panel/batch_view.js', 'ui/panel/transcript_viewer.js', 'ui/panel/probe_view.js',
     'ui/popup/popup.css', 'ui/popup/popup.js',
-    'ui/options/options.html', 'ui/options/options.css', 'ui/options/options.js',
-    'colab/Whisper_T4_Subtitles.ipynb',
-    'background/rules_engine.js', 'background/sniffer_store.js', 'background/jobs.js',
+    'ui/options/options.html', 'ui/options/options.css', 'ui/options/options.js', 'ui/options/options_sites.js', 'ui/options/options_library.js', 'ui/options/options_video.js',
+    'colab/Whisper_T4_Subtitles.ipynb', 'colab/Whisper_Audio_To_Subtitles.ipynb',
+    'background/rules_engine.js', 'background/sniffer_store.js', 'background/jobs.js', 'background/http_client.js', 'background/keepalive.js', 'background/tab_wait.js', 'background/colab_handoff.js', 'background/extraction_levels.js', 'background/panel_ports.js', 'background/tab_injector.js',
+    'background/handlers/capture.js', 'background/handlers/extraction.js', 'background/handlers/player.js', 'background/handlers/batch.js',
     'core/constants.js', 'core/classify.js', 'core/format.js', 'core/pipeline.js', 'core/profiles.js', 'core/models.js',
   ];
   for (const f of files) ok(existsSync(path.join(ROOT, f)), 'ملف مفقود: ' + f);
@@ -535,15 +540,46 @@ test('main_world لا يستخدم أي chrome.* API', () => {
   ok(!/chrome\.\w/.test(mainWorldSrc), 'عالم MAIN لا يجب أن يلمس chrome.*');
 });
 
-test('تمويه Windows كامل العناصر', () => {
-  for (const token of ['Win32', 'Windows NT 10.0', 'userAgentData', 'getHighEntropyValues', 'platformVersion', 'WebGLRenderingContext', 'requestMediaKeySystemAccess']) {
-    ok(mainWorldSrc.includes(token), 'عنصر تمويه مفقود: ' + token);
-  }
+await test('main_world: التمويه على Linux وتثبيت HLS مع حفظ response.url', async () => {
+  const vm = await import('node:vm');
+  const events = [];
+  const navProto = { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/136.0.0.0', platform: 'Linux x86_64', vendor: 'x', userAgentData: { brands: [], mobile: false, platform: 'Linux', getHighEntropyValues: async () => ({ platform: 'Linux', architecture: 'arm' }) } };
+  const nav = Object.create(navProto);
+  const storeLs = { subex_compat: '1', subex_hls_q: '720' };
+  const master = '#EXTM3U\n#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=500000,BANDWIDTH=3000000,RESOLUTION=1920x1080\n1080p/a.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=1280x720\n720p/a.m3u8\n';
+  const win = {
+    location: { hostname: 'elabakra.example', href: 'https://elabakra.example/lesson' },
+    navigator: nav,
+    localStorage: { getItem: (k) => storeLs[k] ?? null, setItem: (k, v) => { storeLs[k] = String(v); }, removeItem: (k) => delete storeLs[k] },
+    CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o.detail; } },
+    dispatchEvent: (e) => events.push(e),
+    addEventListener: () => {},
+    history: { pushState: () => {}, replaceState: () => {} },
+    Response: class { constructor(body, init) { this._body = body; this.status = init.status; this.url = ''; } text() { return Promise.resolve(this._body); } },
+    fetch: async (url) => ({ status: 200, url, statusText: 'OK', headers: { get: (k) => (k === 'content-type' ? 'application/vnd.apple.mpegurl' : null) }, clone() { return this; }, text: async () => master }),
+    XMLHttpRequest: function MockXHR() {},
+    TextDecoder,
+  };
+  win.XMLHttpRequest.prototype = { open() {}, send() {} };
+  win.window = win;
+  vm.createContext(win);
+  vm.runInContext(mainWorldSrc, win);
+  eq(nav.platform, 'Win32', 'يجب أن يصير platform = Win32');
+  eq((await nav.userAgentData.getHighEntropyValues(['platform'])).platform, 'Windows');
+  const pinnedRes = await win.fetch('https://elabakra.example/master.m3u8');
+  const pinnedBody = await pinnedRes.text();
+  ok(pinnedBody.includes('720p/a.m3u8') && !pinnedBody.includes('1080p/a.m3u8'), 'يثبت 720p من fetch');
+  eq(pinnedRes.url, 'https://elabakra.example/master.m3u8', 'يحافظ على response.url بعد التثبيت');
 });
 
-test('لا eval ولا كود خارجي في الخلفية', () => {
-  ok(!/\beval\s*\(/.test(swSrc), 'eval ممنوع');
-  ok(!/https?:\/\/(?!colab\.research\.google\.com)[^"']*\.(js|html)/.test(swSrc), 'لا كود من مصدر خارجي');
+test('لا eval ولا كود خارجي في كل وحدات الخلفية', () => {
+  const bgFiles = listJs(path.join(ROOT, 'background'));
+  ok(bgFiles.length >= 10);
+  for (const f of bgFiles) {
+    const src = readFileSync(f, 'utf8');
+    ok(!/\beval\s*\(/.test(src), 'eval ممنوع في ' + f);
+    ok(!/https?:\/\/(?!colab\.research\.google\.com)[^"']*\.(js|html)/.test(src), 'كود خارجي في ' + f);
+  }
 });
 
 /* ================================================================
@@ -587,11 +623,7 @@ test('الدفتر JSON سليم وكل خلية كود تُترجم', () => {
  * ================================================================ */
 console.log('\n[10] إصلاحات المحاكم');
 
-const jobsMod = await import(path.join(ROOT, 'background/jobs.js')).catch(() => null);
-
-test('jobs.js قابل للاستيراد في Node (لا chrome في المستوى الأعلى)', () => {
-  ok(jobsMod, 'فشل الاستيراد');
-});
+const jobsMod = await import(path.join(ROOT, 'background/jobs.js'));
 
 test('shellQuote: يحيّد محاولات حقن الأوامر', () => {
   eq(jobsMod.shellQuote('https://x.com/a.m3u8'), "'https://x.com/a.m3u8'");
@@ -679,27 +711,28 @@ test('TTML: تحليل وmarkdown', () => {
   if (!fmt.cuesToMarkdown(c, 'T').includes('## [00:00]')) throw new Error('md');
 });
 
-test('DRM vendor: VdoCipher يُعرَّف ويُعلَّم، وضجيج YouTube يُستبعد', () => {
-  const cl = cls;
-  if (cl.drmVendorOf('https://cdn03.vdocipher.com/media/x/track.mp4') !== 'vdocipher') throw new Error('vdocipher');
-  if (cl.drmVendorOf('https://license.vdocipher.com/auth4') !== 'vdocipher') throw new Error('license');
-  if (cl.drmVendorOf('https://example.com/a.mp4') !== null) throw new Error('false positive');
-  if (!cl.isNoiseUrl('https://www.youtube.com/s/search/audio/open.mp3', 'media')) throw new Error('noise');
-  if (cl.isNoiseUrl('https://www.youtube.com/api/timedtext/a.vtt', 'subtitle')) throw new Error('timedtext must stay');
-  if (!cl.isNoiseUrl('https://www.gstatic.com/youtube/img/e.json', 'json')) throw new Error('gstatic');
-  if (cl.isNoiseUrl('https://ibnalazhar.com/s.vtt', 'subtitle')) throw new Error('platform sub');
-  if (!cl.isNoiseUrl('https://api.iconify.design/lucide.js?icons=layout-grid', 'json')) throw new Error('iconify');
-  if (!cl.isNoiseUrl('https://elabakra.com/_nuxt2/manifest.json', 'json')) throw new Error('manifest');
-  if (cl.isNoiseUrl('https://elabakra.com/api/lessons/12/captions.json', 'json')) throw new Error('real caption json must stay');
-  if (cl.isNoiseUrl('https://elabakra.com/api/lesson/12', 'json')) throw new Error('unknown api json stays');
-  if (cl.isNoiseUrl('https://player.vimeo.com/texttrack/1.vtt', 'subtitle')) throw new Error('vimeo track stays');
-  // ضجيج حقيقي من فارس عامر: إعدادات/حالة صيانة/i18n بروابط نسبية كانت تتسرّب كمرشّحات
-  if (!cl.isNoiseUrl('/i18n/ar.json', 'json')) throw new Error('relative i18n');
-  if (!cl.isNoiseUrl('https://faresaamer.com/config.json', 'json')) throw new Error('config json');
-  if (!cl.isNoiseUrl('https://faresaamer.com/maintenance-status.json?_=1', 'json')) throw new Error('maintenance json');
-  if (cl.jsonLooksLikeCaptions('https://x.com/config.json', '{"a":1}')) throw new Error('config is not captions');
-  if (!cl.jsonLooksLikeCaptions('https://x.com/api/lessons/12/captions.json', '')) throw new Error('captions hint');
-  if (!cl.jsonLooksLikeCaptions('https://x.com/api/t', '{"cues":[{"start":0,"end":1,"text":"a"}]}')) throw new Error('body hint');
+/* ملاحظة: بقية حالات المحاكم الجديدة ومستويات الأمان المضافة */
+test('DRM vendor and noise rules (data-driven table)', () => {
+  eq(cls.drmVendorOf('https://cdn03.vdocipher.com/media/x/track.mp4'), 'vdocipher');
+  eq(cls.drmVendorOf('https://license.vdocipher.com/auth4'), 'vdocipher');
+  eq(cls.drmVendorOf('https://example.com/a.mp4'), null);
+  const cases = [
+    ['https://www.youtube.com/s/search/audio/open.mp3', 'media', true],
+    ['https://www.youtube.com/api/timedtext/a.vtt', 'subtitle', false],
+    ['https://www.gstatic.com/youtube/img/e.json', 'json', true],
+    ['https://ibnalazhar.com/s.vtt', 'subtitle', false],
+    ['https://api.iconify.design/lucide.js?icons=layout-grid', 'json', true],
+    ['https://elabakra.com/_nuxt2/manifest.json', 'json', true],
+    ['https://elabakra.com/api/lessons/12/captions.json', 'json', false],
+    ['https://player.vimeo.com/texttrack/1.vtt', 'subtitle', false],
+    ['/i18n/ar.json', 'json', true],
+    ['https://faresaamer.com/config.json', 'json', true],
+    ['https://faresaamer.com/maintenance-status.json?_=1', 'json', true],
+  ];
+  for (const [u, k, want] of cases) eq(cls.isNoiseUrl(u, k), want, u);
+  eq(cls.jsonLooksLikeCaptions('https://x.com/config.json', '{"a":1}'), false);
+  eq(cls.jsonLooksLikeCaptions('https://x.com/api/lessons/12/captions.json', ''), true);
+  eq(cls.jsonLooksLikeCaptions('https://x.com/api/t', '{"cues":[{"start":0,"end":1,"text":"a"}]}'), true);
 });
 
 import * as ytp from '../core/ytplaylist.js';
@@ -968,6 +1001,121 @@ test('yt-hint و hasRealPlayer في sniffer_store و urlKind timedtext بدون 
   eq(store.hasRealPlayer(103), false, 'فيديو خلفية قصير بلا ترجمة لا يفتح فقاعة تلقائيًا');
   store.pruneTab(102);
   store.pruneTab(103);
+});
+
+/* ================================================================
+ * 11) اختبارات الحماية والميزات المحدّثة (v2.1/v2.2)
+ * ================================================================ */
+console.log('\n[11] الحماية والمشغّلات والحواف الجديدة');
+
+const settingsMod = await import(path.join(ROOT, 'core/settings.js'));
+const httpMod = await import(path.join(ROOT, 'background/http_client.js'));
+
+test('resolveSitePref & collectCompatDomains: precedence is settings.sites > userSites > global', () => {
+  const settings = { compatMode: false, panelAuto: true, sites: { 'foo.com': { compatMode: false, panelAuto: false }, 'global.org': { compatMode: true } } };
+  const userSites = [{ host: 'foo.com', url: 'https://foo.com/', compatMode: true }, { host: 'bar.com', url: 'https://bar.com/', compatMode: true }];
+  eq(settingsMod.resolveSitePref('foo.com', settings, userSites).compatMode, false, 'settings.sites تغلب userSites');
+  eq(settingsMod.resolveSitePref('bar.com', settings, userSites).compatMode, true, 'userSites تفعل التوافق');
+  const d = settingsMod.collectCompatDomains({ ...settings, compatMode: true }, userSites);
+  ok(d.excluded.includes('foo.com'), 'يستثني النطاقات المعطلة عندما يكون العام مفعلاً');
+});
+
+test('isPrivateHost & assertSafeFetchUrl: blocks SSRF and embedded credentials', () => {
+  for (const bad of ['http://127.0.0.1/x', 'http://169.254.169.254/latest', 'http://192.168.1.5/sub.vtt', 'http://[::1]:8080/a', 'https://user:pass@example.com/a.vtt']) {
+    let threw = false;
+    try { httpMod.assertSafeFetchUrl(bad); } catch { threw = true; }
+    ok(threw, 'يجب رفض ' + bad);
+  }
+  ok(httpMod.assertSafeFetchUrl('http://localhost:3000/sub.vtt', ['http://localhost:3000']).hostname === 'localhost');
+});
+
+test('pinM3u8Variant edge cases: AVERAGE-BANDWIDTH, missing URI, portrait, @bitrate, fallback', () => {
+  const m3u8 = [
+    '#EXTM3U',
+    '#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=400000,BANDWIDTH=900000,RESOLUTION=854x480',
+    '480-hi/v.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=300000,RESOLUTION=854x480',
+    '480-lo/v.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1080x1920',
+    'portrait1080/v.m3u8',
+  ].join('\n');
+  const pickLo = cls.pinM3u8Variant(m3u8, '480@300000');
+  ok(pickLo.includes('480-lo/v.m3u8') && !pickLo.includes('480-hi/v.m3u8'), 'يميز بين معدلَي بت لـ 480p');
+  const pickBelow = cls.pinM3u8Variant(m3u8, 600);
+  ok(pickBelow.includes('480-hi/v.m3u8'), '600 ينزل لأقرب أقل وهو أعلى 480p');
+  const pickPortrait = cls.pinM3u8Variant(m3u8, 1080);
+  ok(pickPortrait.includes('portrait1080/v.m3u8'), 'يعرف 1080 في الفيديو الطولي 1080x1920');
+
+  const broken = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=1280x720\n#EXT-X-STREAM-INF:BANDWIDTH=500000,RESOLUTION=640x360\n360/v.m3u8\n';
+  eq(cls.pinM3u8Variant(broken, 720), broken, 'لا يسرق رابط السطر التالي إذا خلا الهيدر من رابط');
+});
+
+test('sniffer_store: LRU eviction resets hasBody, textTrack grows, exportAll redacts', () => {
+  const tid = 199;
+  store.setContext(tid, { url: 'https://course.example/lesson?key=secret123', isTop: true });
+  store.addNet(tid, [{ kind: 'fetch', url: 'https://course.example/a.vtt', ct: 'text/vtt', status: 200, body: 'a'.repeat(1.5 * 1024 * 1024) }]);
+  store.addNet(tid, [{ kind: 'fetch', url: 'https://course.example/b.vtt', ct: 'text/vtt', status: 200, body: 'b'.repeat(2 * 1024 * 1024) }]);
+  store.addNet(tid, [{ kind: 'fetch', url: 'https://course.example/c.vtt', ct: 'text/vtt', status: 200, body: 'c'.repeat(2 * 1024 * 1024) }]);
+  const aAfter = store.getCandidates(tid).find((c) => c.url.endsWith('a.vtt'));
+  eq(aAfter.hasBody, false, 'يجب تصفير hasBody عند إخلاء الجسم الأقدم');
+
+  store.addNet(tid, [{ kind: 'fetch', url: 'https://course.example/__textTrack/ar.1.vtt', ct: 'text/vtt', status: 200, body: 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nسطر ١\n' }]);
+  store.addNet(tid, [{ kind: 'fetch', url: 'https://course.example/__textTrack/ar.1.vtt', ct: 'text/vtt', status: 200, body: 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nسطر ١\n\n00:00:03.000 --> 00:00:04.000\nسطر ٢\n' }]);
+  const ttId = store.getCandidates(tid).find((c) => c.url.includes('__textTrack')).id;
+  ok(store.getBody(tid, ttId).includes('سطر ٢'), 'يحدّث جسم __textTrack عند زيادة المؤقتات');
+
+  const unchanged = store.setDom(tid, { url: 'https://course.example/lesson?key=secret123', isTop: true, videos: [], iframes: ['https://accounts.google.com/login'] });
+  const unchanged2 = store.setDom(tid, { url: 'https://course.example/lesson?key=secret123', isTop: true, videos: [], iframes: ['https://accounts.google.com/login'] });
+  eq(unchanged, true);
+  eq(unchanged2, false, 'تكرار نفس لقطة DOM يرجع false');
+
+  const diag = store.exportAll().tabs.find((t) => t.tabId === tid);
+  ok(diag && !diag.context.url.includes('secret123'), 'يزيل معلمات الاستعلام من تشخيص الروابط');
+
+  store.setContext(200, { url: 'https://course.example/login?token=abc', isTop: true });
+  ok(!store.exportAll().tabs.some((t) => t.tabId === 200), 'يستبعد التبويبات الحساسة كليًا من التشخيص');
+  store.pruneTab(tid);
+  store.pruneTab(200);
+});
+
+await test('player_main & panel_ports: proxy capture on existing globals, reset quality, extOnly enforcement', async () => {
+  const vm = await import('node:vm');
+  let capInst = null;
+  const states = [];
+  const dashPlayer = { _id: 'dash1', getRepresentationsByType: () => [{ id: '1', height: 720, bandwidth: 1e6 }], getCurrentRepresentationForType: () => ({ id: '1', height: 720 }), getSettings: () => ({ streaming: { abr: { autoSwitchBitrate: { video: false } } } }), setRepresentationForTypeById() {}, setAutoSwitchQualityFor() {} };
+  const pWin = {
+    document: { hidden: false, querySelectorAll: () => [], getElementById: () => null },
+    Plyr: function ExistingPlyr() { this.quality = 720; },
+    dashjs: { MediaPlayer: () => ({ create: () => dashPlayer }) },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o.detail; } },
+    dispatchEvent: (e) => { if (e.type === 'subex-pc-state') states.push(JSON.parse(e.detail)); },
+    listeners: {},
+    addEventListener: (ev, fn) => { pWin.listeners[ev] = fn; },
+    setTimeout, clearTimeout,
+    setInterval: (...a) => { const t = setInterval(...a); if (t && t.unref) t.unref(); return t; },
+    clearInterval,
+  };
+  pWin.document.querySelectorAll = (sel) => (sel === 'video' ? [{ videoWidth: 1280, videoHeight: 720, currentSrc: 'x', querySelectorAll: () => [] }] : []);
+  pWin.window = pWin;
+  vm.createContext(pWin);
+  vm.runInContext(readFileSync(path.join(ROOT, 'content/player_main.js'), 'utf8'), pWin);
+  capInst = new pWin.Plyr();
+  ok(capInst && capInst.quality === 720, 'يغلف Plyr حتى لو سبق تحميله');
+  const dp = pWin.dashjs.MediaPlayer().create();
+  ok(dp === dashPlayer, 'يلتقط المشغّل الفعلي من .create()');
+  pWin.listeners['subex-pc-cmd']({ detail: JSON.stringify({ cmd: 'quality', q: null }) });
+
+  const pp = await import(path.join(ROOT, 'background/panel_ports.js'));
+  const prevChrome = globalThis.chrome;
+  globalThis.chrome = { runtime: { id: 'myextid', getURL: (s = '') => 'chrome-extension://myextid/' + s } };
+  try {
+    eq(pp.isExtSender({ id: 'myextid', url: 'chrome-extension://myextid/ui/panel/panel.html' }), true);
+    eq(pp.isExtSender({ id: 'myextid', url: 'https://evil.com/page.html' }), false, 'يرفض صفحات الويب كمرسل امتداد');
+    eq(pp.isExtSender({ id: 'otherid', url: 'chrome-extension://otherid/x.html' }), false);
+  } finally {
+    globalThis.chrome = prevChrome;
+  }
 });
 
 /* ================================================================

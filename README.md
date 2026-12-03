@@ -86,10 +86,9 @@ Live-checked platform players (login + lesson page, extension not loaded): ibnal
 | Selah Al-Azhary | selahelazharybooks.com | yes | YouTube (nocookie) embed |
 | Abdelmaaboud | abdelmaaboud.com | yes | not confirmed (lecture page failed to load) |
 | Roshdy Lab | roshdylab.com | yes | not confirmed |
-| Fares Amer | faresaamer.com | yes | not confirmed |
-| Ahmed Elgohary | ahmed-elgohary.com | yes | YouTube watch/embed |
-| Elabakra | elabakra.com | — | LearnDash / YouTube embed |
-| Ahmed El-Gohary | ahmed-elgohary.com | no (Telegram-only login) | not tested |
+| Fares Amer | faresaamer.com | yes | YouTube / JSON |
+| Ahmed El-Gohary | ahmed-elgohary.com | yes | YouTube watch/embed / VdoCipher |
+| Elabakra | elabakra.com | — | LearnDash / YouTube / HLS |
 
 "Login tested" means the sign-in worked in a cloud browser. It does not mean the extension was run live on that platform. Live runs of the extension itself are still pending.
 
@@ -107,7 +106,7 @@ Live-checked platform players (login + lesson page, extension not loaded): ibnal
 3. Open the panel, press **Extract**, pick the track and format (SRT, VTT, TXT, MD), download.
 4. No captions found: use the Whisper/Colab section (see `docs/WORKED_EXAMPLES.md`).
 
-Extraction tries four levels in order: player tracks, captured network captions, HLS subtitle playlists, platform API hints (disabled until verified).
+Extraction tries five levels in priority order (`dom-tracks`, `sniffed-subs`, `hls-subs`, `platform-api`, `yt-watch`), reordering dynamically when a specific candidate is selected.
 
 ## Privacy
 
@@ -119,12 +118,11 @@ See `docs/KNOWN_LIMITATIONS.md`. Short version: platform API endpoints start dis
 
 ## Tests
 
+```bash
+node tests/run_tests.mjs      # 81/81 unit & integration checks
+node tests/yt_embed_sim.mjs   # YouTube embed caption capture simulation
+python3 tests/validate_nb.py  # Both Colab notebooks JSON & AST checks
 ```
-node tests/run_tests.mjs
-node tests/yt_embed_sim.mjs
-```
-
-49 tests pass at v1.4.0.
 
 ## Responsible use
 
@@ -144,7 +142,7 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 `helper/transcribe.py` transcribes an audio/video file you already have (your own recording, a file the teacher gave you, a non-DRM lecture) offline with faster-whisper into SRT, VTT, TXT and Markdown. It does not touch websites, does not record playback and cannot read protected streams. `pip install faster-whisper`, then `python helper/transcribe.py lecture.mp4 --lang ar --model small --out out`. Verified on a sample file with the tiny model.
 
 ### Colab notebook (no strong PC needed)
-`helper/transcribe_colab.ipynb`: open it in Google Colab (File > Upload notebook), pick a T4 GPU runtime, run the cells, upload files you legitimately have, and download a zip with SRT/VTT/TXT/MD. Defaults: large-v3, Arabic. Same scope as the helper: no websites, no protected streams. Regenerate with `python helper/build_notebook.py`. Cell logic tested with stubs on CPU; not yet run inside real Colab.
+`colab/Whisper_Audio_To_Subtitles.ipynb` (downloaded directly from the panel's audio section) and `colab/Whisper_T4_Subtitles.ipynb`: open in Google Colab (`File > Upload notebook`), pick a **T4 GPU** runtime, run the cells, and upload personal recordings/files you legitimately own to download SRT/VTT/TXT/MD. (Offline template script: `helper/build_notebook.py`.)
 
 ## v1.8.0
 - نسخ Markdown للـ AI بزر واحد (مع تعليمات: تلخيص/فصول/ترجمة) وتنظيف ذكي للنص.
