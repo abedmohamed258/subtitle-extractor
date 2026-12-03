@@ -40,7 +40,7 @@ chrome.runtime.onInstalled.addListener((details) => {
   syncSessionRules().catch((e) => console.warn('[SubExtract] فشل مزامنة قواعد الجلسة:', e));
   clearTempDomainRules().catch(() => {});
   if (details.reason === 'install') {
-    console.info('[SubExtract] تم التثبيت. صلاحيات المضيف مقتصرة على المنصات الثماني.');
+    console.info('[SubExtract] تم التثبيت بنجاح (دعم عام لكل المواقع).');
   }
 });
 
@@ -49,29 +49,74 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 chrome.storage.onChanged.addListener((ch, area) => {
-  if (area === 'local' && ch.settings) syncSessionRules().catch(() => {});
+  if (area === 'local' && (ch[STORE.SETTINGS] || ch[STORE.USER_SITES])) syncSessionRules().catch(() => {});
 });
 
 // يُنفَّذ عند كل إقلاع بارد للخدمة (إقلاع المتصفح أو الاستيقاظ).
 syncSessionRules().catch((e) => console.warn('[SubExtract] فشل مزامنة قواعد الجلسة:', e));
 
+async function pingTopFrame(tabId) {
+  return new Promise((resolve) => {
+    try {
+      chrome.tabs.sendMessage(tabId, { type: 'subex-ping' }, { frameId: 0 }, (res) => {
+        if (chrome.runtime.lastError || !res || !res.ok) resolve(false);
+        else resolve(true);
+      });
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function ensureContentInjected(tabId) {
+  if (await pingTopFrame(tabId)) return true;
+  let tab;
+  try {
+    tab = await chrome.tabs.get(tabId);
+  } catch {
+    return false;
+  }
+  if (!tab || !isSupportedPageUrl(tab.url)) return false;
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      world: 'MAIN',
+      files: ['content/player_main.js'],
+    });
+    await chrome.scripting.executeScript({
+      target: { tabId, allFrames: false },
+      world: 'MAIN',
+      files: ['content/main_world.js'],
+    });
+    await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      world: 'ISOLATED',
+      files: ['content/player_controls.js', 'content/content_main.js'],
+    });
+    await new Promise((r) => setTimeout(r, 150));
+    return await pingTopFrame(tabId);
+  } catch {
+    return false;
+  }
+}
+
 /* ============ اختصارات لوحة المفاتيح ============ */
 chrome.commands.onCommand.addListener((command) => {
-  chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+  chrome.tabs.query({ active: true, currentWindow: true }, async ([tab]) => {
     if (!tab || typeof tab.id !== 'number') return;
+    await ensureContentInjected(tab.id);
     try {
       if (command === 'toggle-panel') {
-        chrome.tabs.sendMessage(tab.id, { type: 'subex-toggle-panel' }, () => void chrome.runtime.lastError);
+        chrome.tabs.sendMessage(tab.id, { type: 'subex-toggle-panel' }, { frameId: 0 }, () => void chrome.runtime.lastError);
       } else if (command === 'quick-extract') {
-        // إن كانت اللوحة مفتوحة (ولو مطوية)، أظهرها واطلب الاستخراج عبر منفذ الإضافة.
         if (panelPorts.has(tab.id)) {
-          chrome.tabs.sendMessage(tab.id, { type: MSG.OPEN_PANEL }, () => void chrome.runtime.lastError);
+          chrome.tabs.sendMessage(tab.id, { type: MSG.OPEN_PANEL }, { frameId: 0 }, () => void chrome.runtime.lastError);
           pushToPanel(tab.id, { type: 'panel-extract' });
         } else {
-          chrome.tabs.sendMessage(tab.id, { type: 'subex-quick-extract' }, () => void chrome.runtime.lastError);
+          chrome.tabs.sendMessage(tab.id, { type: 'subex-quick-extract' }, { frameId: 0 }, () => void chrome.runtime.lastError);
         }
       }
-    } catch { /* تبويب بلا سكربت محتوى */ }
+    } catch { /* تبويب غير قابل للحقن */ }
   });
 });
 
@@ -126,7 +171,8 @@ function scheduleCandidatesPush(tabId) {
     // الفقاعة تعدّ الترجمات فقط (بما فيها JSON المُتحقَّق من احتوائه ترجمات)، مع تمرير عدد الفيديوهات وحالة DRM
     const captions = candidates.filter((c) => c.kind === 'subtitle' || c.kind === 'json' || c.source === 'track');
     const drmBlocked = candidates.some((c) => c.drmSuspected) || store.getEme(tabId).length > 0;
-    const msg = { type: MSG.CANDIDATES, count: captions.length, videoCount: candidates.length, drmBlocked, candidates };
+    const hasRealPlayer = store.hasRealPlayer(tabId);
+    const msg = { type: MSG.CANDIDATES, count: captions.length, videoCount: candidates.length, drmBlocked, hasRealPlayer, candidates };
     try {
       chrome.tabs.sendMessage(tabId, msg, () => void chrome.runtime.lastError);
     } catch {
@@ -233,20 +279,87 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ error: 'no-tab' });
           return false;
         }
-        const context = store.getContext(tabId);
-        const profile = context ? getProfileForUrl(context.url) : null;
-        chrome.storage.local.get([STORE.SETTINGS, STORE.HISTORY], (o = {}) => {
-          sendResponse({
-            context,
-            platform: profile ? { id: profile.id, name: profile.name, color: profile.color, verified: profile.verified } : null,
-            onSupportedSite: !!(context && isSupportedPageUrl(context.url)),
-            candidates: store.getCandidates(tabId),
-            eme: store.getEme(tabId),
-            job: latestJobForTab(tabId) || null,
-            settings: effectiveSettings({ ...DEFAULT_SETTINGS, ...(o[STORE.SETTINGS] || {}) }, safeHost(context && context.url)),
-            history: (o[STORE.HISTORY] || []).slice(0, 10),
+        (async () => {
+          try {
+            await store.hydrateTab(tabId);
+            let context = store.getContext(tabId);
+            if (!context) {
+              try {
+                const tab = await chrome.tabs.get(tabId);
+                if (tab && isSupportedPageUrl(tab.url)) {
+                  context = { url: tab.url, title: tab.title || '', isTop: true, ts: Date.now() };
+                  store.setContext(tabId, context);
+                  ensureContentInjected(tabId).catch(() => {});
+                }
+              } catch { /* تبويب مغلق */ }
+            }
+            const profile = context ? getProfileForUrl(context.url) : null;
+            const o = await chrome.storage.local.get([STORE.SETTINGS, STORE.HISTORY, STORE.USER_SITES]);
+            const host = safeHost(context && context.url).toLowerCase().replace(/^www\./, '');
+            const userSites = Array.isArray(o[STORE.USER_SITES]) ? o[STORE.USER_SITES] : [];
+            const uSite = userSites.find((u) => {
+              const uh = String((u && u.host) || '').toLowerCase().replace(/^www\./, '');
+              return uh && host && (host === uh || host.endsWith('.' + uh));
+            });
+            const platform = profile
+              ? { id: profile.id, name: profile.name, color: profile.color, verified: profile.verified }
+              : uSite
+                ? { id: uSite.id, name: uSite.name || uSite.host, color: uSite.color || '#1f6f54', verified: true, custom: true }
+                : null;
+            sendResponse({
+              context,
+              platform,
+              onSupportedSite: !!(context && isSupportedPageUrl(context.url)),
+              candidates: store.getCandidates(tabId),
+              eme: store.getEme(tabId),
+              job: latestJobForTab(tabId) || null,
+              settings: effectiveSettings({ ...DEFAULT_SETTINGS, ...(o[STORE.SETTINGS] || {}) }, host),
+              history: (o[STORE.HISTORY] || []).slice(0, 10),
+              userSites,
+            });
+          } catch (e) {
+            sendResponse({ error: String((e && e.message) || e) });
+          }
+        })();
+        return true;
+      }
+
+      case MSG.OPEN_PANEL: {
+        if (tabId == null) {
+          sendResponse({ ok: false, error: 'no-tab' });
+          return false;
+        }
+        (async () => {
+          const ok = await ensureContentInjected(tabId);
+          if (!ok) {
+            sendResponse({ ok: false, error: 'unsupported-page' });
+            return;
+          }
+          chrome.tabs.sendMessage(tabId, { type: MSG.OPEN_PANEL }, { frameId: 0 }, (res) => {
+            const err = chrome.runtime.lastError;
+            sendResponse({ ok: !err && (!res || res.ok !== false), error: err ? err.message : '' });
           });
-        });
+        })();
+        return true;
+      }
+
+      case 'pc-apply': {
+        const tid = typeof msg.tabId === 'number' ? msg.tabId : tabId;
+        if (tid == null) {
+          sendResponse({ ok: false, error: 'no-tab' });
+          return false;
+        }
+        (async () => {
+          await ensureContentInjected(tid).catch(() => {});
+          try {
+            chrome.tabs.sendMessage(tid, { type: 'pc-apply' }, (res) => {
+              void chrome.runtime.lastError;
+              sendResponse(res || { ok: true });
+            });
+          } catch {
+            sendResponse({ ok: false });
+          }
+        })();
         return true;
       }
 

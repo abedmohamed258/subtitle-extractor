@@ -23,19 +23,31 @@
   const EV_STATE = 'subex-pc-state';
   const SPEED_MIN = 0.25, SPEED_MAX = 4, BOOST_MAX = 3;
 
+  const normHost = (h) => String(h || '').toLowerCase().trim().replace(/^www\./, '');
   function siteKey() {
     try {
       if (window.top !== window && location.ancestorOrigins && location.ancestorOrigins.length) {
-        return new URL(location.ancestorOrigins[location.ancestorOrigins.length - 1]).hostname;
+        return normHost(new URL(location.ancestorOrigins[location.ancestorOrigins.length - 1]).hostname);
       }
     } catch { /* لا شيء */ }
-    return location.hostname;
+    return normHost(location.hostname);
   }
   const HOST = siteKey();
 
   let prefs = {};
   let ytState = null;
   const nodes = new WeakMap(); // video -> { ctx, gain, src, status }
+
+  function findSitePref(sites, host) {
+    if (!sites || typeof sites !== 'object' || !host) return null;
+    if (sites[host]) return sites[host];
+    if (sites['www.' + host]) return sites['www.' + host];
+    const k = Object.keys(sites).find((d) => {
+      const nd = normHost(d);
+      return nd && (host === nd || host.endsWith('.' + nd));
+    });
+    return k ? sites[k] : null;
+  }
 
   function queryVideos() {
     const out = [];
@@ -58,7 +70,7 @@
 
   function effective() {
     const g = (prefs && prefs.global) || {};
-    const s = (prefs && prefs.sites && prefs.sites[HOST]) || {};
+    const s = findSitePref(prefs && prefs.sites, HOST) || {};
     return {
       speed: s.speed ?? g.speed ?? null,
       boost: s.boost ?? g.boost ?? null,
@@ -131,8 +143,12 @@
     const e = effective();
     for (const v of queryVideos()) {
       hook(v);
-      applySpeed(v, true);
+      applySpeed(v, !!force);
       applyBoost(v, e.boost);
+    }
+    if (e.speed != null) {
+      const sp = clamp(Number(e.speed) || 1, SPEED_MIN, SPEED_MAX);
+      window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'speed', speed: sp, force: !!force }) }));
     }
     if (e.quality != null) {
       window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'quality', q: e.quality, force: !!force }) }));
@@ -210,17 +226,28 @@
     if (area === 'local' && ch.playerPrefs) { prefs = ch.playerPrefs.newValue || {}; applyAll(true); schedule(); }
   });
 
-  // الانتقال إلى زمن مقطع من عارض النص في اللوحة (نقر المستخدم فقط).
+  // تطبيق فوري والانتقال إلى زمن مقطع من عارض النص في اللوحة.
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (!msg || msg.type !== 'pc-seek') return;
+    if (!msg || typeof msg !== 'object') return false;
+    if (msg.type === 'pc-apply') {
+      chrome.storage.local.get(['playerPrefs'], (r) => {
+        void chrome.runtime.lastError;
+        if (r && r.playerPrefs) prefs = r.playerPrefs;
+        applyAll(true);
+        report();
+        try { sendResponse({ ok: true, status: snapshot() }); } catch { /* لا شيء */ }
+      });
+      return true;
+    }
+    if (msg.type !== 'pc-seek') return false;
     let v = null, area = -1;
     for (const el of queryVideos()) {
       const a = (el.videoWidth || 0) * (el.videoHeight || 0);
       if (a > area) { v = el; area = a; }
     }
-    if (!v) return; // إطار بلا فيديو: لا يردّ، ليردّ الإطار الذي يملكه
+    if (!v) return false; // إطار بلا فيديو: لا يردّ، ليردّ الإطار الذي يملكه
     const t = Number(msg.time);
-    if (!Number.isFinite(t) || t < 0) { sendResponse({ ok: false, error: 'bad-time' }); return; }
+    if (!Number.isFinite(t) || t < 0) { sendResponse({ ok: false, error: 'bad-time' }); return false; }
     try {
       const dur = Number(v.duration);
       v.currentTime = Number.isFinite(dur) && dur > 0 ? Math.min(t, Math.max(0, dur - 0.1)) : t;
@@ -230,6 +257,7 @@
       sendResponse({ ok: false, error: String((e && e.message) || e) });
     }
     schedule();
+    return false;
   });
 
   let hadVideo = false;

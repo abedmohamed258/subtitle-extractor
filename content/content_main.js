@@ -378,8 +378,14 @@
   /* ============ 5) رسائل الخلفية والواجهة ============ */
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || typeof msg !== 'object') return false;
+    if (msg.type === 'subex-ping') {
+      if (!isTop) return false;
+      sendResponse({ ok: true, isTop: true, hasPanel: !!(panelFrame && panelFrame.isConnected) });
+      return false;
+    }
     if (msg.type === 'open-panel' && isTop) {
       injectPanel(true);
+      sendResponse({ ok: true });
       return false;
     }
     // اختصار لوحة المفاتيح: طي/فتح اللوحة
@@ -410,19 +416,48 @@
     return false;
   });
 
-  /* ============ 6) مزامنة إعداد شبكة الالتقاط ============ */
+  /* ============ 6) مزامنة إعداد شبكة الالتقاط والتوافق ============ */
+  const normHost = (h) => String(h || '').toLowerCase().trim().replace(/^www\./, '');
+  const matchSiteObj = (host, map) => {
+    if (!host || !map || typeof map !== 'object') return null;
+    if (map[host]) return map[host];
+    const k = Object.keys(map).find((d) => d && (host === d || host.endsWith('.' + d)));
+    return k ? map[k] : null;
+  };
+  const findUserSite = (host, list) => {
+    if (!host || !Array.isArray(list)) return null;
+    return list.find((u) => {
+      const uh = normHost(u && u.host);
+      return uh && (host === uh || host.endsWith('.' + uh));
+    }) || null;
+  };
+  const syncCompatFlag = (settings = {}, userSites = []) => {
+    try {
+      const h = normHost(location.hostname);
+      const siteCfg = matchSiteObj(h, settings.sites);
+      const uSite = findUserSite(h, userSites);
+      const on = (siteCfg && typeof siteCfg.compatMode === 'boolean')
+        ? siteCfg.compatMode
+        : (uSite && typeof uSite.compatMode === 'boolean')
+          ? uSite.compatMode
+          : settings.compatMode === true;
+      localStorage.setItem('subex_compat', on ? '1' : '0');
+    } catch { /* لا شيء */ }
+  };
   try {
-    chrome.storage.local.get(['settings'], ({ settings } = {}) => {
-      try { localStorage.setItem('subex_compat', settings && settings.compatMode === true ? '1' : '0'); } catch { /* لا شيء */ }
+    chrome.storage.local.get(['settings', 'userSites'], ({ settings, userSites } = {}) => {
+      syncCompatFlag(settings || {}, userSites || []);
       if (settings && settings.shim === false) {
         window.dispatchEvent(new CustomEvent(EV_TOGGLE, { detail: JSON.stringify({ enabled: false }) }));
       }
     });
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== 'local' || !changes.settings) return;
-      const s = changes.settings.newValue || {};
-      try { localStorage.setItem('subex_compat', s.compatMode === true ? '1' : '0'); } catch { /* لا شيء */ }
-      window.dispatchEvent(new CustomEvent(EV_TOGGLE, { detail: JSON.stringify({ enabled: s.shim !== false }) }));
+      if (area !== 'local' || (!changes.settings && !changes.userSites)) return;
+      chrome.storage.local.get(['settings', 'userSites'], ({ settings, userSites } = {}) => {
+        const s = settings || {};
+        syncCompatFlag(s, userSites || []);
+        window.dispatchEvent(new CustomEvent(EV_TOGGLE, { detail: JSON.stringify({ enabled: s.shim !== false }) }));
+      });
     });
   } catch {
     /* التخزين غير متاح */
@@ -442,9 +477,11 @@
     st.textContent = `
 .subex-panel{position:fixed;bottom:16px;right:16px;width:400px;max-width:calc(100vw - 32px);height:min(640px,calc(100vh - 32px));border:0;border-radius:10px;z-index:2147483000;box-shadow:0 8px 28px rgba(0,0,0,.28);background:transparent;color-scheme:light dark;}
 .subex-panel.collapsed{display:none;}
-.subex-bubble{position:fixed;bottom:16px;right:16px;z-index:2147483000;display:flex;align-items:center;gap:8px;padding:10px 16px;border:0;border-radius:8px;cursor:pointer;font:600 13px/1 system-ui,"Segoe UI",Tahoma,sans-serif;color:#fff;background:#1f6f54;box-shadow:none;border:1px solid #14503c;animation:subex-in .35s cubic-bezier(.2,.9,.3,1.2);}
-.subex-bubble:hover{filter:brightness(1.08);}
-.subex-bubble .subex-dot{width:8px;height:8px;border-radius:50%;background:#a7e3c6;box-shadow:none;}
+.subex-bubble{position:fixed;bottom:16px;right:16px;z-index:2147483000;display:flex;align-items:center;gap:8px;padding:9px 12px 9px 14px;border:1px solid #14503c;border-radius:8px;cursor:pointer;font:600 13px/1 system-ui,"Segoe UI",Tahoma,sans-serif;color:#fff;background:#1f6f54;box-shadow:0 4px 14px rgba(0,0,0,.18);animation:subex-in .35s cubic-bezier(.2,.9,.3,1.2);}
+.subex-bubble:hover{filter:brightness(1.06);}
+.subex-bubble .subex-dot{width:8px;height:8px;border-radius:50%;background:#a7e3c6;flex-shrink:0;}
+.subex-bubble .subex-bx{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;background:rgba(255,255,255,.16);color:#fff;font:700 13px/1 system-ui,sans-serif;margin-inline-start:2px;flex-shrink:0;}
+.subex-bubble .subex-bx:hover{background:rgba(255,255,255,.3);}
 @keyframes subex-in{from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
 @media (prefers-reduced-motion:reduce){.subex-bubble{animation:none;}}
 `;
@@ -542,16 +579,30 @@
     bubbleEl.type = 'button';
     bubbleEl.dataset.mode = resolvedMode;
     const textMap = {
-      playlist: 'اسحب ترجمات قائمة YouTube',
+      playlist: 'سحب ترجمات قائمة YouTube',
       noCaps: 'لا توجد ترجمة لهذا الفيديو',
-      drm: 'فيديو محمي DRM',
-      video: 'مشغّل الفيديو جاهز',
-      captions: 'ترجمات الفيديو متاحة',
+      drm: 'فيديو محمي (توافق / DRM)',
+      video: 'أدوات المشغّل جاهزة',
+      captions: 'ترجمة الفيديو متاحة',
     };
     const showCount = resolvedMode === 'captions';
     bubbleEl.innerHTML =
-      '<span class="subex-dot" aria-hidden="true"></span><span>' + (textMap[resolvedMode] || textMap.captions) + '</span>' + (showCount ? '<span class="subex-count">' + lastBubbleCount + '</span>' : '');
-    bubbleEl.addEventListener('click', () => {
+      '<span class="subex-dot" aria-hidden="true"></span><span>' + (textMap[resolvedMode] || textMap.captions) + '</span>' + (showCount ? '<span class="subex-count">' + lastBubbleCount + '</span>' : '') + '<span class="subex-bx" role="button" tabindex="0" aria-label="إغلاق التنبيه" title="إخفاء">×</span>';
+    const closeEl = bubbleEl.querySelector('.subex-bx');
+    if (closeEl) {
+      const dismiss = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        hideBubble();
+        rememberDismiss();
+      };
+      closeEl.addEventListener('click', dismiss);
+      closeEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') dismiss(e);
+      });
+    }
+    bubbleEl.addEventListener('click', (e) => {
+      if (e.target && e.target.closest && e.target.closest('.subex-bx')) return;
       injectPanel(true);
     });
     (document.body || document.documentElement).appendChild(bubbleEl);
@@ -600,7 +651,8 @@
     const count = info.count || 0;
     const videoCount = info.videoCount || 0;
     const drmBlocked = !!info.drmBlocked;
-    const mode = count > 0 ? 'captions' : drmBlocked ? 'drm' : videoCount > 0 ? 'video' : null;
+    const hasRealPlayer = info.hasRealPlayer !== false;
+    const mode = count > 0 ? 'captions' : drmBlocked ? 'drm' : (videoCount > 0 && hasRealPlayer) ? 'video' : null;
     if (!mode || (panelFrame && panelFrame.isConnected)) return;
     if (mode !== 'captions' && lastBubbleMode === 'noCaps' && bubbleEl && bubbleEl.isConnected) return;
     if (count > 0) lastBubbleCount = count;
@@ -609,14 +661,12 @@
       return;
     }
     try {
-      chrome.storage.local.get(['panelDismissed', 'settings'], ({ panelDismissed = {}, settings = {} } = {}) => {
+      chrome.storage.local.get(['panelDismissed', 'settings', 'userSites'], ({ panelDismissed = {}, settings = {}, userSites = [] } = {}) => {
         if (settings && settings.panelAuto === false) return;
-        try {
-          const h = location.hostname.toLowerCase().replace(/^www\./, '');
-          const sites = (settings && settings.sites) || {};
-          const k = Object.keys(sites).find((d) => h === d || h.endsWith('.' + d));
-          if (k && sites[k] && sites[k].panelAuto === false) return;
-        } catch { /* لا شيء */ }
+        const h = normHost(location.hostname);
+        const siteCfg = matchSiteObj(h, settings && settings.sites);
+        const uSite = findUserSite(h, userSites);
+        if ((siteCfg && siteCfg.panelAuto === false) || (uSite && uSite.panelAuto === false)) return;
         const host = location.hostname;
         const ts = panelDismissed[host] || 0;
         if (ts && Date.now() - ts < DISMISS_TTL_DAYS * 86400000) return;

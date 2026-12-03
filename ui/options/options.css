@@ -70,7 +70,7 @@ mark { background: color-mix(in srgb, var(--warn) 25%, transparent); color: inhe
 
 /* جدول إعدادات المواقع */
 .site-grid { display: flex; flex-direction: column; }
-.site-row { display: grid; grid-template-columns: minmax(150px, 1.6fr) repeat(3, minmax(96px, 1fr)); gap: 10px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+.site-row { display: grid; grid-template-columns: minmax(140px, 1.5fr) repeat(4, minmax(84px, 1fr)); gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--border); }
 .site-row:hover { background: color-mix(in srgb, var(--card-2) 45%, transparent); }
 .site-row .site-name { font-weight: 600; font-size: 12px; direction: ltr; text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .site-row:last-child { border-bottom: 0; }

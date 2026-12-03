@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "مستخرج الترجمات — Subtitle Extractor",
   "short_name": "SubExtract",
-  "version": "1.8.32",
-  "description": "استخرج ترجمات كورساتك المشترك فيها فقط (SRT/VTT/TXT/Markdown) من منصات تعليمية عربية، بما فيها الدروس المضمّنة من YouTube، مع مسار Whisper مجاني على Google Colab.",
+  "version": "2.0.0",
+  "description": "استخرج ترجمات أي كورس أو فيديو تشترك فيه (SRT/VTT/TXT/Markdown) من أي منصة تعليمية، مع تحكم بالسرعة والجودة والصوت ومختصرات منصاتك وWhisper على Colab.",
   "minimum_chrome_version": "116",
   "author": "SubExtract Project",
   "icons": {
@@ -19,32 +19,6 @@
     "scripting"
   ],
   "host_permissions": [
-    "*://mrmohamedatef.com/*",
-    "*://*.mrmohamedatef.com/*",
-    "*://ibnalazhar.com/*",
-    "*://*.ibnalazhar.com/*",
-    "*://ahmed-elgohary.com/*",
-    "*://*.ahmed-elgohary.com/*",
-    "*://roshdylab.com/*",
-    "*://*.roshdylab.com/*",
-    "*://abdelmaaboud.com/*",
-    "*://*.abdelmaaboud.com/*",
-    "*://selahelazharybooks.com/*",
-    "*://*.selahelazharybooks.com/*",
-    "*://faresaamer.com/*",
-    "*://*.faresaamer.com/*",
-    "*://elabakra.com/*",
-    "*://*.elabakra.com/*",
-    "*://www.youtube.com/embed/*",
-    "*://www.youtube.com/watch*",
-    "*://www.youtube-nocookie.com/embed/*",
-    "*://player.vimeo.com/*",
-    "*://iframe.mediadelivery.net/*",
-    "*://player.mediadelivery.net/*",
-    "*://www.youtube.com/playlist*",
-    "*://www.youtube.com/api/timedtext*"
-  ],
-  "optional_host_permissions": [
     "http://*/*",
     "https://*/*"
   ],
@@ -79,25 +53,17 @@
   "content_scripts": [
     {
       "matches": [
-        "*://mrmohamedatef.com/*",
-        "*://*.mrmohamedatef.com/*",
-        "*://ibnalazhar.com/*",
-        "*://*.ibnalazhar.com/*",
-        "*://ahmed-elgohary.com/*",
-        "*://*.ahmed-elgohary.com/*",
-        "*://roshdylab.com/*",
-        "*://*.roshdylab.com/*",
-        "*://abdelmaaboud.com/*",
-        "*://*.abdelmaaboud.com/*",
-        "*://selahelazharybooks.com/*",
-        "*://*.selahelazharybooks.com/*",
-        "*://faresaamer.com/*",
-        "*://*.faresaamer.com/*",
-        "*://elabakra.com/*",
-        "*://*.elabakra.com/*"
+        "http://*/*",
+        "https://*/*"
+      ],
+      "exclude_matches": [
+        "*://www.youtube.com/*",
+        "*://m.youtube.com/*",
+        "*://www.youtube-nocookie.com/*"
       ],
       "js": [
-        "content/main_world.js"
+        "content/main_world.js",
+        "content/player_main.js"
       ],
       "run_at": "document_start",
       "world": "MAIN",
@@ -105,22 +71,13 @@
     },
     {
       "matches": [
-        "*://mrmohamedatef.com/*",
-        "*://*.mrmohamedatef.com/*",
-        "*://ibnalazhar.com/*",
-        "*://*.ibnalazhar.com/*",
-        "*://ahmed-elgohary.com/*",
-        "*://*.ahmed-elgohary.com/*",
-        "*://roshdylab.com/*",
-        "*://*.roshdylab.com/*",
-        "*://abdelmaaboud.com/*",
-        "*://*.abdelmaaboud.com/*",
-        "*://selahelazharybooks.com/*",
-        "*://*.selahelazharybooks.com/*",
-        "*://faresaamer.com/*",
-        "*://*.faresaamer.com/*",
-        "*://elabakra.com/*",
-        "*://*.elabakra.com/*"
+        "http://*/*",
+        "https://*/*"
+      ],
+      "exclude_matches": [
+        "*://www.youtube.com/*",
+        "*://m.youtube.com/*",
+        "*://www.youtube-nocookie.com/*"
       ],
       "js": [
         "content/content_main.js",
@@ -133,10 +90,12 @@
       "matches": [
         "*://www.youtube.com/embed/*",
         "*://www.youtube.com/watch*",
+        "*://m.youtube.com/watch*",
         "*://www.youtube-nocookie.com/embed/*"
       ],
       "js": [
-        "content/yt_embed.js"
+        "content/yt_embed.js",
+        "content/player_main.js"
       ],
       "run_at": "document_start",
       "world": "MAIN",
@@ -146,8 +105,8 @@
       "matches": [
         "*://www.youtube.com/embed/*",
         "*://www.youtube.com/watch*",
-        "*://www.youtube-nocookie.com/embed/*",
-        "*://www.youtube.com/playlist*"
+        "*://m.youtube.com/watch*",
+        "*://www.youtube-nocookie.com/embed/*"
       ],
       "js": [
         "content/content_main.js",
@@ -155,6 +114,16 @@
       ],
       "run_at": "document_start",
       "all_frames": true
+    },
+    {
+      "matches": [
+        "*://www.youtube.com/playlist*"
+      ],
+      "js": [
+        "content/content_main.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
     },
     {
       "matches": [
@@ -168,52 +137,6 @@
       "run_at": "document_start",
       "world": "MAIN",
       "all_frames": true
-    },
-    {
-      "matches": [
-        "*://player.vimeo.com/*",
-        "*://iframe.mediadelivery.net/*",
-        "*://player.mediadelivery.net/*"
-      ],
-      "js": [
-        "content/content_main.js",
-        "content/player_controls.js"
-      ],
-      "run_at": "document_start",
-      "all_frames": true
-    },
-    {
-      "matches": [
-        "*://*.abdelmaaboud.com/*",
-        "*://*.ahmed-elgohary.com/*",
-        "*://*.elabakra.com/*",
-        "*://*.faresaamer.com/*",
-        "*://*.ibnalazhar.com/*",
-        "*://*.mrmohamedatef.com/*",
-        "*://*.roshdylab.com/*",
-        "*://*.selahelazharybooks.com/*",
-        "*://abdelmaaboud.com/*",
-        "*://ahmed-elgohary.com/*",
-        "*://elabakra.com/*",
-        "*://faresaamer.com/*",
-        "*://ibnalazhar.com/*",
-        "*://iframe.mediadelivery.net/*",
-        "*://mrmohamedatef.com/*",
-        "*://player.mediadelivery.net/*",
-        "*://player.vimeo.com/*",
-        "*://roshdylab.com/*",
-        "*://selahelazharybooks.com/*",
-        "*://www.youtube-nocookie.com/embed/*",
-        "*://www.youtube.com/embed/*",
-        "*://www.youtube.com/playlist*",
-        "*://www.youtube.com/watch*"
-      ],
-      "js": [
-        "content/player_main.js"
-      ],
-      "run_at": "document_idle",
-      "world": "MAIN",
-      "all_frames": true
     }
   ],
   "web_accessible_resources": [
@@ -224,27 +147,8 @@
         "icons/*"
       ],
       "matches": [
-        "*://mrmohamedatef.com/*",
-        "*://*.mrmohamedatef.com/*",
-        "*://ibnalazhar.com/*",
-        "*://*.ibnalazhar.com/*",
-        "*://ahmed-elgohary.com/*",
-        "*://*.ahmed-elgohary.com/*",
-        "*://roshdylab.com/*",
-        "*://*.roshdylab.com/*",
-        "*://abdelmaaboud.com/*",
-        "*://*.abdelmaaboud.com/*",
-        "*://selahelazharybooks.com/*",
-        "*://*.selahelazharybooks.com/*",
-        "*://faresaamer.com/*",
-        "*://*.faresaamer.com/*",
-        "*://elabakra.com/*",
-        "*://*.elabakra.com/*",
-        "*://www.youtube.com/*",
-        "*://www.youtube-nocookie.com/*",
-        "*://player.vimeo.com/*",
-        "*://iframe.mediadelivery.net/*",
-        "*://player.mediadelivery.net/*"
+        "http://*/*",
+        "https://*/*"
       ]
     }
   ]

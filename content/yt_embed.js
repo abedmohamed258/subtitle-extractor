@@ -174,6 +174,19 @@
     try {
       const mp = typeof document.querySelector === 'function' && document.querySelector('#movie_player');
       if (mp && typeof mp.getPlayerResponse === 'function') handlePlayerResponse(mp.getPlayerResponse());
+      if (mp && typeof mp.getVideoData === 'function') {
+        const vd = mp.getVideoData();
+        const vid = vd && vd.video_id;
+        if (vid && /^[\w-]{11}$/.test(vid) && !seen.has('hint:' + vid)) {
+          seen.add('hint:' + vid);
+          post({
+            kind: 'yt-hint',
+            url: 'https://www.youtube.com/watch?v=' + vid,
+            ct: 'text/html',
+            title: String((vd && vd.title) || '').slice(0, 120),
+          });
+        }
+      }
     } catch {
       /* لا شيء */
     }

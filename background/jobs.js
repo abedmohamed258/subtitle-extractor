@@ -200,7 +200,7 @@ function buildLevels(ctx) {
   const levelMap = {
     'dom-tracks': {
       id: 'dom-tracks',
-      label: 'مسارات الترجمة المضمنة في المشغّل',
+      label: 'الترجمة المدمجة في المشغّل',
       async run() {
         const tracks = [];
         const raw = store.getCandidates(ctx.tabId).filter((c) => c.source === 'track');
@@ -220,7 +220,7 @@ function buildLevels(ctx) {
     },
     'sniffed-subs': {
       id: 'sniffed-subs',
-      label: 'ملفات الترجمة الملتقطة من الشبكة',
+      label: 'ملفات الترجمة المتاحة للدرس',
       async run() {
         const tracks = [];
         const raw = store.getCandidates(ctx.tabId).filter((c) => c.kind === 'subtitle' || c.kind === 'json');
@@ -234,7 +234,7 @@ function buildLevels(ctx) {
             }
             const cues = parseSubtitle(text, c.url);
             if (cues.length) {
-              const label = c.meta?.label || 'ترجمة من الشبكة (' + filenameFromUrl(c.url, 'sub') + ')';
+              const label = c.meta?.label || 'ترجمة الدرس (' + filenameFromUrl(c.url, 'sub') + ')';
               tracks.push({ lang: c.meta?.lang || '', label, cues });
             }
           } catch {
@@ -247,7 +247,7 @@ function buildLevels(ctx) {
     },
     'hls-subs': {
       id: 'hls-subs',
-      label: 'مسارات ترجمة HLS',
+      label: 'ترجمة البث المتعدد (HLS)',
       async run() {
         const hlsCands = store.getCandidates(ctx.tabId).filter((c) => c.kind === 'hls');
         const targets = prioritizeCandidates(hlsCands, ctx.candidate && ctx.candidate.kind === 'hls' ? ctx.candidate : null);
@@ -308,7 +308,7 @@ function buildLevels(ctx) {
     },
     'yt-watch': {
       id: 'yt-watch',
-      label: 'قراءة ترجمة فيديو YouTube المضمن أو المرتبط',
+      label: 'جلب ترجمة فيديو YouTube المضمّن',
       async run() {
         const exp = ctx.explicitCandidate;
         let vid = null;

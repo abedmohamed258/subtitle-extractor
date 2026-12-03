@@ -4,7 +4,7 @@
 
 import { confirmDialog } from '../shared/ui.js';
 import { MSG, STORE, DEFAULT_SETTINGS, PLATFORM_DOMAINS } from '../../core/constants.js';
-import { SITE_DOMAINS, sanitizeSites } from '../../core/settings.js';
+import { SITE_DOMAINS, normalizeHost, isValidHost, sanitizeSites, sanitizeUserSites } from '../../core/settings.js';
 import { searchEntries, hitUrl, stampLabel, normalizeText, libAll, libCount, libClear, libToMarkdown, libToZipFiles } from '../../core/library.js';
 import { makeZip } from '../../core/zip.js';
 
@@ -143,27 +143,100 @@ $('#btn-clear-history').addEventListener('click', async () => {
   toast(res && res.ok ? 'حُذف السجل' : 'تعذّر الحذف', res && res.ok ? 'ok' : 'err');
 });
 
-/* ============ إعدادات لكل موقع ============ */
-async function renderSites() {
-  const box = $('#site-rows');
+/* ============ منصاتي واختصاراتي + إعدادات لكل موقع ============ */
+async function renderUserSites() {
+  const box = $('#us-list');
+  if (!box || !IS_EXT) return;
   box.innerHTML = '';
+  const stored = await chrome.storage.local.get([STORE.USER_SITES]);
+  const list = sanitizeUserSites(stored[STORE.USER_SITES]);
+  if (!list.length) {
+    box.innerHTML = '<div class="tiny faint">لا توجد منصات مضافة بعد. أضف منصتك الأولى بالأعلى أو من النافذة المنبثقة.</div>';
+    return;
+  }
+  for (const u of list) {
+    const row = document.createElement('div');
+    row.className = 'opt-row';
+    const info = document.createElement('div');
+    info.className = 'grow';
+    const title = document.createElement('b');
+    title.className = 'small';
+    title.textContent = u.name;
+    const sub = document.createElement('div');
+    sub.className = 'tiny muted';
+    sub.textContent = u.host;
+    info.append(title, sub);
+
+    const openLink = document.createElement('a');
+    openLink.className = 'btn btn-ghost btn-sm';
+    openLink.href = u.url;
+    openLink.target = '_blank';
+    openLink.rel = 'noopener';
+    openLink.textContent = 'فتح';
+
+    const compatBtn = document.createElement('button');
+    compatBtn.type = 'button';
+    compatBtn.className = 'btn btn-sm ' + (u.compatMode ? 'btn-primary' : 'btn-ghost');
+    compatBtn.textContent = u.compatMode ? '✓ توافق Linux' : 'توافق Linux';
+    compatBtn.addEventListener('click', async () => {
+      const cur = await chrome.storage.local.get([STORE.USER_SITES]);
+      const next = sanitizeUserSites(cur[STORE.USER_SITES]).map((x) => x.id === u.id ? { ...x, compatMode: !u.compatMode } : x);
+      await chrome.storage.local.set({ [STORE.USER_SITES]: next });
+      renderUserSites();
+      renderSites();
+      toast('تم تحديث إعداد التوافق لـ ' + u.name);
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-danger btn-sm';
+    delBtn.textContent = 'حذف';
+    delBtn.addEventListener('click', async () => {
+      const cur = await chrome.storage.local.get([STORE.USER_SITES]);
+      const next = sanitizeUserSites(cur[STORE.USER_SITES]).filter((x) => x.id !== u.id);
+      await chrome.storage.local.set({ [STORE.USER_SITES]: next });
+      renderUserSites();
+      renderSites();
+      toast('حُذفت ' + u.name);
+    });
+    row.append(info, openLink, compatBtn, delBtn);
+    box.appendChild(row);
+  }
+}
+
+$('#us-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
   if (!IS_EXT) return;
-  const { settings } = await chrome.storage.local.get([STORE.SETTINGS]);
-  const sites = sanitizeSites((settings || {}).sites);
-  const save = async (domain, patch) => {
-    const cur = await chrome.storage.local.get([STORE.SETTINGS]);
-    const all = sanitizeSites((cur.settings || {}).sites);
-    const o = { ...(all[domain] || {}), ...patch };
-    for (const k of Object.keys(o)) if (o[k] === '' || o[k] == null) delete o[k];
-    if (Object.keys(o).length) all[domain] = o; else delete all[domain];
-    await saveSettings({ sites: all });
-  };
+  const rawUrl = ($('#us-url')?.value || '').trim();
+  const rawName = ($('#us-name')?.value || '').trim();
+  const compat = !!$('#us-compat')?.checked;
+  const fullUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : 'https://' + rawUrl;
+  let host = '';
+  try { host = normalizeHost(new URL(fullUrl).hostname); } catch { host = ''; }
+  if (!isValidHost(host)) { toast('أدخل رابطًا أو نطاقًا صحيحًا', 'err'); return; }
+  const cur = await chrome.storage.local.get([STORE.USER_SITES]);
+  const list = sanitizeUserSites([{ id: 'u-' + Date.now().toString(36), name: rawName || host, url: fullUrl, host, compatMode: compat }, ...(cur[STORE.USER_SITES] || [])]);
+  await chrome.storage.local.set({ [STORE.USER_SITES]: list });
+  $('#us-name').value = '';
+  $('#us-url').value = '';
+  $('#us-compat').checked = false;
+  renderUserSites();
+  renderSites();
+  toast('أُضيفت المنصة: ' + (rawName || host));
+});
+
+function buildSiteGrid(box, domains, sites, save) {
+  box.innerHTML = '';
+  if (!domains.length) {
+    box.innerHTML = '<div class="tiny faint">أضف منصة بالأعلى أو خصّص نطاقًا هنا لتعديل إعداداته.</div>';
+    return;
+  }
   box.className = 'site-grid';
   const head = document.createElement('div');
   head.className = 'site-row site-head';
-  for (const t of ['الموقع', 'الفقاعة', 'الصيغة', 'اللغة']) { const h = document.createElement('div'); h.textContent = t; head.appendChild(h); }
+  for (const t of ['الموقع', 'الفقاعة', 'توافق Linux', 'الصيغة', 'اللغة']) { const h = document.createElement('div'); h.textContent = t; head.appendChild(h); }
   box.appendChild(head);
-  for (const d of SITE_DOMAINS) {
+  for (const d of domains) {
     const cur = sites[d] || {};
     const row = document.createElement('div');
     row.className = 'site-row';
@@ -182,15 +255,56 @@ async function renderSites() {
       return sel;
     };
     const bubble = mk('site-bubble', [['', 'افتراضي'], ['on', 'تعمل'], ['off', 'متوقفة']], cur.panelAuto === true ? 'on' : cur.panelAuto === false ? 'off' : '');
+    const compat = mk('site-compat', [['', 'افتراضي'], ['on', 'مفعّل'], ['off', 'معطّل']], cur.compatMode === true ? 'on' : cur.compatMode === false ? 'off' : '');
     const fmt = mk('site-format', [['', 'افتراضي'], ['srt', 'SRT'], ['vtt', 'VTT'], ['txt', 'TXT'], ['txtt', 'TXT + وقت'], ['md', 'Markdown'], ['json', 'JSON'], ['csv', 'CSV'], ['ass', 'ASS']], cur.defaultFormat || '');
     const lang = mk('site-lang', [['', 'افتراضي'], ['ar', 'العربية'], ['en', 'English'], ['auto', 'تلقائي']], cur.langHint || '');
     bubble.addEventListener('change', () => save(d, { panelAuto: bubble.value === 'on' ? true : bubble.value === 'off' ? false : null }));
+    compat.addEventListener('change', () => save(d, { compatMode: compat.value === 'on' ? true : compat.value === 'off' ? false : null }));
     fmt.addEventListener('change', () => save(d, { defaultFormat: fmt.value }));
     lang.addEventListener('change', () => save(d, { langHint: lang.value }));
-    row.append(name, bubble, fmt, lang);
+    row.append(name, bubble, compat, fmt, lang);
     box.appendChild(row);
   }
 }
+
+async function renderSites() {
+  const box = $('#site-rows');
+  const builtinBox = $('#builtin-site-rows');
+  if (!box || !IS_EXT) return;
+  const stored = await chrome.storage.local.get([STORE.SETTINGS, STORE.USER_SITES]);
+  const sites = sanitizeSites((stored[STORE.SETTINGS] || {}).sites);
+  const uSites = sanitizeUserSites(stored[STORE.USER_SITES]);
+  const save = async (domain, patch) => {
+    const cur = await chrome.storage.local.get([STORE.SETTINGS]);
+    const all = sanitizeSites((cur[STORE.SETTINGS] || {}).sites);
+    const o = { ...(all[domain] || {}), ...patch };
+    for (const k of Object.keys(o)) if (o[k] === '' || o[k] == null) delete o[k];
+    if (Object.keys(o).length) all[domain] = o; else delete all[domain];
+    await saveSettings({ sites: all });
+  };
+  const builtinSet = new Set(SITE_DOMAINS);
+  const userAndCustomDomains = [...new Set([
+    ...uSites.map((u) => u.host),
+    ...Object.keys(sites).filter((d) => !builtinSet.has(d) || Object.keys(sites[d] || {}).length > 0),
+  ])];
+  buildSiteGrid(box, userAndCustomDomains, sites, save);
+  if (builtinBox) buildSiteGrid(builtinBox, SITE_DOMAINS, sites, save);
+}
+
+$('#site-add-btn')?.addEventListener('click', async () => {
+  const raw = ($('#site-add-host')?.value || '').trim();
+  const full = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
+  let host = '';
+  try { host = normalizeHost(new URL(full).hostname); } catch { host = ''; }
+  if (!isValidHost(host)) { toast('أدخل نطاقًا صحيحًا', 'err'); return; }
+  const cur = await chrome.storage.local.get([STORE.SETTINGS]);
+  const all = sanitizeSites((cur[STORE.SETTINGS] || {}).sites);
+  if (!all[host]) all[host] = { panelAuto: true };
+  await saveSettings({ sites: all });
+  $('#site-add-host').value = '';
+  renderSites();
+  toast('أُضيف ' + host + ' إلى جدول المواقع');
+});
 
 /* ============ مكتبة التفريغ والبحث ============ */
 function highlight(text, terms) {
@@ -262,6 +376,7 @@ $('#lib-clear').addEventListener('click', async () => {
 });
 
 loadSettings();
+renderUserSites();
 renderSites();
 refreshLibStat();
 renderPermissions();

@@ -54,12 +54,15 @@
   const realUA = navigator.userAgent || '';
   const isAndroid = /android/i.test(realUA);
   // CrOS يُبلّغ عن "Linux x86_64" في navigator.platform — يغطيه فرع Linux نفسه.
-  let compatOn = false;
-  try { compatOn = localStorage.getItem('subex_compat') === '1'; } catch { /* لا شيء */ }
+  let compatOn = window.__SUBEX_COMPAT__ === true;
+  try {
+    if (!compatOn) compatOn = localStorage.getItem('subex_compat') === '1';
+  } catch { /* لا شيء */ }
+  const isLinux = /linux/i.test(realPlatform) && !isAndroid;
   // وضع التوافق اختياري ومعطّل افتراضيًا (يُفعَّل من الإعدادات) لتشغيل محتواك المشترك به على Linux
-  const needsSpoof = compatOn && /linux/i.test(realPlatform) && !isAndroid;
-
-  if (needsSpoof) {
+  const applyCompatSpoof = () => {
+    if (!isLinux || window.__SUBEX_SPOOFED__) return;
+    window.__SUBEX_SPOOFED__ = true;
     // استبدال رمز المنصة فقط؛ الإصدار الفعلي لـ Chrome يبقى كما هو.
     const winUA = realUA.replace(/\([^)]*\)/, '(Windows NT 10.0; Win64; x64)');
     const NAV_PROTO = Object.getPrototypeOf(navigator);
@@ -121,7 +124,9 @@
     };
     if (window.WebGLRenderingContext) wrapGetParam(window.WebGLRenderingContext.prototype);
     if (window.WebGL2RenderingContext) wrapGetParam(window.WebGL2RenderingContext.prototype);
-  }
+  };
+  window.__SUBEX_APPLY_COMPAT__ = applyCompatSpoof;
+  if (compatOn && isLinux) applyCompatSpoof();
 
   /* ================================================================
    * 2) شبكة التقاط خفيفة (fetch + XHR)
@@ -148,6 +153,9 @@
       .catch(() => post({ kind: 'fetch', url, status, ct }));
   };
 
+  const CT_EXTLESS_RE = /(mpegurl|dash\+xml|text\/vtt|x-subtitle|subrip|^video\/|^audio\/)/i;
+  const XHR_HINT_RE = /(subtitle|caption|timedtext|manifest|playlist|m3u8|mpd|\.vtt|\.srt)/i;
+
   if (typeof window.fetch === 'function') {
     const origFetch = window.fetch.bind(window);
     window.fetch = async function subexFetch(input, init) {
@@ -159,13 +167,17 @@
       }
       const res = await origFetch(input, init);
       try {
-        if (shimEnabled && okUrl(url)) {
+        if (shimEnabled && url && !SENSITIVE_RE.test(url)) {
           const ct = res.headers ? res.headers.get('content-type') || '' : '';
-          const textual = BODY_RE.test(url) || CT_BODY_RE.test(ct);
-          if (textual) {
-            reportBody(url, res.status, ct, res.clone().text());
-          } else if (CT_MEDIA_RE.test(ct) || MEDIA_RE.test(url)) {
-            post({ kind: 'fetch', url, status: res.status, ct });
+          const urlOk = okUrl(url);
+          const ctExtless = !urlOk && CT_EXTLESS_RE.test(ct);
+          if (urlOk || ctExtless) {
+            const textual = BODY_RE.test(url) || /(mpegurl|dash\+xml|text\/vtt|x-subtitle|subrip)/i.test(ct) || (urlOk && CT_BODY_RE.test(ct));
+            if (textual) {
+              reportBody(url, res.status, ct, res.clone().text());
+            } else if (CT_MEDIA_RE.test(ct) || MEDIA_RE.test(url) || ctExtless) {
+              post({ kind: 'fetch', url, status: res.status, ct });
+            }
           }
         }
       } catch {
@@ -185,13 +197,14 @@
     };
     XO.prototype.send = function subexSend(...args) {
       const info = this.__subex;
-      if (shimEnabled && info && okUrl(info.url)) {
+      if (shimEnabled && info && info.url && !SENSITIVE_RE.test(info.url) && (okUrl(info.url) || XHR_HINT_RE.test(info.url))) {
         this.addEventListener(
           'loadend',
           () => {
             try {
               const ct = this.getResponseHeader('content-type') || '';
-              const textual = BODY_RE.test(info.url) || CT_BODY_RE.test(ct);
+              if (!okUrl(info.url) && !CT_EXTLESS_RE.test(ct)) return;
+              const textual = BODY_RE.test(info.url) || /(mpegurl|dash\+xml|text\/vtt|x-subtitle|subrip)/i.test(ct) || (okUrl(info.url) && CT_BODY_RE.test(ct));
               let body = null;
               if (textual && (this.responseType === '' || this.responseType === 'text')) {
                 const t = this.responseText;

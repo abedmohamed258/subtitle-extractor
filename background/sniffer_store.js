@@ -16,11 +16,58 @@ import { urlKind, isSensitiveUrl, isNoiseUrl, drmVendorOf, jsonLooksLikeCaptions
 const MAX_BODY_BYTES_PER_TAB = 4 * 1024 * 1024;
 
 const tabs = new Map();
+const persistTimers = new Map();
+const EMBED_HOST_RE = /(youtube|youtu\.be|vimeo|bunny|mediadelivery|vdocipher|wistia|dailymotion|loom|jwplayer|cloudflarestream|mux)/i;
+
+function hasSessionStorage() {
+  return typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session;
+}
+
+function schedulePersist(tabId) {
+  if (!hasSessionStorage() || typeof tabId !== 'number') return;
+  if (persistTimers.has(tabId)) return;
+  const timer = setTimeout(() => {
+    persistTimers.delete(tabId);
+    const t = tabs.get(tabId);
+    if (!t) return;
+    try {
+      const snap = {
+        context: t.context,
+        net: [...t.net.values()].slice(-40).map((e) => ({ ...e, hasBody: false })),
+        domVideos: (t.domVideos || []).slice(0, 12),
+        domIframes: (t.domIframes || []).slice(0, 20),
+        domYtIds: (t.domYtIds || []).slice(0, 10),
+        eme: (t.eme || []).slice(0, 6),
+      };
+      chrome.storage.session.set({ ['store:' + tabId]: snap }, () => void chrome.runtime?.lastError);
+    } catch { /* اختياري */ }
+  }, 600);
+  persistTimers.set(tabId, timer);
+}
+
+export async function hydrateTab(tabId) {
+  if (tabs.has(tabId) || !hasSessionStorage()) return;
+  try {
+    const key = 'store:' + tabId;
+    const res = await chrome.storage.session.get(key);
+    const snap = res && res[key];
+    if (!snap || tabs.has(tabId)) return;
+    const t = touch(tabId);
+    t.context = snap.context || null;
+    t.domVideos = Array.isArray(snap.domVideos) ? snap.domVideos : [];
+    t.domIframes = Array.isArray(snap.domIframes) ? snap.domIframes : [];
+    t.domYtIds = Array.isArray(snap.domYtIds) ? snap.domYtIds : [];
+    t.eme = Array.isArray(snap.eme) ? snap.eme : [];
+    for (const e of snap.net || []) {
+      if (e && e.id && e.url) t.net.set(e.id, e);
+    }
+  } catch { /* اختياري */ }
+}
 
 function touch(tabId) {
   let t = tabs.get(tabId);
   if (!t) {
-    t = { context: null, net: new Map(), bodies: new Map(), bodyBytes: 0, dom: null, domVideos: [], eme: [], lastPush: 0 };
+    t = { context: null, net: new Map(), bodies: new Map(), bodyBytes: 0, dom: null, domVideos: [], domIframes: [], domYtIds: [], eme: [], lastPush: 0 };
     tabs.set(tabId, t);
   }
   return t;
@@ -41,9 +88,12 @@ export function setContext(tabId, ctx) {
     t.bodyBytes = 0;
     t.dom = null;
     t.domVideos = [];
+    t.domIframes = [];
+    t.domYtIds = [];
     t.eme = [];
   }
   t.context = ctx || null;
+  schedulePersist(tabId);
 }
 
 export function getContext(tabId) {
@@ -78,6 +128,17 @@ export function addNet(tabId, entries) {
   const base = t.context && t.context.url ? t.context.url : undefined;
   for (const e of entries || []) {
     if (!e || typeof e.url !== 'string' || !e.url) continue;
+    if (e.kind === 'yt-hint') {
+      const m = /(?:v=|\/embed\/|youtu\.be\/)([\w-]{11})/.exec(e.url);
+      if (m) {
+        t.domYtIds = t.domYtIds || [];
+        if (!t.domYtIds.includes(m[1]) && t.domYtIds.length < 10) {
+          t.domYtIds.push(m[1]);
+          changed = true;
+        }
+      }
+      continue;
+    }
     // الروابط النسبية (performance/resources) تُحوّل لروابط مطلقة: وإلا لا يمكن جلبها ولا تصفيتها
     let url = e.url;
     try {
@@ -119,6 +180,7 @@ export function addNet(tabId, entries) {
       i++;
     }
   }
+  if (changed) schedulePersist(tabId);
   return changed;
 }
 
@@ -168,20 +230,47 @@ export function setDom(tabId, report) {
   for (const vid of report.ytIds || []) {
     if (/^[\w-]{11}$/.test(vid) && !t.domYtIds.includes(vid) && t.domYtIds.length < 10) t.domYtIds.push(vid);
   }
+  schedulePersist(tabId);
   return true;
 }
 
 export function setEme(tabId, ks) {
   const t = touch(tabId);
-  if (typeof ks === 'string' && ks && !t.eme.includes(ks)) t.eme.push(ks);
+  if (typeof ks === 'string' && ks && !t.eme.includes(ks)) {
+    t.eme.push(ks);
+    schedulePersist(tabId);
+  }
 }
 
 export function getEme(tabId) {
   return (tabs.get(tabId)?.eme || []).slice();
 }
 
+export function hasRealPlayer(tabId) {
+  const t = tabs.get(tabId);
+  if (!t) return false;
+  if (t.eme.length > 0 || (t.domYtIds || []).length > 0) return true;
+  if ((t.domIframes || []).some((u) => EMBED_HOST_RE.test(u))) return true;
+  for (const e of t.net.values()) {
+    if (e.kind === 'hls' || e.kind === 'dash' || e.kind === 'subtitle' || e.kind === 'json') return true;
+  }
+  for (const v of t.domVideos || []) {
+    if (Array.isArray(v.tracks) && v.tracks.length > 0) return true;
+    if ((v.duration && v.duration >= 15) || (v.width && v.width >= 200)) return true;
+    if (v.src && (v.src.startsWith('blob:') || /\.(m3u8|mpd)(?:[?#]|$)/i.test(v.src))) return true;
+  }
+  return false;
+}
+
 export function pruneTab(tabId) {
   tabs.delete(tabId);
+  if (persistTimers.has(tabId)) {
+    clearTimeout(persistTimers.get(tabId));
+    persistTimers.delete(tabId);
+  }
+  if (hasSessionStorage()) {
+    try { chrome.storage.session.remove('store:' + tabId, () => void chrome.runtime?.lastError); } catch { /* اختياري */ }
+  }
 }
 
 const KIND_RANK = { subtitle: 0, json: 1, hls: 2, dash: 3, media: 4 };

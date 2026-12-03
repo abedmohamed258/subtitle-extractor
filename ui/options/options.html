@@ -10,8 +10,23 @@
   <main class="wrap">
     <header class="opt-header">
       <h1>الإعدادات</h1>
-      <span class="ver-tag" dir="ltr">SubExtract v<span id="app-ver">1.8.32</span></span>
+      <span class="ver-tag" dir="ltr">SubExtract v<span id="app-ver">2.0.0</span></span>
     </header>
+
+    <section class="card" id="user-sites-card">
+      <div class="card-title">منصاتي المفضلة والاختصارات السريعة</div>
+      <p class="small muted">أضف أي منصة تعليمية تشترك بها (مثل لطفي زهران، خالد صبري، محمد صلاح، وغيرها) لتفتحها بسرعة من النافذة وتضبط لها توافق Linux والفقاعة.</p>
+      <form id="us-form" class="row wrap" style="gap:8px;margin-bottom:10px">
+        <input id="us-name" class="select" type="text" placeholder="اسم المنصة (مثال: لطفي زهران)" maxlength="40" style="flex:1;min-width:140px" />
+        <input id="us-url" class="select" type="text" dir="ltr" placeholder="https://example.com" style="flex:1.2;min-width:160px" />
+        <label class="tiny" style="display:flex;align-items:center;gap:5px;cursor:pointer">
+          <input type="checkbox" id="us-compat" />
+          توافق Linux
+        </label>
+        <button type="submit" class="btn btn-primary btn-sm">إضافة</button>
+      </form>
+      <div id="us-list"></div>
+    </section>
 
     <section class="card">
       <div class="card-title">التفضيلات</div>
@@ -38,8 +53,8 @@
 
       <div class="opt-row">
         <div class="grow">
-          <b class="small">وضع التوافق مع Linux (اختياري)</b>
-          <div class="tiny muted">يُظهر نظام Windows للمنصات المدعومة فقط ليعمل تشغيل كورساتك المشترك بها على Linux. لا يتجاوز أي حماية ولا يفتح محتوى غير مشترك به. معطّل افتراضيًا؛ أعد تحميل الصفحة بعد التغيير.</div>
+          <b class="small">وضع التوافق مع Linux (للمواقع)</b>
+          <div class="tiny muted">يُظهر نظام Windows (ترويسات الطلب وواجهات المتصفح) للمواقع التي تحجب Linux. ملاحظة مهمة: مشغّلات DRM الصلبة مثل VdoCipher (خطأ 2105) تتحقق من النظام داخل وحدة Widevine نفسها ولا يمكن تجاوزها من أي إضافة.</div>
         </div>
         <label class="switch"><input type="checkbox" id="opt-compat" /><span class="track" aria-hidden="true"></span></label>
       </div>
@@ -82,14 +97,22 @@
     </section>
 
     <section class="card" id="sites-card">
-      <div class="card-title">إعدادات لكل موقع</div>
-      <p class="small muted">اترك الخيار على «افتراضي» ليتبع الإعدادات العامة أعلاه. تُطبّق على الفقاعة واللوحة والتنزيل داخل هذا الموقع فقط.</p>
+      <div class="card-title">إعدادات مخصّصة لكل موقع</div>
+      <p class="small muted">تظهر هنا منصاتك المضافة وأي نطاق تضبطه يدويًا. «افتراضي» يتبع الإعدادات العامة أعلاه.</p>
+      <div class="row wrap" style="gap:8px;margin-bottom:10px">
+        <input id="site-add-host" class="select" type="text" dir="ltr" placeholder="أضف نطاقًا لتخصيصه (مثال: myplatform.com)" style="flex:1;min-width:180px" />
+        <button type="button" class="btn btn-ghost btn-sm" id="site-add-btn">تخصيص الموقع</button>
+      </div>
       <div id="site-rows"></div>
+      <details style="margin-top:10px" id="builtin-sites-acc">
+        <summary class="tiny muted" style="cursor:pointer">عرض قوالب منصات إضافية جاهزة</summary>
+        <div id="builtin-site-rows" style="margin-top:8px"></div>
+      </details>
     </section>
 
     <section class="card" id="video-card">
       <div class="card-title">التحكم في الفيديو (السرعة والصوت)</div>
-      <p class="small muted">القيم هنا تُحفظ محليًا وتُطبَّق تلقائيًا على الفيديو في المنصات المدعومة. تركها فارغة = لا نغيّر شيئًا. رفع الصوت متوقف افتراضيًا ويحتاج نقرة داخل الفيديو، ولا يعمل مع الفيديو المحمي.</p>
+      <p class="small muted">القيم هنا تُحفظ محليًا وتُطبَّق تلقائيًا على الفيديو في أي موقع تزوره. تركها فارغة = لا نغيّر شيئًا. رفع الصوت متوقف افتراضيًا ويحتاج نقرة داخل الفيديو، ولا يعمل مع الفيديو المحمي.</p>
       <div class="opt-row"><div class="grow"><b class="small">السرعة العامة (0.25 إلى 4)</b></div><input id="vd-speed" class="select" type="number" min="0.25" max="4" step="0.01" placeholder="بدون" style="width:90px" /></div>
       <div class="opt-row"><div class="grow"><b class="small">رفع الصوت العام (100 إلى 300%)</b></div><input id="vd-boost" class="select" type="number" min="100" max="300" step="1" placeholder="متوقف" style="width:90px" /></div>
       <div class="small muted" style="margin:8px 0 4px">إعدادات محفوظة لمواقع محددة</div>
@@ -115,14 +138,13 @@
 
     <section class="card">
       <div class="card-title">الأذونات والخصوصية</div>
-      <p class="small muted">الامتداد لا يقرأ قيم ملفات تعريف الارتباط ولا يرسل أي بيانات إلى أي خادم. صلاحيات المضيف الإضافية تُمنح لكل نطاق CDN عند طلب تنزيل فيديو منه فقط، ويمكنك سحبها في أي وقت:</p>
+      <p class="small muted">الامتداد لا يقرأ قيم ملفات تعريف الارتباط ولا يرسل أي بيانات إلى أي خادم خارجي. الصلاحيات العامّة (`http/https`) تُستخدم فقط لالتقاط الترجمات وتشغيل التحكم بالمشغّل في أي منصة تعليمية تفتحها.</p>
       <div id="perm-list" class="perm-list"></div>
-      <div class="tiny faint" style="margin-top:6px">لا تظهر هنا صلاحيات المنصات الثماني الأساسية — ثابتة ولا تُمنح لغيرها.</div>
     </section>
 
     <section class="card">
       <div class="card-title">التشخيص والتطوير</div>
-      <p class="small muted">صدّر خريطة الشبكة الملتقطة (عناوين وأنواع فقط — بلا محتوى حساس) لتحسين ملفات تعريف المنصات. راجع دليل المحوّلات داخل المشروع.</p>
+      <p class="small muted">صدّر خريطة الشبكة الملتقطة (عناوين وأنواع فقط — بلا محتوى حساس) لتحسين دعم المشغّلات والمنصات.</p>
       <div class="row wrap" style="gap:8px">
         <button class="btn btn-ghost btn-sm" id="btn-export-diag">تصدير بيانات التشخيص (JSON)</button>
         <button class="btn btn-danger btn-sm" id="btn-clear-history">حذف سجل الاستخراج</button>
@@ -131,7 +153,7 @@
 
     <section class="card">
       <div class="card-title">حول</div>
-      <p class="small muted">يعمل هذا الامتداد حصريًا على المحتوى الذي اشتركت به في المنصات الثماني المدعومة. استخدامه للوصول إلى محتوى غير مصرح به غير ممكن ومرفوض تصميميًا. مسار التفريغ الصوتي يعتمد Google Colab مجانًا (T4) دون أي مفاتيح API.</p>
+      <p class="small muted">يعمل هذا الامتداد على أي منصة تعليمية أو مشغّل ويب على المحتوى المصرح لك بمشاهدته. استخدامه لتجاوز حماية DRM أو تنزيل محتوى محمي مرفوض وغير مدعوم تصميميًا. مسار التفريغ الصوتي يعتمد Google Colab مجانًا (T4) دون أي مفاتيح API.</p>
     </section>
   </main>
 

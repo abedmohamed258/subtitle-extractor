@@ -22,19 +22,20 @@ import { GRADE_LABEL } from '../../core/learndash.js';
 const $ = (s) => document.querySelector(s);
 
 const IS_EXT = typeof chrome !== 'undefined' && !!(chrome.runtime && chrome.runtime.id);
-const TAB_ID = Number(new URLSearchParams(location.search).get('tab') || 0) || null;
+let TAB_ID = Number(new URLSearchParams(location.search).get('tab') || 0) || null;
 
 function runExtract() {
   const btn = document.querySelector('.cand [data-act="extract"]');
   if (btn && !btn.disabled) btn.click();
 }
 
-const KIND_LABEL = { hls: 'بث HLS', dash: 'DASH', media: 'فيديو', subtitle: 'ترجمة', json: 'JSON', other: 'أخرى' };
+const KIND_LABEL = { hls: 'فيديو (جودات)', dash: 'بث فيديو', media: 'فيديو', subtitle: 'ترجمة', json: 'نص ترجمة', other: 'أخرى' };
 const LEVEL_LABEL = {
-  'dom-tracks': 'مسارات المشغّل المضمنة',
-  'sniffed-subs': 'ترجمات ملتقطة من الشبكة',
-  'hls-subs': 'مسارات ترجمة HLS',
-  'platform-api': 'نقاط نهاية المنصة',
+  'dom-tracks': 'ترجمة مدمجة في المشغّل',
+  'sniffed-subs': 'ترجمة الدرس التلقائية',
+  'hls-subs': 'ترجمة البث المتعدد',
+  'yt-watch': 'ترجمة فيديو YouTube',
+  'platform-api': 'ترجمة المنصة',
 };
 
 const state = {
@@ -124,6 +125,8 @@ async function copyText(text) {
 function applyTheme() {
   const mode = state.theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : state.theme;
   document.documentElement.dataset.theme = mode;
+  const btn = $('#btn-theme');
+  if (btn) btn.title = mode === 'dark' ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن';
 }
 
 // إعادة التطبيق لحظيًا عند تغيّر مظهر النظام واللوحة مفتوحة
@@ -132,9 +135,10 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
 });
 
 $('#btn-theme').addEventListener('click', async () => {
-  const order = ['auto', 'light', 'dark'];
-  state.theme = order[(order.indexOf(state.theme) + 1) % order.length];
+  const curMode = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  state.theme = curMode === 'dark' ? 'light' : 'dark';
   applyTheme();
+  toast(state.theme === 'dark' ? 'المظهر: داكن' : 'المظهر: فاتح');
   if (IS_EXT) {
     const { settings } = await chrome.storage.local.get(['settings']);
     chrome.storage.local.set({ settings: { ...(settings || {}), theme: state.theme } });
@@ -191,25 +195,25 @@ function renderStats() {
 function renderStatus(st) {
   if (!st || !st.context) {
     $('#page-title').textContent = 'غير متاح';
-    $('#platform-name').textContent = 'هذه الصفحة خارج المنصات المدعومة';
+    $('#platform-name').textContent = 'افتح صفحة ويب عادية (http/https)';
     $('#platform-dot').style.background = 'var(--danger)';
     return;
   }
   $('#page-title').textContent = st.context.title || st.context.url;
   window.__pcUrl = st.context.url || ''; window.__pcTitle = st.context.title || '';
   if (typeof pcRender === 'function') setTimeout(pcRender, 0);
+  let host = '';
+  try { host = new URL(st.context.url || '').hostname.replace(/^www\./, ''); } catch { host = ''; }
   if (st.platform) {
     $('#platform-name').textContent = st.platform.name;
     $('#platform-dot').style.background = st.platform.color;
-    $('#platform-note').textContent = st.platform.verified
-      ? 'ملف تعريف مُتحقق ميدانيًا'
-      : 'ملف تعريف عام (وضع الالتقاط الشبكي يعمل بغض النظر عنه)';
+    $('#platform-note').textContent = st.platform.custom ? 'منصة محفوظة في اختصاراتك — التحكم والاستخراج فعّالان' : 'يعمل تلقائيًا على هذا الموقع';
   } else if (st.onSupportedSite) {
-    $('#platform-name').textContent = 'YouTube / مشغّل مضمّن';
+    $('#platform-name').textContent = host || 'صفحة الويب الحالية';
     $('#platform-dot').style.background = 'var(--accent)';
-    $('#platform-note').textContent = 'استخراج مباشر لترجمات المشغّل';
+    $('#platform-note').textContent = 'يعمل تلقائيًا على أي مشغّل فيديو في هذه الصفحة';
   } else {
-    $('#platform-name').textContent = 'خارج المنصات المحددة';
+    $('#platform-name').textContent = 'صفحة متصفح داخلية';
     $('#platform-dot').style.background = 'var(--muted)';
     $('#platform-note').textContent = '';
   }
@@ -254,7 +258,7 @@ function renderCandidates() {
   if (drmBanner) {
     const v = state.candidates.find((c) => c.drmVendor);
     drmBanner.classList.toggle('hidden', !v);
-    if (v) drmBanner.textContent = 'هذا الفيديو يعمل بمشغّل محمي بـ DRM (' + (v.drmVendor === 'vdocipher' ? 'VdoCipher' : 'DRM') + '). لا توجد ترجمة منشورة يمكن استخراجها منه، والإضافة لا تتجاوز الحماية ولا تنزّل الفيديو. إن لم يعمل على جهازك (مثل لينكس) فهذا شرط من مزوّد الحماية: استخدم ويندوز أو ماك مع Chrome، أو اسأل دعم المنصة.';
+    if (v) drmBanner.textContent = 'هذا الفيديو يعمل بمشغّل محمي بـ DRM (' + (v.drmVendor === 'vdocipher' ? 'VdoCipher — قد يفرض خطأ 2105 على نظام Linux مباشرة من وحدة Widevine' : 'DRM') + '). لا توجد ترجمة منشورة يمكن استخراجها منه، والإضافة لا تتجاوز حماية DRM أو تنزّل الفيديو.';
   }
   if (!state.candidates.length) {
     list.innerHTML = '<div class="empty"><div class="big"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 14h5M7 10.5h3M15 10.5h2M15 14h2"/></svg></div><div>لم تُرصد ترجمة بعد</div><div class="tiny faint">شغّل الفيديو بضع ثوانٍ، وفعّل CC إن وُجد. إن بقيت فارغة فغالبًا لا توجد ترجمة منشورة.</div></div>';
@@ -290,13 +294,12 @@ function candBadges(c) {
     `<span class="badge-kind k-${escapeHtml(c.kind)}">${KIND_LABEL[c.kind] ? escapeHtml(KIND_LABEL[c.kind]) : escapeHtml(c.kind)}</span>`,
   ];
   if (c.drmSuspected) badges.push('<span class="chip chip-danger"><bdi>DRM</bdi></span>');
-  if (c.source === 'track') badges.push('<span class="chip">مسار مضمّن</span>');
+  if (c.source === 'track') badges.push('<span class="chip">ترجمة مدمجة</span>');
   if (c.source === 'embed') badges.push('<span class="chip"><bdi>YouTube</bdi></span>');
-  if (c.source === 'iframe') badges.push('<span class="chip">إطار مضمّن</span>');
-  if (c.source === 'dom') badges.push('<span class="chip"><bdi>DOM</bdi></span>');
+  if (c.source === 'iframe') badges.push('<span class="chip">مشغّل مدمج</span>');
   if (w && h) badges.push(`<span class="chip"><bdi dir="ltr">${w}×${h}</bdi></span>`);
   if (c.meta && c.meta.lang) badges.push(`<span class="chip"><bdi>${escapeHtml(c.meta.lang)}</bdi></span>`);
-  if (c.hasBody) badges.push('<span class="chip chip-ok">مضمّن</span>');
+  if (c.hasBody) badges.push('<span class="chip chip-ok">جاهز</span>');
   return badges;
 }
 
@@ -825,20 +828,20 @@ $('#batch-controls').addEventListener('click', (e) => {
 function loadDemo() {
   state.theme = 'auto';
   applyTheme();
-  $('#page-title').textContent = 'الدرس 3: أساسيات المحادثة المصرية';
-  $('#platform-name').textContent = 'Ibn Al-Azhar — ابن الأزهر';
+  $('#page-title').textContent = 'الدرس 3: أساسيات المحادثة';
+  $('#platform-name').textContent = 'منصة تعليمية (معاينة)';
   $('#platform-dot').style.background = '#0e7490';
   state.candidates = [
-    { id: 'd1', url: 'https://cdn.ibnalazhar.com/lessons/03/master.m3u8', kind: 'hls', source: 'net', hasBody: true, meta: { width: 1920, height: 1080 } },
-    { id: 'd2', url: 'https://cdn.ibnalazhar.com/lessons/03/sub-ar.vtt', kind: 'subtitle', source: 'net', hasBody: true },
-    { id: 'd3', url: 'https://cdn.ibnalazhar.com/lessons/03/video-720p.mp4', kind: 'media', source: 'dom', meta: { width: 1280, height: 720 } },
+    { id: 'd1', url: 'https://cdn.example.com/lessons/03/master.m3u8', kind: 'hls', source: 'net', hasBody: true, meta: { width: 1920, height: 1080 } },
+    { id: 'd2', url: 'https://cdn.example.com/lessons/03/sub-ar.vtt', kind: 'subtitle', source: 'net', hasBody: true },
+    { id: 'd3', url: 'https://cdn.example.com/lessons/03/video-720p.mp4', kind: 'media', source: 'dom', meta: { width: 1280, height: 720 } },
   ];
   state.status = { eme: [] };
   state.job = {
     id: 'demo',
     status: 'done',
     source: 'hls-subs',
-    title: 'الدرس 3: أساسيات المحادثة المصرية',
+    title: 'الدرس 3: أساسيات المحادثة',
     trace: [
       { id: 'dom-tracks', ok: false },
       { id: 'sniffed-subs', ok: false },
@@ -848,20 +851,6 @@ function loadDemo() {
   };
   state.trackIndex = 0;
   state.handoff = null;
-  state.batch.courses = [
-    { id: 34935, title: '3 ثانوي – شهر 8', grade: 'sec3' },
-    { id: 35470, title: '3 ثانوي – شهر 9', grade: 'sec3' },
-    { id: 35687, title: '3 ثانوي – شهر 10', grade: 'sec3' },
-    { id: 35878, title: '3 ثانوي – شهر 11', grade: 'sec3' },
-  ];
-  state.batch.grades = ['sec3', 'sec2', 'sec1'];
-  state.batch.loaded = true;
-  $('#batch-card').classList.remove('hidden');
-  $('#batch-controls').classList.remove('hidden');
-  $('#batch-verified').classList.remove('hidden');
-  $('#batch-hint').textContent = 'بيانات تجريبية للمعاينة: دورات تالتة ثانوي الحقيقية على منصة محمد عاطف.';
-  renderGradePills();
-  renderCourseList();
   renderCandidates();
   renderJob();
   renderHistory([]);
@@ -872,6 +861,10 @@ async function init() {
   if (!IS_EXT) {
     loadDemo();
     return;
+  }
+  if (TAB_ID == null) {
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+    if (tabs[0] && typeof tabs[0].id === 'number') TAB_ID = tabs[0].id;
   }
   const { settings } = await chrome.storage.local.get(['settings']).catch(() => ({ settings: null }));
   state.theme = settings?.theme || 'auto';
@@ -924,18 +917,26 @@ $('#btn-probe-copy').addEventListener('click', async () => {
 
 
 /* ============ التحكم بالفيديو ============ */
-const PC_SPEEDS = [0.75, 1, 1.25, 1.5, 2, 3];
+const PC_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const PC_BOOSTS = [[1, 'إيقاف'], [1.5, '150%'], [2, '200%'], [3, '300%']];
 const r2 = (x) => Math.round(Number(x) * 100) / 100;
+const normPcHost = (h) => String(h || '').toLowerCase().trim().replace(/^www\./, '');
 const pc = { prefs: {}, scope: 'site', host: '', frames: {}, inited: false };
 
 function pcHost() {
-  try { return new URL(window.__pcUrl || '').hostname; } catch { return ''; }
+  try { return normPcHost(new URL(window.__pcUrl || '').hostname); } catch { return ''; }
+}
+function pcSiteMatch(sites, host) {
+  if (!sites || !host) return {};
+  if (sites[host]) return sites[host];
+  if (sites['www.' + host]) return sites['www.' + host];
+  const k = Object.keys(sites).find((d) => { const nd = normPcHost(d); return nd && (host === nd || host.endsWith('.' + nd)); });
+  return k ? sites[k] : {};
 }
 function pcEffective() {
   const host = pc.host || pcHost();
   const g = (pc.prefs && pc.prefs.global) || {};
-  const sv = (pc.prefs && pc.prefs.sites && pc.prefs.sites[host]) || {};
+  const sv = pcSiteMatch(pc.prefs && pc.prefs.sites, host);
   return { speed: sv.speed ?? g.speed ?? null, boost: sv.boost ?? g.boost ?? null, quality: sv.quality ?? g.quality ?? null };
 }
 function pcBest() {
@@ -951,6 +952,7 @@ async function pcSave(key, value) {
   else { if (!host) return; p.sites[host] = { ...(p.sites[host] || {}), [key]: value }; }
   pc.prefs = p;
   await chrome.storage.local.set({ playerPrefs: p });
+  swSend({ type: 'pc-apply' }).catch(() => {});
   pcRender();
 }
 function pcSeg(el, items, current, onPick, disabled) {
@@ -1052,7 +1054,7 @@ async function pcInit() {
   $('#pc-reset').addEventListener('click', async () => {
     const p = pc.prefs || {}; const host = pc.host || pcHost();
     if (pc.scope === 'global') delete p.global; else if (p.sites) delete p.sites[host];
-    await chrome.storage.local.set({ playerPrefs: p }); pc.prefs = p; toast('أُعيد الضبط. أعد تحميل الصفحة لإرجاع السرعة الأصلية.'); pcRender();
+    await chrome.storage.local.set({ playerPrefs: p }); pc.prefs = p; swSend({ type: 'pc-apply' }).catch(() => {}); toast('أُعيد الضبط.'); pcRender();
   });
 }
 

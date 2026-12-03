@@ -458,29 +458,29 @@ test('MV3 وصلاحيات دنيا', () => {
   eq(manifest.permissions.length, 4, 'أربع صلاحيات فقط (scripting لقراءة لوحة النص في تبويب خلفي)');
 });
 
-test('host_permissions تطابق أنماط المنصات الثماني والمشغلات المعلنة تمامًا', () => {
-  const YT = ['*://www.youtube.com/embed/*', '*://www.youtube.com/watch*', '*://www.youtube-nocookie.com/embed/*', '*://player.vimeo.com/*', '*://iframe.mediadelivery.net/*', '*://player.mediadelivery.net/*', '*://www.youtube.com/playlist*', '*://www.youtube.com/api/timedtext*'];
-  eq(JSON.stringify(manifest.host_permissions), JSON.stringify([...MATCH_PATTERNS, ...YT]));
+test('host_permissions تدعم المواقع العامة http/https', () => {
+  eq(JSON.stringify(manifest.host_permissions), JSON.stringify(['http://*/*', 'https://*/*']));
 });
 
-test('content_scripts: نمطان مطابقان + MAIN + document_start + all_frames', () => {
-  eq(manifest.content_scripts.length, 7); // + player_main (محوّلات الجودة)
+test('content_scripts: دعم عام http/https + YouTube embed/watch + MAIN + document_start + all_frames', () => {
+  eq(manifest.content_scripts.length, 6);
   const ytm = manifest.content_scripts.filter((c) => c.matches.every((m) => m.includes('youtube')));
-  eq(ytm.length, 2);
-  ok(ytm.every((c) => c.matches.every((m) => (m.endsWith('/embed/*') || m.endsWith('/watch*') || m.endsWith('/playlist*')))), 'YouTube: embed و watch فقط');
+  eq(ytm.length, 3);
+  ok(ytm.every((c) => c.matches.every((m) => (m.endsWith('/embed/*') || m.endsWith('/watch*') || m.endsWith('/playlist*')))), 'YouTube: embed و watch و playlist فقط');
   const [mainW, isolated] = manifest.content_scripts;
   eq(mainW.world, 'MAIN');
   eq(mainW.run_at, 'document_start');
   eq(mainW.all_frames, true);
   eq(isolated.run_at, 'document_start');
-  eq(JSON.stringify(mainW.matches), JSON.stringify(MATCH_PATTERNS));
-  eq(JSON.stringify(isolated.matches), JSON.stringify(MATCH_PATTERNS));
+  eq(JSON.stringify(mainW.matches), JSON.stringify(['http://*/*', 'https://*/*']));
+  eq(JSON.stringify(isolated.matches), JSON.stringify(['http://*/*', 'https://*/*']));
 });
 
 test('الملفات المُشار إليها موجودة فعلاً', () => {
   const files = [
     manifest.background.service_worker,
     ...manifest.content_scripts.flatMap((cs) => cs.js),
+    'content/compat_force.js',
     manifest.action.default_popup,
     manifest.options_page,
     ...Object.values(manifest.icons),
@@ -494,18 +494,9 @@ test('الملفات المُشار إليها موجودة فعلاً', () => {
   for (const f of files) ok(existsSync(path.join(ROOT, f)), 'ملف مفقود: ' + f);
 });
 
-const WAR_EMBED_MATCHES = new Set([
-  '*://www.youtube.com/*',
-  '*://www.youtube-nocookie.com/*',
-  '*://player.vimeo.com/*',
-  '*://iframe.mediadelivery.net/*',
-  '*://player.mediadelivery.net/*',
-]);
-test('web_accessible_resources محصورة بأنماط المنصات والمشغلات (لا <all_urls>)', () => {
+test('web_accessible_resources تسمح بحقن اللوحة في صفحات الويب العامة (http/https)', () => {
   for (const war of manifest.web_accessible_resources) {
-    for (const m of war.matches) {
-      ok(MATCH_PATTERNS.includes(m) || PLATFORM_DOMAINS.some((d) => m.includes(d)) || WAR_EMBED_MATCHES.has(m), 'نمط WAR متسع: ' + m);
-    }
+    eq(JSON.stringify(war.matches), JSON.stringify(['http://*/*', 'https://*/*']));
   }
 });
 
@@ -784,16 +775,30 @@ test('رسائل الأخطاء بالعربية', () => {
   ok(/تعذّر الوصول/.test(ibn.arabicError(new Error('No tab with id: 5'))));
   ok(/^خطأ غير متوقع/.test(ibn.arabicError(new Error('boom'))));
 });
-test('إعدادات لكل موقع: تنظيف + دمج + مطابقة النطاق', () => {
+test('إعدادات لكل موقع + منصات المستخدم: تنظيف + دمج + مطابقة أي نطاق صالح', () => {
   eq(sset.siteKeyForHost('www.youtube.com'), 'youtube.com');
   eq(sset.siteKeyForHost('a.mrmohamedatef.com'), 'mrmohamedatef.com');
-  eq(sset.siteKeyForHost('evil-mrmohamedatef.com'), null);
-  const clean = sset.sanitizeSites({ 'youtube.com': { panelAuto: false, defaultFormat: 'md', langHint: 'zz', evil: 1 }, 'bad.com': { panelAuto: false } });
-  eq(JSON.stringify(clean), JSON.stringify({ 'youtube.com': { panelAuto: false, defaultFormat: 'md' } }));
-  const eff = sset.effectiveSettings({ panelAuto: true, defaultFormat: 'srt', langHint: 'ar', sites: clean }, 'www.youtube.com');
-  if (eff.panelAuto !== false || eff.defaultFormat !== 'md' || eff.langHint !== 'ar' || 'sites' in eff) throw new Error(JSON.stringify(eff));
+  eq(sset.siteKeyForHost('www.lotfyzahran.com'), 'lotfyzahran.com');
+  eq(sset.siteKeyForHost('not a host'), null);
+  const clean = sset.sanitizeSites({
+    'youtube.com': { panelAuto: false, defaultFormat: 'md', langHint: 'zz', evil: 1 },
+    'www.khaledsabry.com': { compatMode: true, panelAuto: true },
+    bad: { panelAuto: false },
+  });
+  eq(JSON.stringify(clean), JSON.stringify({ 'youtube.com': { panelAuto: false, defaultFormat: 'md' }, 'khaledsabry.com': { panelAuto: true, compatMode: true } }));
+  const eff = sset.effectiveSettings({ panelAuto: true, defaultFormat: 'srt', langHint: 'ar', compatMode: false, sites: clean }, 'www.khaledsabry.com');
+  if (eff.compatMode !== true || eff.defaultFormat !== 'srt' || 'sites' in eff) throw new Error(JSON.stringify(eff));
   const other = sset.effectiveSettings({ defaultFormat: 'srt', sites: clean }, 'ibnalazhar.com');
   eq(other.defaultFormat, 'srt');
+
+  const uSites = sset.sanitizeUserSites([
+    { name: 'لطفي زهران', url: 'lotfyzahran.com', compatMode: true },
+    { name: 'مكرر', url: 'https://www.lotfyzahran.com/lessons' },
+    { name: 'خبيث', url: 'javascript:alert(1)' },
+  ]);
+  eq(uSites.length, 1);
+  eq(uSites[0].host, 'lotfyzahran.com');
+  eq(uSites[0].compatMode, true);
 });
 
 test('parseJsonSubtitles: json3 و كائن cues ومصفوفة بأوقات ونصوص', () => {
@@ -821,16 +826,15 @@ test('parseJsonSubtitles: json3 و كائن cues ومصفوفة بأوقات و�
   eq(fmt.parseJsonSubtitles('{"api":"https://x"}').length, 0);
 });
 
-test('isSupportedPageUrl: المنصات ومشغلات الفيديو المعلنة فقط', () => {
+test('isSupportedPageUrl: أي صفحة http/https صالحة ويرفض صفحات النظام والروابط الفاسدة', () => {
   ok(isSupportedPageUrl('https://faresaamer.com/my-courses/1'));
-  ok(isSupportedPageUrl('https://sub.ibnalazhar.com/lesson'));
+  ok(isSupportedPageUrl('https://lotfyzahran.com/lesson/5'));
+  ok(isSupportedPageUrl('https://khaledsabry.com/course/2'));
   ok(isSupportedPageUrl('https://www.youtube.com/watch?v=AAAAAAAAAAA'));
-  ok(isSupportedPageUrl('https://www.youtube.com/playlist?list=PL1234567890'));
-  ok(isSupportedPageUrl('https://www.youtube-nocookie.com/embed/AAAAAAAAAAA'));
   ok(isSupportedPageUrl('https://player.vimeo.com/video/123456'));
-  ok(isSupportedPageUrl('https://iframe.mediadelivery.net/embed/1/2'));
-  ok(!isSupportedPageUrl('https://www.youtube.com/'));
-  ok(!isSupportedPageUrl('https://evil-faresaamer.com/'));
+  ok(!isSupportedPageUrl('chrome://extensions'));
+  ok(!isSupportedPageUrl('chrome-extension://abcdef/ui/popup/popup.html'));
+  ok(!isSupportedPageUrl('javascript:void(0)'));
   ok(!isSupportedPageUrl('not-a-url'));
 });
 
@@ -918,6 +922,20 @@ test('Bunny thumbnails.vtt و#xywh= وأسماء الجوهري/عاطف وVdoCi
   ok(cands.some((c) => c.drmVendor === 'vdocipher' && c.drmSuspected), 'يرصد VdoCipher داخل iframe');
   ok(cands.some((c) => c.source === 'embed' && c.url.includes('4prkVnSrWUc')), 'يرصد YouTube DOM/link');
   store.pruneTab(101);
+});
+
+test('yt-hint و hasRealPlayer في sniffer_store', () => {
+  store.setContext(102, { url: 'https://lotfyzahran.example/lesson/1', isTop: true });
+  eq(store.hasRealPlayer(102), false);
+  store.addNet(102, [{ kind: 'yt-hint', url: 'https://www.youtube.com/watch?v=7CmVys2VE7k', ct: 'text/html' }]);
+  eq(store.hasRealPlayer(102), true);
+  ok(store.getCandidates(102).some((c) => c.source === 'embed' && c.url.includes('7CmVys2VE7k')));
+
+  store.setContext(103, { url: 'https://shop.example/', isTop: true });
+  store.setDom(103, { url: 'https://shop.example/', isTop: true, videos: [{ src: 'https://shop.example/bg.mp4', duration: 4, width: 120, tracks: [] }], iframes: [] });
+  eq(store.hasRealPlayer(103), false, 'فيديو خلفية قصير بلا ترجمة لا يفتح فقاعة تلقائيًا');
+  store.pruneTab(102);
+  store.pruneTab(103);
 });
 
 /* ================================================================

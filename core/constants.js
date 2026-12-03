@@ -73,6 +73,7 @@ export const LIMITS = {
 /** مفاتيح التخزين. */
 export const STORE = {
   SETTINGS: 'settings',
+  USER_SITES: 'userSites',
   HISTORY: 'history',
   PANEL_DISMISSED: 'panelDismissed',
 };
@@ -92,7 +93,7 @@ export const PLATFORM_MATCH_RE = new RegExp(
   'i'
 );
 
-/** هل عنوان الصفحة مدعوم من الإضافة (إحدى المنصات الثماني أو مشغّلات YouTube/Vimeo/Bunny المعلنة)؟ */
+/** هل عنوان الصفحة صفحة ويب صالحة يمكن للإضافة العمل عليها (أي منصة http/https)؟ */
 export function isSupportedPageUrl(url) {
   let u;
   try {
@@ -100,13 +101,5 @@ export function isSupportedPageUrl(url) {
   } catch {
     return false;
   }
-  const host = u.hostname.toLowerCase();
-  if (PLATFORM_MATCH_RE.test(host)) return true;
-  if (/^(?:www\.)?youtube\.com$/i.test(host)) {
-    return /^\/(?:watch|playlist|embed\/)/.test(u.pathname);
-  }
-  if (/^(?:www\.)?youtube-nocookie\.com$/i.test(host)) {
-    return u.pathname.startsWith('/embed/');
-  }
-  return /^(?:player\.vimeo\.com|(?:iframe|player)\.mediadelivery\.net)$/i.test(host);
+  return u.protocol === 'http:' || u.protocol === 'https:';
 }

@@ -6,22 +6,27 @@ A Chrome (MV3) extension that extracts **captions and transcripts from courses y
 
 امتداد كروم لاستخراج ترجمات ونصوص الكورسات **المشترك بها فقط** للمذاكرة الشخصية: بحث، تلخيص، أو لصقها في محادثة AI. الصيغ: SRT / VTT / TXT / Markdown. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 1.8.32
+## Current version: 2.0.0
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
 
 **What it does now**
-- Single lesson: floating bubble, side panel, formats SRT / VTT / TXT / Markdown, copy for AI.
-- YouTube: transcripts through the player's own timedtext XHR/fetch capture (`json3`/`vtt`) and transcript-panel fallback, playlists, embeds inside course pages (`youtube.com/embed/?enablejsapi=1` included), Arabic picked automatically on multi-track videos when possible.
-- Multi-platform course & player support: Ibn Al-Azhar & Ahmed El-Gohary (`youtube.com/watch` links, embeds, nested course sections, VdoCipher DRM notice), Mohamed Atef (LearnDash `"Continue Study"` enrolled courses + pre-play `data-video-id`), Fares Amer (dynamic `enablejsapi` YouTube player), and Roshdy Lab (`player.mediadelivery.net` Bunny Stream Shadow DOM speed/audio boost/quality controls + sprite `thumbnails.vtt` filtering).
-- Library: every extraction is saved locally; Arabic search ignoring diacritics, with jump-to-time links. Per-site settings. Resume after stop. Settings and library survive browser restarts and upgrades.
+- **Universal Platform Support**: Works out of the box across **any** educational platform or video player on `http`/`https` (e.g., Lotfy Zahran, Khaled Sabry, Mohamed Salah, LearnDash, WordPress, custom portals, YouTube, Vimeo, Bunny Stream) — no hardcoded domain whitelist limits.
+- **My Platforms & Shortcuts**: Pin the current site in 1 click from the popup or manage custom platform shortcuts + per-site Linux Compatibility and Auto-bubble toggles in Options.
+- **Single-click Dark/Light Theme & Quick Dismiss (`×`)**: Fixed 2-click theme cycling in both Popup and Panel; added instant `×` close/dismiss buttons to Popup header, Floating Bubble, and Panel header.
+- **Reliable Controls & Already-Open Tabs**: MV3 Service Worker auto-injects tabs opened prior to reload/wake (`OPEN_PANEL` / `subex-ping`), caches tab capture state in `chrome.storage.session`, strips `www.` mismatches in `player_controls.js`/`panel.js`, pushes live `pc-apply` changes, and controls speed/quality on YouTube, Plyr, Video.js, Bunny Shadow DOM, hls.js, dash.js, Shaka, JW Player, and HTML5 `<video>`.
+- **Linux Compatibility Mode & DRM Honesty**: Zero-lag `document_start` script (`compat_force.js`) + per-site/global DNR Windows UA headers for custom/added domains; clearly explains VdoCipher DRM Error `2105` (*Linux not supported* inside Widevine CDM, which is not bypassed).
+- **Single & Batch Subtitles + Library**: SRT, VTT, TXT, Markdown (chunked AI copy), local Arabic search with click-to-seek, Whisper Colab notebooks.
 
-**Verified (real Chrome, scripted)**: video controls on mock pages (speed, boost graph, YouTube quality bridge against a stand-in player API), page-structure probe, batch flows, stop/resume, error paths, persistence, in-place upgrade from 1.8.3, export formats on 71 real transcripts, UI screenshots. The Ibn Al-Azhar lesson discovery was also run unchanged on the real site.
-**Not verified without the real sites**: the extension itself on real youtube.com / course pages (tests use local mock servers shaped like them), the real YouTube language menu, 100-lesson runs.
+Tests: `node tests/run_tests.mjs` (unit), `python3 tests/validate_nb.py` (Colab notebooks), and `node tests/yt_embed_sim.mjs`.
 
-More: auto-retry on transient failures in batches, ETA and retry count in the progress chip, library export as one .md or a ZIP (one file per lesson, optional numbered names, duplicates merged), chunked copy for AI chat. Web version plan: [`docs/WEB_PLAN.md`](docs/WEB_PLAN.md).
+## v2.0.0
 
-Tests: `node tests/run_tests.mjs` (unit) and the real-Chrome scripts in `tests/live/` (need puppeteer-core and Chrome).
+- Removed hardcoded platform restrictions (`http://*/*` + `https://*/*` support); added user-managed `userSites` shortcuts and per-site settings (`compatMode`, `panelAuto`, `defaultFormat`, `langHint`) in Popup and Options.
+- Fixed Light/Dark single-click toggling and added quick `×` dismiss buttons on Popup header and Floating Bubble.
+- Eliminated `"غير مدعوم"` and blank open-panel failures via `chrome.storage.session` hydration, `ensureContentInjected` SW fallback, `yt-hint` early embed detection (`youtube.com/embed/?autoplay=0`), and extensionless caption/manifest capture in `main_world.js`.
+- Improved video player controls (`www.` normalization, immediate `pc-apply`, YouTube `setPlaybackRate` + ABR reset, ancestor DOM `.plyr`/`.video-js`/Shadow DOM discovery) and simplified user-facing Arabic copy (hiding technical debug noise).
+- Added dynamic `compat_force.js` `MAIN` `document_start` registration alongside DNR header rules for Linux Compatibility Mode (while transparently documenting VdoCipher Error `2105` Widevine hardware constraint).
 
 ## v1.8.32
 
