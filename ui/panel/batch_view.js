@@ -158,7 +158,12 @@ export function initBatchView() {
   });
 
   $('#btn-ytb-start')?.addEventListener('click', async () => {
-    const url = $('#ytb-url').value.trim();
+    const inp = $('#ytb-url');
+    let url = (inp?.value || '').trim();
+    if (!url && state.pageUrl && /^https?:\/\//.test(state.pageUrl)) {
+      url = state.pageUrl;
+      if (inp) inp.value = url;
+    }
     if (!url) return toast('ألصق رابط القائمة', 'err');
     const more = $('#more-tools');
     if (more) more.open = true;

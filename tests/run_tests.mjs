@@ -1187,6 +1187,11 @@ test('runHlsSubs: يفحص أول مقطع بلا امتداد فقط ويخرج
   }
 });
 
+test('ibnCollectLessonsInPage: ينتظر hydration ويفتح الأقسام المطوية العامة', async () => {
+  const fnSrc = ibn.ibnCollectLessonsInPage.toString();
+  ok(fnSrc.includes('aria-expanded="false"') && fnSrc.includes("inShell") && fnSrc.includes('document.querySelector'), 'دعم hydration وتوسيع الأقسام خارج الشريط العلوي');
+});
+
 /* ================================================================
  * النتيجة النهائية (تُطبع بعد جميع الاختبارات)
  * ================================================================ */

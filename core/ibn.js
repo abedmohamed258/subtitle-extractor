@@ -29,45 +29,56 @@ export function classifyIbnPlayer(src) {
   return { kind: 'other' };
 }
 
-/** يُحقن في صفحة الكورس (عالم MAIN): يفتح كل الأقسام ويجمع الدروس. يعيد {title, lessons:[{url,title}]}. بلا شبكة إضافية سوى تفاعل الصفحة نفسها. */
+/** يُحقن في صفحة الكورس (عالم MAIN): ينتظر ترطيب الصفحة ويفتح كل الأقسام ويجمع الدروس. يعيد {title, lessons:[{url,title}]}. */
 export async function ibnCollectLessonsInPage() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const all = new Map();
   const clicked = new Set();
   const norm = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  const inShell = (el) => Boolean(el && el.closest && el.closest('header, nav, footer'));
+
+  // انتظار تحميل محتوى React/Next.js SPA بعد اكتمال التحميل المبدئي
+  for (let w = 0; w < 14; w++) {
+    if (document.querySelector('a[href*="/video/"], button[aria-expanded="false"], button[aria-expanded="true"]')) break;
+    await sleep(500);
+  }
+
   const grab = () => document.querySelectorAll('a[href*="/video/"]').forEach((a) => {
     try {
       const u = new URL(a.href, location.href);
       if (u.protocol !== 'https:' || u.origin !== location.origin) return;
       if (all.has(u.href)) return;
       const btn = a.closest('button');
-      const raw = norm((btn ? btn.innerText : a.parentElement?.innerText) || a.innerText).replace(/\s*(?:مشاهدة|عرض)\s*$/, '');
+      const raw = norm((btn ? btn.innerText : a.parentElement?.innerText) || a.innerText).replace(/\s*(?:مشاهدة|عرض|انت هنا)\s*$/, '');
       all.set(u.href, raw || 'درس');
     } catch { /* رابط غير صالح */ }
   });
+  grab();
+
   for (let i = 0; i < 140; i++) {
     const btns = [...document.querySelectorAll('button')];
-    // 1) أزرار الأقسام مثل (13/115) أو أزرار الشرح/المذاكرة/حل المطوية (بلا "عرض المزيد/أقل" ولا الكتاب)
-    let btn = btns.find((b) => /\(\d+\/\d+\)/.test(b.innerText) && !clicked.has('sec:' + norm(b.innerText)) && b.getAttribute('aria-expanded') !== 'true');
+    // 1) أزرار الأقسام مثل (13/115) أو أي قسم مطوي داخل المحتوى الرئيسي
+    let btn = btns.find((b) => !inShell(b) && /\(\d+\/\d+\)/.test(b.innerText) && !clicked.has('sec:' + norm(b.innerText)) && b.getAttribute('aria-expanded') !== 'true');
     if (!btn) {
       btn = btns.find((b) => {
+        if (inShell(b)) return false;
         const txt = norm(b.innerText);
         if (!txt || b.getAttribute('aria-expanded') !== 'false') return false;
-        if (/^(عرض المزيد|عرض أقل)$|عرض باقي التفاصيل|الكتاب/.test(txt)) return false;
-        if (!/(الشرح|المذاكرة|حل |مراجعة|ورشة|محاضرة)/.test(txt)) return false;
-        return !clicked.has('sub:' + i + ':' + txt) && !b.dataset.subexClicked;
+        if (/^(عرض المزيد|عرض أقل)$|عرض باقي التفاصيل|الكتاب|تسجيل|خروج|فتح الملف/.test(txt)) return false;
+        return !clicked.has('sub:' + txt) && !b.dataset.subexClicked;
       });
     }
     if (!btn) {
-      const more = btns.find((b) => /^عرض المزيد/.test(norm(b.innerText)) && !b.dataset.subexMore);
-      if (more) { more.dataset.subexMore = '1'; more.click(); await sleep(1500); grab(); continue; }
+      const more = btns.find((b) => !inShell(b) && /^عرض المزيد/.test(norm(b.innerText)) && !b.dataset.subexMore);
+      if (more) { more.dataset.subexMore = '1'; more.click(); await sleep(1200); grab(); continue; }
       break;
     }
     const label = norm(btn.innerText);
     clicked.add('sec:' + label);
+    clicked.add('sub:' + label);
     btn.dataset.subexClicked = '1';
     btn.click();
-    await sleep(1600);
+    await sleep(1100);
     grab();
   }
   grab();
