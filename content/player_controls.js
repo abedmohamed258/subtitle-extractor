@@ -18,6 +18,7 @@
   if (window.__SUBEX_PC__) return;
   window.__SUBEX_PC__ = true;
   if (typeof chrome === 'undefined' || !chrome.storage) return;
+  const isExtAlive = () => { try { return Boolean(chrome?.runtime?.id); } catch { return false; } };
 
   const EV_CMD = 'subex-pc-cmd';
   const EV_STATE = 'subex-pc-state';
@@ -179,11 +180,25 @@
 
   const hooked = new WeakSet();
   const lifeState = new WeakMap();
+  const abMap = new WeakMap(); // video -> { a: number|null, b: number|null, active: boolean }
   const LIFE_EVENTS = ['play', 'playing', 'seeking', 'seeked', 'pause', 'waiting'];
   function getLife(v) {
     let st = lifeState.get(v);
     if (!st) { st = { lifeAt: 0, fightWindow: 0, fights: 0 }; lifeState.set(v, st); }
     return st;
+  }
+  function getAb(v) {
+    let ab = abMap.get(v);
+    if (!ab) { ab = { a: null, b: null, active: false }; abMap.set(v, ab); }
+    return ab;
+  }
+  function bestVideo() {
+    let best = null, area = -1;
+    for (const v of queryVideos()) {
+      const a = (v.videoWidth || 0) * (v.videoHeight || 0);
+      if (a > area) { best = v; area = a; }
+    }
+    return best;
   }
   function hook(v) {
     if (hooked.has(v)) return;
@@ -192,6 +207,13 @@
       v.addEventListener(ev, () => { applySpeed(v, true); applyBoost(v, effective().boost); schedule(); });
     }
     v.addEventListener('resize', schedule);
+    v.addEventListener('timeupdate', () => {
+      const ab = abMap.get(v);
+      if (ab && ab.active && ab.a != null && ab.b != null && ab.b > ab.a + 0.3 && v.currentTime >= ab.b) {
+        try { v.currentTime = ab.a; } catch { /* لا شيء */ }
+      }
+    });
+    for (const ev of ['play', 'pause']) v.addEventListener(ev, schedule);
     for (const ev of LIFE_EVENTS) v.addEventListener(ev, () => { getLife(v).lifeAt = Date.now(); });
     v.addEventListener('ratechange', () => {
       const e = effective();
@@ -213,19 +235,19 @@
 
   function snapshot() {
     const vids = queryVideos();
-    let best = null;
-    for (const v of vids) {
-      const area = (v.videoWidth || 0) * (v.videoHeight || 0);
-      if (!best || area > best.area) best = { v, area };
-    }
-    if (!best) return { hasVideo: false, host: HOST, frameTop: window.top === window };
-    const v = best.v;
+    const v = bestVideo();
+    if (!v) return { hasVideo: false, host: HOST, frameTop: window.top === window };
     const n = nodes.get(v);
     const block = boostBlock(v);
+    const ab = abMap.get(v);
+    const curT = Number.isFinite(v.currentTime) ? Math.floor(v.currentTime) : 0;
+    const durT = Number.isFinite(v.duration) && v.duration > 0 ? Math.floor(v.duration) : 0;
     return {
       hasVideo: true, host: HOST, frameTop: window.top === window, count: vids.length,
       speed: Math.round(v.playbackRate * 100) / 100,
       height: v.videoHeight || 0, width: v.videoWidth || 0,
+      paused: Boolean(v.paused), time: curT, duration: durT,
+      ab: ab && (ab.a != null || ab.b != null) ? { a: ab.a != null ? Math.floor(ab.a) : null, b: ab.b != null ? Math.floor(ab.b) : null, active: !!ab.active } : null,
       boost: { status: n ? n.status : 'off', level: n && n.gain ? Math.round(n.gain.gain.value * 100) / 100 : 1, possible: block === '' ? true : block },
       quality: ytState && ytState.adapter ? { kind: 'adapter', adapter: ytState.adapter, pinFallback: !!ytState.pinFallback, current: ytState.current, auto: ytState.auto, available: ytState.levels, drm: ytState.drm } : { kind: 'html5', drm: !!(ytState && ytState.drm) || !!v.mediaKeys },
     };
@@ -233,10 +255,11 @@
 
   let timer = null;
   function schedule() {
-    if (timer) return;
+    if (timer || !isExtAlive()) return;
     timer = setTimeout(() => { timer = null; report(); }, 400);
   }
   function report() {
+    if (!isExtAlive()) return;
     try { chrome.runtime.sendMessage({ type: 'pc-status', status: snapshot() }, () => void chrome.runtime.lastError); } catch { /* لا شيء */ }
   }
 
@@ -245,18 +268,22 @@
     schedule();
   });
 
-  chrome.storage.local.get(['playerPrefs'], (r) => {
-    void chrome.runtime.lastError;
-    prefs = (r && r.playerPrefs) || {};
-    applyAll(true); schedule();
-  });
-  chrome.storage.onChanged.addListener((ch, area) => {
-    if (area === 'local' && ch.playerPrefs) { prefs = ch.playerPrefs.newValue || {}; applyAll(true); schedule(); }
-  });
+  if (isExtAlive()) {
+    try {
+      chrome.storage.local.get(['playerPrefs'], (r) => {
+        void chrome.runtime?.lastError;
+        prefs = (r && r.playerPrefs) || {};
+        applyAll(true); schedule();
+      });
+      chrome.storage.onChanged.addListener((ch, area) => {
+        if (area === 'local' && ch.playerPrefs) { prefs = ch.playerPrefs.newValue || {}; applyAll(true); schedule(); }
+      });
+    } catch { /* سياق منتهي */ }
+  }
 
-  // تطبيق فوري والانتقال إلى زمن مقطع من عارض النص في اللوحة.
+  // تطبيق فوري والانتقال إلى زمن مقطع أو التحكم بالتشغيل وتكرار A-B.
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (!msg || typeof msg !== 'object') return false;
+    if (!msg || typeof msg !== 'object' || !isExtAlive()) return false;
     if (msg.type === 'subex-rescan') {
       applyAll(false);
       report();
@@ -264,7 +291,7 @@
     }
     if (msg.type === 'pc-apply') {
       chrome.storage.local.get(['playerPrefs'], (r) => {
-        void chrome.runtime.lastError;
+        void chrome.runtime?.lastError;
         if (r && r.playerPrefs) prefs = r.playerPrefs;
         applyAll(true);
         report();
@@ -279,11 +306,7 @@
       return false;
     }
     if (msg.type === 'pc-pip') {
-      let pv = null, pa = -1;
-      for (const el of queryVideos()) {
-        const a = (el.videoWidth || 0) * (el.videoHeight || 0);
-        if (a > pa) { pv = el; pa = a; }
-      }
+      const pv = bestVideo();
       if (!pv) return false;
       (async () => {
         try {
@@ -296,12 +319,39 @@
       })();
       return true;
     }
-    if (msg.type !== 'pc-seek') return false;
-    let v = null, area = -1;
-    for (const el of queryVideos()) {
-      const a = (el.videoWidth || 0) * (el.videoHeight || 0);
-      if (a > area) { v = el; area = a; }
+    if (msg.type === 'pc-action') {
+      const v = bestVideo();
+      if (!v) return false;
+      try {
+        if (msg.action === 'seek-rel') {
+          const dur = Number(v.duration);
+          const next = Math.max(0, (v.currentTime || 0) + (Number(msg.delta) || 0));
+          v.currentTime = Number.isFinite(dur) && dur > 0 ? Math.min(next, Math.max(0, dur - 0.1)) : next;
+        } else if (msg.action === 'toggle-play') {
+          if (v.paused) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
+          else v.pause();
+        } else if (msg.action === 'ab-a') {
+          const ab = getAb(v);
+          ab.a = v.currentTime || 0;
+          ab.active = ab.b != null && ab.b > ab.a + 0.3;
+        } else if (msg.action === 'ab-b') {
+          const ab = getAb(v);
+          ab.b = v.currentTime || 0;
+          ab.active = ab.a != null && ab.b > ab.a + 0.3;
+          if (ab.active) { try { v.currentTime = ab.a; } catch { /* لا شيء */ } }
+        } else if (msg.action === 'ab-clear') {
+          const ab = getAb(v);
+          ab.a = null; ab.b = null; ab.active = false;
+        }
+        report();
+        sendResponse({ ok: true, status: snapshot() });
+      } catch (e) {
+        sendResponse({ ok: false, error: String((e && e.message) || e) });
+      }
+      return false;
     }
+    if (msg.type !== 'pc-seek') return false;
+    const v = bestVideo();
     if (!v) return false; // إطار بلا فيديو: لا يردّ، ليردّ الإطار الذي يملكه
     const t = Number(msg.time);
     if (!Number.isFinite(t) || t < 0) { sendResponse({ ok: false, error: 'bad-time' }); return false; }
@@ -352,6 +402,12 @@
     if (queryVideos().length) hadVideo = true;
     applyAll(true);
     statusIv = setInterval(() => {
+      if (!isExtAlive()) {
+        mo.disconnect();
+        if (moTimer) { clearTimeout(moTimer); moTimer = null; }
+        clearInterval(statusIv); statusIv = null;
+        return;
+      }
       if (!document.hidden && queryVideos().length) report();
     }, 4000);
     window.addEventListener('pagehide', () => {

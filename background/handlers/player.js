@@ -18,6 +18,8 @@ function sameStatus(a, b) {
   if (!a || !b) return false;
   return Boolean(a.hasVideo) === Boolean(b.hasVideo) && a.count === b.count &&
     a.speed === b.speed && a.height === b.height && a.width === b.width &&
+    Boolean(a.paused) === Boolean(b.paused) &&
+    JSON.stringify(a.ab) === JSON.stringify(b.ab) &&
     JSON.stringify(a.boost) === JSON.stringify(b.boost) &&
     JSON.stringify(a.quality) === JSON.stringify(b.quality);
 }
@@ -108,6 +110,16 @@ export function registerPlayerRoutes(routes) {
       },
     });
   }
+
+  routes.set(MSG.PC_ACTION, {
+    extOnly: true,
+    handle(msg, sender, sendResponse) {
+      const tid = msg.tabId;
+      if (typeof tid !== 'number' || typeof msg.action !== 'string') { sendResponse({ ok: false }); return false; }
+      sendToBestFrame(tid, { type: 'pc-action', action: msg.action, delta: Number(msg.delta) || 0 }, sendResponse, false);
+      return true;
+    },
+  });
 
   routes.set(MSG.SEEK, {
     extOnly: true,

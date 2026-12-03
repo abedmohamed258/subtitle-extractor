@@ -190,3 +190,11 @@ main > .sec > .sec-head { margin-bottom: 8px; }
 }
 .ver-foot .dot-sep { opacity: 0.55; }
 .ver-foot .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; direction: ltr; }
+
+.pc-transport { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 4px; }
+.pc-ab-sep { width: 1px; height: 16px; background: var(--border); margin-inline: 2px; }
+.bm-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; max-height: 135px; overflow-y: auto; }
+.bm-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid var(--border); border-radius: var(--radius-xs); font-size: 11.5px; }
+.bm-jump { flex: 1; min-width: 0; text-align: start; background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; padding: 0; display: flex; align-items: center; gap: 6px; }
+.bm-jump:hover { color: var(--accent); }
+.bm-time { font-family: var(--mono); font-size: 10.5px; color: var(--accent); flex: none; direction: ltr; }

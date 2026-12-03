@@ -47,6 +47,7 @@ export const MSG = {
   YT_FETCH_ONE: 'yt-fetch-one',
   PC_APPLY: 'pc-apply',
   PC_PIP: 'pc-pip',
+  PC_ACTION: 'pc-action',
   PC_RELOAD_FRAME: 'pc-reload-frame',
   PC_STATUS: 'pc-status',
   PROBE_STRUCTURE: 'probe-structure',
@@ -82,6 +83,7 @@ export const STORE = {
   SETTINGS: 'settings',
   USER_SITES: 'userSites',
   HISTORY: 'history',
+  BOOKMARKS: 'videoBookmarks',
   PANEL_DISMISSED: 'panelDismissed',
 };
 
