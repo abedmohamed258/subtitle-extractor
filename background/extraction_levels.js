@@ -26,31 +26,48 @@ function prioritizeCandidates(cands, chosen) {
   });
 }
 
-async function cuesFromSubtitlePlaylist(playlistUrl, allowedOrigins) {
-  const plRes = await fetchText(playlistUrl, { allowedOrigins });
-  if (/^#EXT-X-MAP:/im.test(plRes.text)) return [];
-  const pl = parseM3u8(plRes.text, playlistUrl);
+async function cuesFromSubtitlePlaylist(playlistUrl, allowedOrigins, cachedText = '') {
+  const plText = cachedText || (await fetchText(playlistUrl, { timeout: 8000, retries: 0, allowedOrigins })).text;
+  if (/^#EXT-X-MAP:/im.test(plText)) return [];
+  const pl = parseM3u8(plText, playlistUrl);
   const segments = (pl.segments || []).slice(0, LIMITS.HLS_MAX_SEGMENTS);
-  if (!segments.length) return parseSubtitle(plRes.text, playlistUrl);
+  if (!segments.length) return parseSubtitle(plText, playlistUrl);
   // منع جلب مئات/آلاف مقاطع الفيديو الثنائية (.ts/.m4s/.mp4) باعتبارها ترجمة
   const isMediaSeg = (uri) => /\.(ts|m4s|mp4|m4a|aac|cmfv|cmfa|key|bin)(\?|#|$)/i.test(String(uri || ''));
   if (segments.slice(0, 3).some((s) => isMediaSeg(s.uri))) return [];
 
+  const parseSegRes = (res, uri) => {
+    if (/(^video\/|^audio\/|octet-stream)/i.test(res.ct || '')) return null;
+    let cues = parseSubtitle(res.text, uri);
+    const segMap = res.text.match(/X-TIMESTAMP-MAP=([^\s"']+)/i);
+    const raw = (segMap && segMap[1]) || pl.timestampMapRaw;
+    const off = parseTimestampMap(raw);
+    if (off !== null) cues = applyTimestampMap(cues, off);
+    return cues;
+  };
+
+  // فحص أول مقطع منفردًا أولًا: إذا لم يكن نص ترجمة نخرج فورًا بدل جلب مئات المقاطع
   const cueArrays = [];
   let failed = 0;
-  const queue = segments.slice();
+  try {
+    const firstRes = await fetchText(segments[0].uri, { timeout: 6000, retries: 0, allowedOrigins });
+    const firstCues = parseSegRes(firstRes, segments[0].uri);
+    if (firstCues === null || (!firstCues.length && segments.length > 3)) return [];
+    if (firstCues.length) cueArrays.push(firstCues);
+  } catch {
+    if (segments.length > 3) return [];
+    failed++;
+  }
+
+  const queue = segments.slice(1);
   const workers = Array.from({ length: Math.min(LIMITS.HLS_CONCURRENCY, queue.length) }, async () => {
     while (queue.length) {
       const seg = queue.shift();
       if (!seg) break;
       try {
-        const res = await fetchText(seg.uri, { timeout: 15000, allowedOrigins });
-        let cues = parseSubtitle(res.text, seg.uri);
-        const segMap = res.text.match(/X-TIMESTAMP-MAP=([^\s"']+)/i);
-        const raw = (segMap && segMap[1]) || pl.timestampMapRaw;
-        const off = parseTimestampMap(raw);
-        if (off !== null) cues = applyTimestampMap(cues, off);
-        cueArrays.push(cues);
+        const res = await fetchText(seg.uri, { timeout: 10000, retries: 0, allowedOrigins });
+        const cues = parseSegRes(res, seg.uri);
+        if (cues && cues.length) cueArrays.push(cues);
       } catch {
         failed++;
       }
@@ -68,7 +85,7 @@ async function runDomTracks(ctx, allowedOrigins) {
   const raw = ctx.store.getCandidates(ctx.tabId).filter((c) => c.source === 'track');
   for (const c of prioritizeCandidates(raw, ctx.candidate)) {
     try {
-      const res = await fetchText(c.url, { allowedOrigins });
+      const res = await fetchText(c.url, { timeout: 7000, retries: 0, allowedOrigins });
       const cues = parseSubtitle(res.text, c.url);
       if (cues.length) tracks.push({ lang: c.meta?.lang || '', label: c.meta?.label || 'ترجمة مضمّنة', cues });
     } catch (e) {
@@ -84,7 +101,7 @@ async function runSniffedSubs(ctx, allowedOrigins) {
   const raw = ctx.store.getCandidates(ctx.tabId).filter((c) => c.kind === 'subtitle' || c.kind === 'json');
   for (const c of prioritizeCandidates(raw, ctx.candidate).slice(0, 8)) {
     try {
-      const text = ctx.store.getBody(ctx.tabId, c.id) || (await fetchText(c.url, { allowedOrigins })).text;
+      const text = ctx.store.getBody(ctx.tabId, c.id) || (await fetchText(c.url, { timeout: 7000, retries: 0, allowedOrigins })).text;
       const cues = parseSubtitle(text, c.url);
       if (cues.length) {
         const label = c.meta?.label || 'ترجمة الدرس (' + filenameFromUrl(c.url, 'sub') + ')';
@@ -118,7 +135,7 @@ async function runHlsSubs(ctx, allowedOrigins) {
         if (tracks.length) return { cues: tracks[0].cues, tracks, meta: { count: tracks.length } };
         continue;
       }
-      const direct = await cuesFromSubtitlePlaylist(cand.url, allowedOrigins);
+      const direct = await cuesFromSubtitlePlaylist(cand.url, allowedOrigins, masterText);
       if (direct.length) return { cues: direct, tracks: [{ lang: '', label: 'HLS', cues: direct }], meta: {} };
     } catch { /* نجرب manifest التالي */ }
   }

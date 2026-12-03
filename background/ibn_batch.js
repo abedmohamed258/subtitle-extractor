@@ -8,6 +8,7 @@ import { parseIbnCourseUrl, classifyIbnPlayer, ibnCollectLessonsInPage, arabicEr
 import { safeFileName } from '../core/format.js';
 import { libPut, libCuesForVideo } from '../core/library.js';
 import { fetchYtCaptions } from './yt_batch.js';
+import { fetchText } from './http_client.js';
 import { waitForTabLoad } from './tab_wait.js';
 import { downloadTextFile, startKeepAlive, stopKeepAlive } from './jobs.js';
 
@@ -35,7 +36,7 @@ async function withTab(url, fn) {
 }
 
 async function readPlayerSrc(tabId) {
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 8; i++) {
     const [r] = await chrome.scripting.executeScript({
       target: { tabId },
       world: 'MAIN',
@@ -47,12 +48,24 @@ async function readPlayerSrc(tabId) {
     const srcs = (r && r.result) || [];
     const hit = srcs.map(classifyIbnPlayer).find((c) => c.kind !== 'other');
     if (hit) return hit;
-    await new Promise((res) => setTimeout(res, 1000));
+    await new Promise((res) => setTimeout(res, 500));
   }
   return { kind: 'other' };
 }
 
-export async function runIbnBatch(input, onUpdate, { politenessMs = 600, retryMs = 1500 } = {}) {
+async function detectPlayerFast(lessonUrl, courseOrigin) {
+  try {
+    const res = await fetchText(lessonUrl, { timeout: 8000, retries: 0, allowedOrigins: [courseOrigin] });
+    const urls = [];
+    for (const m of res.text.matchAll(/(?:src|href)=["']([^"']+)["']/gi)) urls.push(m[1]);
+    for (const m of res.text.matchAll(/https?:\/\/(?:iframe\.mediadelivery\.net|player\.vdocipher\.com|www\.youtube(?:-nocookie)?\.com|player\.vimeo\.com)[^\s"'<>]+/gi)) urls.push(m[0]);
+    const hit = urls.map(classifyIbnPlayer).find((c) => c.kind !== 'other');
+    if (hit) return hit;
+  } catch { /* نرجع لمسار التبويب عند تعذر الجلب المباشر */ }
+  return withTab(lessonUrl, readPlayerSrc);
+}
+
+export async function runIbnBatch(input, onUpdate, { politenessMs = 250, retryMs = 1000 } = {}) {
   const course = parseIbnCourseUrl(input);
   const id = 'ibn-' + Date.now().toString(36);
   const state = { id, kind: 'ibn', phase: 'list', lessonsDone: 0, lessonsTotal: 0, current: null, results: [], counts: { withSubs: 0, withoutSubs: 0, failed: 0 }, files: [], startedAt: Date.now(), etaSec: null };
@@ -84,7 +97,7 @@ export async function runIbnBatch(input, onUpdate, { politenessMs = 600, retryMs
       const entry = { title: l.title, url: l.url, cues: null, error: null };
       try {
         const onRetry = () => { state.counts.retried = (state.counts.retried || 0) + 1; push(); };
-        const player = await retryAsync(() => withTab(l.url, readPlayerSrc), { onRetry, baseMs: retryMs, tries: 3, shouldRetry: (r, a) => r.kind === 'other' && a < 2 });
+        const player = await retryAsync(() => detectPlayerFast(l.url, courseOrigin), { onRetry, baseMs: retryMs, tries: 2, shouldRetry: (r, a) => r.kind === 'other' && a < 1 });
         if (player.kind === 'youtube') {
           const saved = await libCuesForVideo(player.videoId).catch(() => null); // استئناف: ما سُحب قبل الإيقاف لا يُعاد سحبه
           if (saved) { entry.cues = saved.cues; entry.source = 'المكتبة (محفوظ سابقًا)'; entry.duration = saved.duration || undefined; state.counts.withSubs++; state.counts.resumed = (state.counts.resumed || 0) + 1; entries.push(entry); state.results.push({ lessonTitle: entry.title, cuesCount: entry.cues.length, source: entry.source, error: null, hasCues: true }); state.lessonsDone = i + 1; state.etaSec = etaSeconds(state.startedAt, state.lessonsDone, state.lessonsTotal); push(); continue; }

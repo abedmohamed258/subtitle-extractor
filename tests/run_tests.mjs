@@ -1156,6 +1156,37 @@ test('runHlsSubs: لا يجلب مقاطع الفيديو (.ts/.m4s/.mp4) باع
   }
 });
 
+test('runHlsSubs: يفحص أول مقطع بلا امتداد فقط ويخرج فورًا إذا لم يكن ترجمة', async () => {
+  let hits = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    hits++;
+    return {
+      ok: true,
+      status: 200,
+      url: String(u),
+      headers: new Headers({ 'content-type': 'video/mp2t' }),
+      text: async () => 'BINARY_DATA',
+    };
+  };
+  try {
+    store.setContext(304, { url: 'https://ibnalazhar.com/lesson/2', title: 'درس 2', isTop: true });
+    store.addNet(304, [{
+      kind: 'fetch',
+      url: 'https://cdn.example/noext/video.m3u8',
+      status: 200,
+      ct: 'application/vnd.apple.mpegurl',
+      body: '#EXTM3U\n#EXT-X-TARGETDURATION:4\n' + Array.from({ length: 120 }, (_, i) => `#EXTINF:4.0,\nchunk_${i}`).join('\n') + '\n#EXT-X-ENDLIST\n',
+    }]);
+    const job = await jobsMod.runExtraction(304);
+    eq(hits, 1, 'يكتفي بفحص chunk_0 فقط ويوقف الـ 119 الباقية');
+    eq(job.status, 'needs-input');
+    store.pruneTab(304);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 /* ================================================================
  * النتيجة النهائية (تُطبع بعد جميع الاختبارات)
  * ================================================================ */
