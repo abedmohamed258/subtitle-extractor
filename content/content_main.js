@@ -176,65 +176,64 @@
 
   const SUB_NOISE_RE = /\/(?:thumbnails?|thumbs?|storyboards?|sprites?)(?:[-_.]?\w*)?\.(?:vtt|srt)(?:$|[?#])/i;
 
+  function readAttr(el, name) {
+    try { return el.getAttribute(name) || ''; } catch { return ''; }
+  }
+
   const collectDom = () => {
     const videos = [];
+    const videoEls = [];
+    const iframes = [];
     try {
-      for (const v of queryDeep('video')) {
+      for (const el of queryDeep('video, iframe')) {
+        if (el.tagName === 'IFRAME') {
+          const src = readAttr(el, 'src') || readAttr(el, 'data-src');
+          if (src) iframes.push(src);
+          continue;
+        }
+        videoEls.push(el);
         const tracks = [];
-        for (const t of v.querySelectorAll('track')) {
+        for (const t of el.querySelectorAll('track')) {
           const kind = (t.kind || '').toLowerCase();
           if (kind && kind !== 'subtitles' && kind !== 'captions') continue;
           const tSrc = t.src || '';
           const tLabel = t.label || '';
           if (SUB_NOISE_RE.test(tSrc) || /^(thumbnails?|thumbs?|storyboard|sprites?)$/i.test(tLabel.trim())) continue;
           tracks.push({
-            // خاصية src (لا السمة) تعيد عنوانًا مطلقًا دائمًا
             src: tSrc,
             kind: t.kind || '',
             lang: t.srclang || t.getAttribute('srclang') || t.getAttribute('lang') || '',
             label: tLabel,
           });
         }
-        let vSrc = v.currentSrc || v.src || '';
+        let vSrc = el.currentSrc || el.src || '';
         if (!vSrc) {
-          const srcEl = v.querySelector('source[src]');
+          const srcEl = el.querySelector('source[src]');
           if (srcEl) vSrc = srcEl.src || '';
         }
-        if ((!vSrc || vSrc.startsWith('blob:')) && v.getRootNode) {
-          const host = v.getRootNode().host;
-          const hostSrc = host && (t_attr(host, 'content-src') || t_attr(host, 'src'));
+        if ((!vSrc || vSrc.startsWith('blob:')) && el.getRootNode) {
+          const host = el.getRootNode().host;
+          const hostSrc = host && (readAttr(host, 'content-src') || readAttr(host, 'src'));
           if (hostSrc && /\.(m3u8|mpd|mp4|webm|mkv)/i.test(hostSrc)) vSrc = hostSrc;
         }
-        const rectW = Math.round((v.getBoundingClientRect && v.getBoundingClientRect().width) || 0);
-        const visW = v.videoWidth || (v.hasAttribute('controls') && rectW >= 240 ? rectW : 0);
+        const rectW = Math.round((el.getBoundingClientRect && el.getBoundingClientRect().width) || 0);
+        const visW = el.videoWidth || (el.hasAttribute('controls') && rectW >= 240 ? rectW : 0);
         videos.push({
           src: vSrc,
-          poster: t_attr(v, 'poster'),
-          duration: isFinite(v.duration) ? v.duration : 0,
+          duration: isFinite(el.duration) ? el.duration : 0,
           width: visW,
-          height: v.videoHeight || Math.round((v.getBoundingClientRect && v.getBoundingClientRect().height) || 0),
+          height: el.videoHeight || Math.round((el.getBoundingClientRect && el.getBoundingClientRect().height) || 0),
           tracks,
         });
       }
-    } catch {
-      /* لا شيء */
-    }
-    const iframes = [];
-    try {
-      for (const f of queryDeep('iframe')) {
-        const src = t_attr(f, 'src') || t_attr(f, 'data-src');
-        if (src) iframes.push(src);
-      }
-    } catch {
-      /* لا شيء */
-    }
+    } catch { /* لا شيء */ }
     const ytIds = [];
     const ytLinks = [];
     try {
       const isYtHost = /(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname);
       const addYt = (id) => { if (id && /^[\w-]{11}$/.test(id) && !ytIds.includes(id) && ytIds.length < 6) ytIds.push(id); };
       for (const el of document.querySelectorAll('[data-video-id],[data-plyr-embed-id],[data-youtube-id],[data-yt-id]')) {
-        for (const attr of ['data-video-id', 'data-plyr-embed-id', 'data-youtube-id', 'data-yt-id']) addYt(t_attr(el, attr));
+        for (const attrName of ['data-video-id', 'data-plyr-embed-id', 'data-youtube-id', 'data-yt-id']) addYt(readAttr(el, attrName));
       }
       for (const fSrc of iframes) {
         const m = /youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})/i.exec(fSrc);
@@ -257,34 +256,25 @@
           }
         }
       }
-    } catch {
-      /* لا شيء */
-    }
-    return { url: location.href, isTop, videos, iframes, ytIds, ytLinks };
+    } catch { /* لا شيء */ }
+    return { report: { url: location.href, isTop, videos, iframes, ytIds, ytLinks }, videoEls };
   };
-
-  function t_attr(el, name) {
-    try {
-      return el.getAttribute(name) || '';
-    } catch {
-      return '';
-    }
-  }
 
   const fmtVttTs = (s) => {
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = (s % 60).toFixed(3).padStart(6, '0');
     return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + x;
   };
   const seenTextTracks = new Set();
-  const scanVideoTextTracks = () => {
+  const scanVideoTextTracks = (videoEls) => {
     try {
-      for (const v of queryDeep('video')) {
+      for (const v of videoEls) {
         const tagTracks = [...v.querySelectorAll('track')];
         let i = 0;
         for (const tr of v.textTracks || []) {
           i++;
           if (tr.kind !== 'subtitles' && tr.kind !== 'captions') continue;
           if (tagTracks.some((el) => el.track === tr && el.src)) continue;
+          try { if (tr.mode === 'disabled') tr.mode = 'hidden'; } catch { /* لا شيء */ }
           const cues = tr.cues ? [...tr.cues] : [];
           if (!cues.length) continue;
           const key = (tr.language || i) + ':' + (tr.label || '') + ':' + cues.length;
@@ -299,8 +289,9 @@
   };
 
   const sendDom = () => {
-    scanVideoTextTracks();
-    send({ type: 'dom', report: collectDom() });
+    const { report, videoEls } = collectDom();
+    scanVideoTextTracks(videoEls);
+    send({ type: 'dom', report });
   };
 
   let domTimer = null;
@@ -436,12 +427,13 @@
     if (msg.type === 'subex-rescan') {
       if (isTop) sendContext();
       sendDom();
+      try { window.dispatchEvent(new CustomEvent('subex-rescan')); } catch { /* لا شيء */ }
       try { window.dispatchEvent(new CustomEvent('subex-yt-rescan')); } catch { /* لا شيء */ }
       if (isTop) sendResponse({ ok: true });
       return false;
     }
     if (msg.type === 'open-panel' && isTop) {
-      injectPanel(true);
+      openPanel();
       sendResponse({ ok: true });
       return false;
     }
@@ -451,14 +443,8 @@
         hidePanel();
         showBubble(lastBubbleCount);
       } else {
-        injectPanel(true);
+        openPanel();
       }
-      sendResponse({ ok: true });
-      return false;
-    }
-    // اختصار لوحة المفاتيح: فتح اللوحة مع بدء الاستخراج مباشرة
-    if (msg.type === 'subex-quick-extract' && isTop) {
-      injectPanel(true, true);
       sendResponse({ ok: true });
       return false;
     }
@@ -478,16 +464,21 @@
   const matchSiteObj = (host, map) => {
     if (!host || !map || typeof map !== 'object') return null;
     if (map[host]) return map[host];
-    const k = Object.keys(map).find((d) => d && (host === d || host.endsWith('.' + d)));
-    return k ? map[k] : null;
+    const k = Object.keys(map)
+      .map(normHost)
+      .filter((d) => d && (host === d || host.endsWith('.' + d)))
+      .sort((a, b) => b.length - a.length)[0];
+    return k ? (map[k] || map['www.' + k] || null) : null;
   };
   const findUserSite = (host, list) => {
     if (!host || !Array.isArray(list)) return null;
-    return list.find((u) => {
-      const uh = normHost(u && u.host);
-      return uh && (host === uh || host.endsWith('.' + uh));
-    }) || null;
+    return list
+      .map((u) => ({ u, h: normHost(u && u.host) }))
+      .filter((x) => x.h && (host === x.h || host.endsWith('.' + x.h)))
+      .sort((a, b) => b.h.length - a.h.length)[0]?.u || null;
   };
+  let cachedSettings = {};
+  let cachedUserSites = [];
   const syncCompatFlag = (settings = {}, userSites = []) => {
     try {
       const hosts = [normHost(location.hostname)];
@@ -508,18 +499,19 @@
   };
   try {
     chrome.storage.local.get(['settings', 'userSites'], ({ settings, userSites } = {}) => {
-      syncCompatFlag(settings || {}, userSites || []);
-      if (settings && settings.shim === false) {
+      cachedSettings = settings || {};
+      cachedUserSites = Array.isArray(userSites) ? userSites : [];
+      syncCompatFlag(cachedSettings, cachedUserSites);
+      if (cachedSettings.shim === false) {
         window.dispatchEvent(new CustomEvent(EV_TOGGLE, { detail: JSON.stringify({ enabled: false }) }));
       }
     });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local' || (!changes.settings && !changes.userSites)) return;
-      chrome.storage.local.get(['settings', 'userSites'], ({ settings, userSites } = {}) => {
-        const s = settings || {};
-        syncCompatFlag(s, userSites || []);
-        window.dispatchEvent(new CustomEvent(EV_TOGGLE, { detail: JSON.stringify({ enabled: s.shim !== false }) }));
-      });
+      if (changes.settings) cachedSettings = changes.settings.newValue || {};
+      if (changes.userSites) cachedUserSites = Array.isArray(changes.userSites.newValue) ? changes.userSites.newValue : [];
+      syncCompatFlag(cachedSettings, cachedUserSites);
+      window.dispatchEvent(new CustomEvent(EV_TOGGLE, { detail: JSON.stringify({ enabled: cachedSettings.shim !== false }) }));
     });
   } catch {
     /* التخزين غير متاح */
@@ -550,27 +542,26 @@
     (document.head || document.documentElement).appendChild(st);
   };
 
-  const panelUrl = (auto) => {
+  const panelUrl = () => {
     try {
       const base = chrome.runtime.getURL('ui/panel/panel.html');
-      if (myTabId == null) return base;
-      return base + '?tab=' + myTabId + (auto ? '&auto=1' : '');
+      return myTabId == null ? base : base + '?tab=' + myTabId;
     } catch {
       return '';
     }
   };
 
-  function injectPanel(force, auto) {
+  function openPanel() {
     if (!isTop) return;
     injectStyle();
     if (panelFrame && panelFrame.isConnected) {
       panelFrame.classList.remove('collapsed');
-      // حدّث معرّف التبويب إن تأخر whoami عن أول حقن
-      const wanted = panelUrl(auto);
+      const wanted = panelUrl();
       if (myTabId != null && panelFrame.src !== wanted) panelFrame.src = wanted;
+      hideBubble();
       return;
     }
-    const src = panelUrl(auto);
+    const src = panelUrl();
     if (!src) return;
     panelFrame = document.createElement('iframe');
     panelFrame.className = 'subex-panel';
@@ -579,7 +570,6 @@
     panelFrame.setAttribute('allow', 'clipboard-write');
     hideBubble();
     (document.body || document.documentElement).appendChild(panelFrame);
-    void force;
   }
 
   function hidePanel() {
@@ -647,25 +637,39 @@
       video: 'أدوات المشغّل جاهزة',
       captions: 'ترجمة الفيديو متاحة',
     };
-    const showCount = resolvedMode === 'captions';
-    bubbleEl.innerHTML =
-      '<span class="subex-dot" aria-hidden="true"></span><span>' + (textMap[resolvedMode] || textMap.captions) + '</span>' + (showCount ? '<span class="subex-count">' + lastBubbleCount + '</span>' : '') + '<span class="subex-bx" role="button" tabindex="0" aria-label="إغلاق التنبيه" title="إخفاء">×</span>';
-    const closeEl = bubbleEl.querySelector('.subex-bx');
-    if (closeEl) {
-      const dismiss = (e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        hideBubble();
-        rememberDismiss();
-      };
-      closeEl.addEventListener('click', dismiss);
-      closeEl.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') dismiss(e);
-      });
+    const dot = document.createElement('span');
+    dot.className = 'subex-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const txtSpan = document.createElement('span');
+    txtSpan.textContent = textMap[resolvedMode] || textMap.captions;
+    bubbleEl.append(dot, txtSpan);
+    if (resolvedMode === 'captions') {
+      const cnt = document.createElement('span');
+      cnt.className = 'subex-count';
+      cnt.textContent = String(lastBubbleCount);
+      bubbleEl.appendChild(cnt);
     }
+    const closeEl = document.createElement('span');
+    closeEl.className = 'subex-bx';
+    closeEl.setAttribute('role', 'button');
+    closeEl.tabIndex = 0;
+    closeEl.setAttribute('aria-label', 'إغلاق التنبيه');
+    closeEl.title = 'إخفاء';
+    closeEl.textContent = '×';
+    const dismiss = (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      hideBubble();
+      rememberDismiss();
+    };
+    closeEl.addEventListener('click', dismiss);
+    closeEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') dismiss(e);
+    });
+    bubbleEl.appendChild(closeEl);
     bubbleEl.addEventListener('click', (e) => {
       if (e.target && e.target.closest && e.target.closest('.subex-bx')) return;
-      injectPanel(true);
+      openPanel();
     });
     (document.body || document.documentElement).appendChild(bubbleEl);
   }
@@ -692,7 +696,8 @@
     const start = () => {
       try {
         chrome.storage.local.get(['settings'], ({ settings = {} } = {}) => {
-          const off = settings && (settings.panelAuto === false || (settings.sites && settings.sites['youtube.com'] && settings.sites['youtube.com'].panelAuto === false));
+          const siteCfg = matchSiteObj(normHost(location.hostname), settings && settings.sites);
+          const off = settings && (settings.panelAuto === false || (siteCfg && siteCfg.panelAuto === false));
           if (!off) go();
         });
       } catch { go(); }

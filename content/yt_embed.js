@@ -9,9 +9,9 @@
   'use strict';
   if (window.__SUBEX_YT__) return;
   try {
-    const h = (typeof location !== 'undefined' && (location.hostname || (location.origin ? new URL(location.origin).hostname : ''))) || '';
-    if (h && !/(^|\.)youtube(-nocookie)?\.com$/i.test(h)) return;
-  } catch { /* لا شيء */ }
+    const h = (typeof location !== 'undefined' && (location.hostname || (location.origin && location.origin !== 'null' ? new URL(location.origin).hostname : ''))) || '';
+    if (!/(^|\.)youtube(-nocookie)?\.com$/i.test(h)) return;
+  } catch { return; }
   window.__SUBEX_YT__ = true;
   const EV_NET = 'subex-net';
   const seen = new Set();
@@ -257,23 +257,29 @@
   };
   let iv = null;
   let slowIv = null;
-  const startPoll = () => {
+  const clearTimers = () => {
+    if (iv) { clearInterval(iv); iv = null; }
+    if (slowIv) { clearInterval(slowIv); slowIv = null; }
+  };
+  const startPoll = (resetCache = false) => {
+    if (resetCache) { seen.clear(); lastPosted.length = 0; }
+    clearTimers();
     tryInitial();
-    if (iv) clearInterval(iv);
     let n = 0;
     iv = setInterval(() => {
-      tryInitial();
+      if (!document.hidden) tryInitial();
       if (++n > 30) {
         clearInterval(iv);
         iv = null;
-        if (!slowIv) slowIv = setInterval(tryInitial, 3500);
+        if (!slowIv) slowIv = setInterval(() => { if (!document.hidden) tryInitial(); }, 3500);
       }
     }, 1000);
   };
-  startPoll();
+  startPoll(false);
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('yt-navigate-finish', startPoll);
-    window.addEventListener('yt-page-data-updated', startPoll);
+    window.addEventListener('yt-navigate-finish', () => startPoll(true));
+    window.addEventListener('yt-page-data-updated', () => startPoll(false));
+    window.addEventListener('pagehide', clearTimers);
     window.addEventListener('subex-yt-rescan', () => {
       for (const d of lastPosted) emitRaw(d);
       tryInitial();

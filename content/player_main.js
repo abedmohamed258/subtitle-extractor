@@ -18,8 +18,7 @@
   const YT_REV = Object.fromEntries(Object.entries(YT).map(([k, v]) => [v, k]));
   const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
 
-  function queryVideos() {
-    const out = [];
+  function walkShadowDom(visitor) {
     const stack = [document];
     const seen = new Set();
     let guard = 0;
@@ -28,32 +27,27 @@
       if (!root || seen.has(root)) continue;
       seen.add(root);
       try {
-        out.push(...root.querySelectorAll('video'));
+        if (visitor(root) === false) return;
         for (const el of root.querySelectorAll('*')) {
           if (el.shadowRoot && !seen.has(el.shadowRoot)) stack.push(el.shadowRoot);
         }
       } catch { /* لا شيء */ }
     }
+  }
+
+  function queryVideos() {
+    const out = [];
+    walkShadowDom((root) => { out.push(...root.querySelectorAll('video')); });
     return out;
   }
 
   function queryShadow(selector) {
-    const stack = [document];
-    const seen = new Set();
-    let guard = 0;
-    while (stack.length && guard++ < 300) {
-      const root = stack.pop();
-      if (!root || seen.has(root)) continue;
-      seen.add(root);
-      try {
-        const hit = root.querySelector(selector);
-        if (hit) return hit;
-        for (const el of root.querySelectorAll('*')) {
-          if (el.shadowRoot && !seen.has(el.shadowRoot)) stack.push(el.shadowRoot);
-        }
-      } catch { /* لا شيء */ }
-    }
-    return null;
+    let found = null;
+    walkShadowDom((root) => {
+      const hit = root.querySelector(selector);
+      if (hit) { found = hit; return false; }
+    });
+    return found;
   }
 
   function ancestorObjects(v) {
@@ -87,13 +81,17 @@
   };
   const onGlobalReady = (name, init) => {
     try {
-      if (window[name]) { init(window[name]); return; }
+      if (window[name]) {
+        const res = init(window[name]);
+        if (res && res !== window[name]) window[name] = res;
+        return;
+      }
       const desc = Object.getOwnPropertyDescriptor(window, name);
       if (desc && !desc.configurable) return;
       let store;
       Object.defineProperty(window, name, {
         configurable: true,
-        enumerable: true,
+        enumerable: false,
         get: () => store,
         set: (v) => {
           store = v;
@@ -101,6 +99,18 @@
         },
       });
     } catch { /* لا شيء */ }
+  };
+  const wrapCtor = (Ctor, bucket) => {
+    if (typeof Ctor !== 'function' || Ctor.__subexW) return Ctor;
+    const wrapped = new Proxy(Ctor, {
+      construct(target, args, newT) {
+        const inst = Reflect.construct(target, args, newT === wrapped ? target : newT);
+        pushCap(bucket, inst);
+        return inst;
+      },
+    });
+    wrapped.__subexW = true;
+    return wrapped;
   };
   onGlobalReady('Hls', (H) => {
     if (typeof H !== 'function' || H.__subexW) return H;
@@ -110,15 +120,7 @@
       const orig = P.attachMedia;
       P.attachMedia = function (...args) { pushCap(captured.hls, this); return orig.apply(this, args); };
     }
-    const wrapped = new Proxy(H, {
-      construct(target, args, newT) {
-        const inst = Reflect.construct(target, args, newT);
-        pushCap(captured.hls, inst);
-        return inst;
-      },
-    });
-    wrapped.__subexW = true;
-    return wrapped;
+    return wrapCtor(H, captured.hls);
   });
   onGlobalReady('shaka', (S) => {
     const P = S && S.Player && S.Player.prototype;
@@ -134,28 +136,23 @@
     if (typeof fn === 'function' && !D.__subexW) {
       D.__subexW = true;
       D.MediaPlayer = function (...args) {
-        const inst = fn.apply(this, args);
-        pushCap(captured.dash, inst);
-        return inst;
+        const factory = fn.apply(this, args);
+        if (factory && typeof factory.create === 'function' && !factory.__subexCreateW) {
+          const origCreate = factory.create;
+          factory.__subexCreateW = true;
+          factory.create = function (...cArgs) {
+            const player = origCreate.apply(this, cArgs);
+            pushCap(captured.dash, player);
+            return player;
+          };
+        }
+        return factory;
       };
       Object.assign(D.MediaPlayer, fn);
     }
     return D;
   });
-  onGlobalReady('Plyr', (Pl) => {
-    if (typeof Pl === 'function' && !Pl.__subexW) {
-      const wrapped = new Proxy(Pl, {
-        construct(target, args, newT) {
-          const inst = Reflect.construct(target, args, newT);
-          pushCap(captured.plyr, inst);
-          return inst;
-        },
-      });
-      wrapped.__subexW = true;
-      return wrapped;
-    }
-    return Pl;
-  });
+  onGlobalReady('Plyr', (Pl) => wrapCtor(Pl, captured.plyr));
 
   /* قائمة بديلة من main_world لقوائم HLS الرئيسية (#EXT-X-STREAM-INF) */
   let hlsManifestLevels = [];
@@ -166,9 +163,11 @@
       const out = [];
       for (let i = 0; i < lines.length; i++) {
         if (!/^#EXT-X-STREAM-INF:/i.test(lines[i])) continue;
-        const mRes = /RESOLUTION=\d+x(\d+)/i.exec(lines[i]);
-        const mBw = /BANDWIDTH=(\d+)/i.exec(lines[i]);
-        const h = mRes ? Number(mRes[1]) : 0;
+        const mRes = /RESOLUTION=(\d+)x(\d+)/i.exec(lines[i]);
+        const mBw = /(?:^|,)BANDWIDTH=(\d+)/i.exec(lines[i]);
+        const w = mRes ? Number(mRes[1]) : 0;
+        const hRaw = mRes ? Number(mRes[2]) : 0;
+        const h = w > 0 && hRaw > 0 ? Math.min(w, hRaw) : hRaw;
         const b = mBw ? Number(mBw[1]) : 0;
         if (h > 0 && !out.some((x) => x.h === h && x.b === b)) out.push({ id: h, h, b });
       }
@@ -181,6 +180,7 @@
 
   /* مساعد تبديل الجودة الحقيقي داخل قائمة تروس YouTube (إذا تجاهل setPlaybackQualityRange) */
   let ytMenuBusy = false;
+  let ytAutoWanted = false;
   function ytSelectViaMenu(p, targetH) {
     if (ytMenuBusy || !p || typeof p.querySelector !== 'function') return false;
     const gear = p.querySelector('.ytp-settings-button');
@@ -197,34 +197,44 @@
       } catch { /* لا شيء */ }
       ytMenuBusy = false;
     };
+    const poll = (pred, cb, tries = 8) => {
+      const hit = pred();
+      if (hit) { cb(hit); return; }
+      if (tries <= 0) { restore(); return; }
+      setTimeout(() => poll(pred, cb, tries - 1), 40);
+    };
     try {
       if (menu) menu.style.opacity = '0';
       if (gear.getAttribute('aria-expanded') !== 'true') gear.click();
-      setTimeout(() => {
-        try {
-          const rows = [...p.querySelectorAll('.ytp-settings-menu .ytp-menuitem')];
-          const qRow = rows.find((r) => /quality|الجودة|דقه|^\d{3,4}p/i.test(r.textContent || ''));
-          if (!qRow) { restore(); return; }
-          qRow.click();
-          setTimeout(() => {
-            try {
-              const opts = [...p.querySelectorAll('.ytp-quality-menu .ytp-menuitem, .ytp-settings-menu .ytp-menuitem')];
-              let pick = null;
-              if (!targetH) {
-                pick = opts.find((el) => /auto|تلقائي/i.test(el.textContent || ''));
-              } else {
-                const parsed = opts
-                  .map((el) => ({ el, h: num((el.textContent || '').match(/(\d{3,4})p/i)?.[1]) }))
-                  .filter((x) => x.h > 0);
-                pick = (parsed.find((x) => x.h === targetH) || parsed.filter((x) => x.h <= targetH).sort((a, b) => b.h - a.h)[0] || parsed[parsed.length - 1])?.el || null;
-              }
-              if (pick) pick.click();
-            } finally {
-              setTimeout(restore, 40);
+      poll(() => {
+        const rows = [...p.querySelectorAll('.ytp-settings-menu .ytp-menuitem')];
+        return rows.find((r) => /quality|الجودة|דقه|qualit|\d{3,4}p/i.test(r.textContent || ''));
+      }, (qRow) => {
+        qRow.click();
+        poll(() => {
+          const qOpts = [...p.querySelectorAll('.ytp-quality-menu .ytp-menuitem')];
+          if (qOpts.length) return qOpts;
+          const panels = [...p.querySelectorAll('.ytp-settings-menu .ytp-panel')];
+          const last = panels[panels.length - 1];
+          const pOpts = last ? [...last.querySelectorAll('.ytp-menuitem')] : [];
+          return pOpts.some((el) => /\d{3,4}p/i.test(el.textContent || '')) ? pOpts : null;
+        }, (opts) => {
+          try {
+            let pick = null;
+            if (!targetH) {
+              pick = opts.find((el) => /auto|تلقائي/i.test(el.textContent || ''));
+            } else {
+              const parsed = opts
+                .map((el) => ({ el, h: num((el.textContent || '').match(/(\d{3,4})p/i)?.[1]) }))
+                .filter((x) => x.h > 0);
+              pick = (parsed.find((x) => x.h === targetH) || parsed.filter((x) => x.h <= targetH).sort((a, b) => b.h - a.h)[0] || parsed[parsed.length - 1])?.el || null;
             }
-          }, 50);
-        } catch { restore(); }
-      }, 45);
+            if (pick) pick.click();
+          } finally {
+            setTimeout(restore, 40);
+          }
+        });
+      });
       return true;
     } catch {
       restore();
@@ -249,16 +259,15 @@
   const dash5 = (p) => typeof p.getRepresentationsByType === 'function' && typeof p.setRepresentationForTypeById === 'function';
   const repBw = (r) => num(r.bandwidth || (r.bitrateInKbit ? r.bitrateInKbit * 1000 : 0));
   const isShaka = (o) => typeof o.getVariantTracks === 'function' && typeof o.selectVariantTrack === 'function';
-  const sameVideo = (o, v) => {
-    try { const m = o.media || (o.getVideoElement && o.getVideoElement()) || (o.getMediaElement && o.getMediaElement()); return !m || m === v; } catch { return true; }
+  const mediaOf = (o) => {
+    try { return o.media || (o.getVideoElement && o.getVideoElement()) || (o.getMediaElement && o.getMediaElement()) || null; } catch { return null; }
   };
 
   const findInstance = (v, pred, capArr) => {
-    if (Array.isArray(capArr)) {
-      for (const o of capArr) if (pred(o) && sameVideo(o, v)) return o;
-    }
-    for (const o of ancestorObjects(v)) if (pred(o) && sameVideo(o, v)) return o;
-    return globals().find((o) => pred(o) && sameVideo(o, v));
+    const pool = [...(Array.isArray(capArr) ? capArr : []), ...ancestorObjects(v), ...globals()];
+    const strict = pool.find((o) => pred(o) && mediaOf(o) === v);
+    if (strict) return strict;
+    return pool.find((o) => pred(o) && !mediaOf(o));
   };
 
   /* ---------- المحوّلات ---------- */
@@ -370,12 +379,14 @@
     { name: 'YouTube',
       find: () => { const p = document.getElementById('movie_player'); return p && typeof p.getAvailableQualityLevels === 'function' ? p : null; },
       levels: (p) => (p.getAvailableQualityLevels() || []).filter((q) => YT[q]).map((q) => ({ id: q, h: YT[q] })),
-      cur: (p) => ({ h: YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0, auto: false }),
+      cur: (p) => ({ h: YT[p.getPlaybackQuality && p.getPlaybackQuality()] || 0, auto: ytAutoWanted }),
       set: (p, lv, force) => {
         if (!lv) {
+          ytAutoWanted = true;
           p.setPlaybackQualityRange && p.setPlaybackQualityRange('tiny', 'highres');
           if (force) ytSelectViaMenu(p, 0);
         } else {
+          ytAutoWanted = false;
           p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id);
           p.setPlaybackQuality && p.setPlaybackQuality(lv.id);
           if (force) ytSelectViaMenu(p, lv.h);
@@ -412,6 +423,7 @@
         if (sr.__renditions) {
           const rs = [...sr.__renditions];
           rs.forEach((r, i) => { r.selected = !!lv && i === lv.id; });
+          if (!lv) { try { sr.__renditions.selectedIndex = -1; } catch { /* اختياري */ } }
           return;
         }
         const items = [...sr.querySelectorAll('[role="menuitemradio"]')];
@@ -449,14 +461,17 @@
       find: () => (hlsManifestLevels.length > 1 ? { __pin: true } : null),
       levels: () => hlsManifestLevels,
       cur: () => {
-        let p = 0;
-        try { p = num(localStorage.getItem('subex_hls_q')); } catch { p = 0; }
-        return { h: p, auto: !p };
+        let h = 0, b = 0;
+        try {
+          const [rh, rb] = String(localStorage.getItem('subex_hls_q') || '').split('@');
+          h = num(rh); b = num(rb);
+        } catch { h = 0; b = 0; }
+        return { h, b, auto: !h };
       },
       set: (_p, lv) => {
         try {
           if (!lv) localStorage.removeItem('subex_hls_q');
-          else localStorage.setItem('subex_hls_q', String(lv.h));
+          else localStorage.setItem('subex_hls_q', lv.h + (lv.b ? '@' + lv.b : ''));
         } catch { /* لا شيء */ }
       } },
   ];
@@ -465,7 +480,6 @@
   let wanted = null;          // 'auto' | رقم | null
   let appliedKey = '';
   let attempts = 0;
-  let lastAdapter = null;
 
   function detect() {
     const v = primaryVideo();
@@ -515,7 +529,6 @@
       out.levels = d.levels.filter((l) => { const k = l.h + '@' + (l.b || 0); if (seen.has(k)) return false; seen.add(k); return true; }).map((l) => ({ h: l.h, b: l.b || 0 })).sort((a, b) => b.h - a.h || b.b - a.b);
       try { const c = d.a.cur(d.p); out.current = c.h || d.v.videoHeight || 0; out.currentBitrate = c.b || 0; out.auto = !!c.auto; } catch { out.current = d.v.videoHeight || 0; }
     }
-    lastAdapter = out.adapter;
     try { window.dispatchEvent(new CustomEvent('subex-pc-state', { detail: JSON.stringify(out) })); } catch { /* لا شيء */ }
   }
 
@@ -532,13 +545,24 @@
       return;
     }
     if (d.cmd !== 'quality') return;
-    const nw = d.q == null ? null : legacy(d.q);
+    if (d.q == null) {
+      wanted = null;
+      appliedKey = '';
+      attempts = 0;
+      setTimeout(report, 200);
+      return;
+    }
+    const nw = legacy(d.q);
     const changed = nw !== wanted;
     wanted = nw;
     if (d.force || changed) { appliedKey = ''; attempts = 0; apply(true); } else apply(false);
     setTimeout(report, 700);
   });
   try { apply(false); report(); } catch { /* لا شيء */ }
-  setInterval(() => { try { apply(false); } catch { /* مشغّل يرمي: لا نكسر الدورة */ } try { report(); } catch { /* لا شيء */ } }, 2500);
-  window.__subexPlayerProbe = () => ({ adapter: lastAdapter }); // للاختبار فقط
+  const pollIv = setInterval(() => {
+    if (document.hidden || !queryVideos().length) return;
+    try { apply(false); } catch { /* مشغّل يرمي: لا نكسر الدورة */ }
+    try { report(); } catch { /* لا شيء */ }
+  }, 2500);
+  window.addEventListener('pagehide', () => clearInterval(pollIv));
 })();

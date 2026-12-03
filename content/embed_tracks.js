@@ -21,25 +21,25 @@
     return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + x;
   };
   function scan() {
+    if (document.hidden) return;
     for (const v of document.querySelectorAll('video')) {
       let i = 0;
       for (const t of v.textTracks || []) {
         i++;
         if (t.kind !== 'subtitles' && t.kind !== 'captions') continue;
-        const key = location.pathname + ':' + (t.language || i) + ':' + (t.label || '');
-        if (sent.has(key)) continue;
         try {
-          if (t.mode === 'disabled') t.mode = 'hidden'; // يحمّل المؤقتات دون إظهارها
-        } catch {
-          /* لا شيء */
-        }
+          if (t.mode === 'disabled') t.mode = 'hidden';
+        } catch { /* لا شيء */ }
         const cues = t.cues ? [...t.cues] : [];
         if (!cues.length) continue;
+        const key = location.pathname + ':' + (t.language || i) + ':' + (t.label || '') + ':' + cues.length;
+        if (sent.has(key)) continue;
         sent.add(key);
         const body = 'WEBVTT\n\n' + cues.map((c) => ts(c.startTime) + ' --> ' + ts(c.endTime) + '\n' + String(c.text || '').trim()).join('\n\n') + '\n';
         post({ kind: 'fetch', url: location.origin + '/__textTrack/' + encodeURIComponent(t.language || 'und') + '.' + i + '.vtt', status: 200, ct: 'text/vtt', body });
       }
     }
   }
-  setInterval(scan, 2000);
+  const iv = setInterval(scan, 2000);
+  window.addEventListener('pagehide', () => clearInterval(iv));
 })();

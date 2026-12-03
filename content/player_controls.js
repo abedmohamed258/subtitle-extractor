@@ -42,10 +42,10 @@
     if (!sites || typeof sites !== 'object' || !host) return null;
     if (sites[host]) return sites[host];
     if (sites['www.' + host]) return sites['www.' + host];
-    const k = Object.keys(sites).find((d) => {
-      const nd = normHost(d);
-      return nd && (host === nd || host.endsWith('.' + nd));
-    });
+    const k = Object.keys(sites)
+      .map((d) => ({ raw: d, nd: normHost(d) }))
+      .filter((x) => x.nd && (host === x.nd || host.endsWith('.' + x.nd)))
+      .sort((a, b) => b.nd.length - a.nd.length)[0]?.raw;
     return k ? sites[k] : null;
   }
 
@@ -91,22 +91,33 @@
 
   function applyBoost(v, want) {
     let n = nodes.get(v);
-    if (!n) { n = { ctx: null, gain: null, src: null, status: 'off' }; nodes.set(v, n); }
+    if (!n) { n = { ctx: null, gain: null, src: null, comp: null, status: 'off' }; nodes.set(v, n); }
     const level = want == null ? 1 : clamp(Number(want) || 1, 1, BOOST_MAX);
+    const block = boostBlock(v);
     if (level <= 1 && !n.gain) { n.status = 'off'; return; }
     if (n.gain) {
+      if (block) {
+        n.gain.gain.value = 1;
+        n.status = 'blocked:' + block;
+        try { if (n.ctx && n.ctx.state === 'running') n.ctx.suspend().catch(() => {}); } catch { /* لا شيء */ }
+        return;
+      }
       n.gain.gain.value = level;
       n.status = level > 1 ? 'on' : 'off';
-      try { if (n.ctx.state === 'suspended') n.ctx.resume(); } catch { /* لا شيء */ }
+      try {
+        if (n.ctx) {
+          if (level <= 1 && n.ctx.state === 'running') n.ctx.suspend().catch(() => {});
+          else if (level > 1 && n.ctx.state === 'suspended') n.ctx.resume().catch(() => {});
+        }
+      } catch { /* لا شيء */ }
       return;
     }
-    const block = boostBlock(v);
     if (block) { n.status = 'blocked:' + block; return; }
     if (!(navigator.userActivation && navigator.userActivation.hasBeenActive)) {
       n.status = 'wait-gesture';
       if (!n.waiting) {
         n.waiting = true;
-        const go = () => { n.waiting = false; applyAll(); report(); };
+        const go = () => { n.waiting = false; applyAll(false); report(); };
         window.addEventListener('pointerdown', go, { once: true, capture: true });
         window.addEventListener('keydown', go, { once: true, capture: true });
       }
@@ -122,10 +133,10 @@
       comp.attack.value = 0.003; comp.release.value = 0.25;
       gain.gain.value = level;
       src.connect(gain); gain.connect(comp); comp.connect(ctx.destination);
-      n.ctx = ctx; n.src = src; n.gain = gain;
+      n.ctx = ctx; n.src = src; n.gain = gain; n.comp = comp;
       n.status = level > 1 ? 'on' : 'off';
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    } catch (e) {
+    } catch {
       n.status = 'error';
     }
   }
@@ -139,54 +150,66 @@
     }
   }
 
-  function applyAll(force) {
-    const e = effective();
+  function syncPinnedQualityStorage(quality) {
     try {
-      const qNum = Number(String(e.quality || '').split('@')[0]);
-      if (e.quality && e.quality !== 'auto' && Number.isFinite(qNum) && qNum > 0) localStorage.setItem('subex_hls_q', String(qNum));
-      else localStorage.removeItem('subex_hls_q');
+      const raw = quality != null && quality !== 'auto' ? String(quality).trim() : '';
+      const qNum = Number(raw.split('@')[0]);
+      const nextVal = raw && Number.isFinite(qNum) && qNum > 0 ? raw : '';
+      const curVal = localStorage.getItem('subex_hls_q') || '';
+      if (nextVal && curVal !== nextVal) localStorage.setItem('subex_hls_q', nextVal);
+      else if (!nextVal && curVal) localStorage.removeItem('subex_hls_q');
     } catch { /* لا شيء */ }
+  }
+
+  function applyAll(forceSpeedAndQuality) {
+    const e = effective();
+    syncPinnedQualityStorage(e.quality);
     for (const v of queryVideos()) {
+      const firstTime = !hooked.has(v);
       hook(v);
-      applySpeed(v, !!force);
+      if (forceSpeedAndQuality || firstTime) applySpeed(v, !!forceSpeedAndQuality);
       applyBoost(v, e.boost);
     }
-    if (e.speed != null) {
+    if (forceSpeedAndQuality && e.speed != null) {
       const sp = clamp(Number(e.speed) || 1, SPEED_MIN, SPEED_MAX);
-      window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'speed', speed: sp, force: !!force }) }));
+      window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'speed', speed: sp, force: true }) }));
     }
-    if (e.quality != null) {
-      window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'quality', q: e.quality, force: !!force }) }));
-    }
+    window.dispatchEvent(new CustomEvent(EV_CMD, { detail: JSON.stringify({ cmd: 'quality', q: e.quality ?? null, force: !!forceSpeedAndQuality }) }));
   }
 
   const hooked = new WeakSet();
+  const lifeState = new WeakMap();
+  const LIFE_EVENTS = ['play', 'playing', 'seeking', 'seeked', 'pause', 'waiting'];
+  function getLife(v) {
+    let st = lifeState.get(v);
+    if (!st) { st = { lifeAt: 0, fightWindow: 0, fights: 0 }; lifeState.set(v, st); }
+    return st;
+  }
   function hook(v) {
     if (hooked.has(v)) return;
     hooked.add(v);
-    // نعيد التطبيق عند تحميل مصدر جديد فقط؛ لو غيّر المستخدم السرعة من واجهة الموقع نحترمها.
     for (const ev of ['loadedmetadata', 'canplay', 'emptied']) {
       v.addEventListener(ev, () => { applySpeed(v, true); applyBoost(v, effective().boost); schedule(); });
     }
     v.addEventListener('resize', schedule);
-    // مواقع كثيرة (Udemy وغيره) ويوتيوب عند تبديل ملء الشاشة تُعيد السرعة إلى 1x عند التشغيل/التقديم.
-    // إن حدث ratechange مباشرة بعد حدث دورة حياة (play/seeked/ملء الشاشة) نعيد سرعة المستخدم؛
-    // وما عدا ذلك نعدّه اختيارًا يدويًا من واجهة الموقع فنحترمه.
-    for (const ev of LIFE_EVENTS) v.addEventListener(ev, () => { lifeAt = Date.now(); });
+    for (const ev of LIFE_EVENTS) v.addEventListener(ev, () => { getLife(v).lifeAt = Date.now(); });
     v.addEventListener('ratechange', () => {
       const e = effective();
+      const st = getLife(v);
       const now = Date.now();
-      if (e.speed != null && now - lifeAt < 600) {
-        if (now - fightWindow > 5000) { fightWindow = now; fights = 0; }
+      if (e.speed != null && now - st.lifeAt < 600) {
+        if (now - st.fightWindow > 5000) { st.fightWindow = now; st.fights = 0; }
         const sp = clamp(Number(e.speed) || 1, SPEED_MIN, SPEED_MAX);
-        if (Math.abs(v.playbackRate - sp) > 0.001 && fights < 4) { fights++; applySpeed(v, true); }
+        if (Math.abs(v.playbackRate - sp) > 0.001 && st.fights < 4) { st.fights++; applySpeed(v, true); }
       }
       schedule();
     });
   }
-  const LIFE_EVENTS = ['play', 'playing', 'seeking', 'seeked', 'pause', 'waiting'];
-  let lifeAt = 0, fightWindow = 0, fights = 0;
-  document.addEventListener('fullscreenchange', () => { lifeAt = Date.now(); setTimeout(() => applyAll(true), 250); }, true);
+  document.addEventListener('fullscreenchange', () => {
+    const now = Date.now();
+    for (const v of queryVideos()) getLife(v).lifeAt = now;
+    setTimeout(() => applyAll(true), 250);
+  }, true);
 
   function snapshot() {
     const vids = queryVideos();
@@ -296,26 +319,46 @@
 
   let hadVideo = false;
   const observedRoots = new WeakSet();
-  const scanWatchRoots = (mo) => {
-    for (const el of document.querySelectorAll('*')) {
+  const scanSubtreeForShadow = (mo, root) => {
+    if (!root || root.nodeType !== 1) return;
+    if (root.shadowRoot && !observedRoots.has(root.shadowRoot)) {
+      observedRoots.add(root.shadowRoot);
+      try { mo.observe(root.shadowRoot, { childList: true, subtree: true }); } catch { /* لا شيء */ }
+    }
+    for (const el of root.querySelectorAll('*')) {
       if (el.shadowRoot && !observedRoots.has(el.shadowRoot)) {
         observedRoots.add(el.shadowRoot);
         try { mo.observe(el.shadowRoot, { childList: true, subtree: true }); } catch { /* لا شيء */ }
       }
     }
   };
+  let moTimer = null;
+  let statusIv = null;
   const start = () => {
-    const mo = new MutationObserver(() => {
-      scanWatchRoots(mo);
-      const has = queryVideos().length > 0;
-      if (has) { hadVideo = true; applyAll(); schedule(); }
-      else if (hadVideo) { hadVideo = false; schedule(); }
+    const mo = new MutationObserver((muts) => {
+      for (const mut of muts) {
+        for (const node of mut.addedNodes) scanSubtreeForShadow(mo, node);
+      }
+      if (moTimer) return;
+      moTimer = setTimeout(() => {
+        moTimer = null;
+        const has = queryVideos().length > 0;
+        if (has) { hadVideo = true; applyAll(false); schedule(); }
+        else if (hadVideo) { hadVideo = false; schedule(); }
+      }, 300);
     });
     mo.observe(document.documentElement, { childList: true, subtree: true });
-    scanWatchRoots(mo);
+    scanSubtreeForShadow(mo, document.documentElement);
     if (queryVideos().length) hadVideo = true;
-    applyAll();
-    setInterval(() => { if (queryVideos().length) { applyAll(false); report(); } }, 4000);
+    applyAll(true);
+    statusIv = setInterval(() => {
+      if (!document.hidden && queryVideos().length) report();
+    }, 4000);
+    window.addEventListener('pagehide', () => {
+      mo.disconnect();
+      if (moTimer) { clearTimeout(moTimer); moTimer = null; }
+      if (statusIv) { clearInterval(statusIv); statusIv = null; }
+    });
   };
   if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
 })();
