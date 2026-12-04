@@ -469,7 +469,7 @@ test('content_scripts: دعم عام http/https + YouTube embed/watch + MAIN + d
   eq(manifest.content_scripts.length, 6);
   const ytm = manifest.content_scripts.filter((c) => c.matches.every((m) => m.includes('youtube')));
   eq(ytm.length, 3);
-  ok(ytm.every((c) => c.matches.every((m) => (m.endsWith('/embed/*') || m.endsWith('/watch*') || m.endsWith('/playlist*')))), 'YouTube: embed و watch و playlist فقط');
+  ok(ytm.every((c) => c.matches.every((m) => (m.endsWith('/embed/*') || m.endsWith('/watch*') || m.endsWith('/shorts/*') || m.endsWith('/playlist*')))), 'YouTube: embed و watch و shorts و playlist فقط');
   const [mainW, isolated] = manifest.content_scripts;
   eq(mainW.world, 'MAIN');
   eq(mainW.run_at, 'document_start');
@@ -733,6 +733,9 @@ test('DRM vendor and noise rules (data-driven table)', () => {
   eq(cls.jsonLooksLikeCaptions('https://x.com/config.json', '{"a":1}'), false);
   eq(cls.jsonLooksLikeCaptions('https://x.com/api/lessons/12/captions.json', ''), true);
   eq(cls.jsonLooksLikeCaptions('https://x.com/api/t', '{"cues":[{"start":0,"end":1,"text":"a"}]}'), true);
+  eq(cls.jsonLooksLikeCaptions('https://dev.vdocipher.com/api/meta/abc?otp=x', JSON.stringify({ captions: [], chapters: [], language: { hash: 'rr235g' } })), false, 'بيانات VdoCipher بـ captions فارغة ليست مرشح ترجمة');
+  eq(cls.jsonLooksLikeCaptions('https://dev.vdocipher.com/api/meta/abc?otp=x', JSON.stringify({ captions: [{ url: 'https://x/en.vtt', language: 'en' }] })), true, 'قائمة ترجمات غير فارغة تُعدّ مرشحًا');
+  eq(cls.jsonLooksLikeCaptions('https://x.com/api/cap', '{"captions":"https://x/en.vtt"}'), true, 'رابط ترجمة كنص يبقى مرشحًا');
 });
 
 import * as ytp from '../core/ytplaylist.js';
@@ -1084,7 +1087,7 @@ await test('player_main & panel_ports: proxy capture on existing globals, reset 
   const states = [];
   const dashPlayer = { _id: 'dash1', getRepresentationsByType: () => [{ id: '1', height: 720, bandwidth: 1e6 }], getCurrentRepresentationForType: () => ({ id: '1', height: 720 }), getSettings: () => ({ streaming: { abr: { autoSwitchBitrate: { video: false } } } }), setRepresentationForTypeById() {}, setAutoSwitchQualityFor() {} };
   const pWin = {
-    document: { hidden: false, querySelectorAll: () => [], getElementById: () => null },
+    document: { hidden: false, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} },
     Plyr: function ExistingPlyr() { this.quality = 720; },
     dashjs: { MediaPlayer: () => ({ create: () => dashPlayer }) },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
@@ -1250,6 +1253,317 @@ test('CourseStudio v2.3.8: عدم كتم الصوت عند 100%، ترقية con
   ok(pmSrc.includes('player-settings-icon') && pmSrc.includes('yt-list-item-view-model') && pmSrc.includes('subex_c0'), 'يدعم قائمة إعدادات YouTube الحديثة 2026 مع إخفاء بصري للأدوات الزائدة عند subex_c0');
   ok(reSrc.includes('subex_c0') && reSrc.includes('addOrReplaceParams'), 'يضيف قاعدة DNR لترقية controls=0 إلى controls=1&subex_c0=1 داخل إطارات YouTube');
   ok(nbRaw.includes("if DEVICE == 'cpu':") && nbRaw.includes("'small'"), 'نوتبوك Colab ينزّل النموذج تلقائيًا عند العمل على CPU بدون GPU');
+});
+
+test('YouTube: استعادة الجودة بعد انحدار خارجي مع قائمة جاهزة غير قابلة للاستخدام (سلوك في node:vm)', async () => {
+  const vm = await import('node:vm');
+  const calls = [];
+  const timeouts = [];
+  const intervals = [];
+  let quality = 'tiny';
+  let qualityListener = null;
+  let cmdListener = null;
+  const video = {
+    videoWidth: 640,
+    videoHeight: 144,
+    currentSrc: 'https://www.youtube.com/embed/x',
+    addEventListener() {},
+    querySelectorAll: () => [],
+  };
+  const player = {
+    getAvailableQualityLevels: () => ['hd1080', 'hd720', 'medium', 'tiny', 'auto'],
+    getPlaybackQuality: () => quality,
+    setPlaybackQualityRange: (...a) => calls.push(['range', ...a]),
+    setPlaybackQuality: (...a) => calls.push(['set', ...a]),
+    addEventListener: (ev, fn) => { if (ev === 'onPlaybackQualityChange') qualityListener = fn; },
+    querySelector: () => null,
+  };
+  const settingsBtn = { click() {} };
+  const doc = {
+    hidden: false,
+    documentElement: { classList: { add() {}, remove() {} } },
+    getElementById: (id) => (id === 'movie_player' ? player : null),
+    querySelector: (sel) => (/player-settings-icon|Playback Settings/i.test(sel) ? settingsBtn : null),
+    querySelectorAll: (sel) => (sel === 'video' ? [video] : []),
+    addEventListener() {},
+  };
+  const win = {
+    document: doc,
+    location: { hostname: 'example.com', search: '' },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o.detail; } },
+    dispatchEvent() {},
+    addEventListener: (ev, fn) => { if (ev === 'subex-pc-cmd') cmdListener = fn; },
+    setTimeout: (fn, ms) => {
+      const t = setTimeout(() => { const i = timeouts.indexOf(t); if (i >= 0) timeouts.splice(i, 1); fn(); }, ms);
+      timeouts.push(t);
+      return t;
+    },
+    clearTimeout: (t) => {
+      clearTimeout(t);
+      const i = timeouts.indexOf(t);
+      if (i >= 0) timeouts.splice(i, 1);
+    },
+    setInterval: (fn, ms) => {
+      const t = setInterval(fn, ms);
+      if (t.unref) t.unref();
+      intervals.push(t);
+      return t;
+    },
+    clearInterval: (t) => {
+      clearInterval(t);
+      const i = intervals.indexOf(t);
+      if (i >= 0) intervals.splice(i, 1);
+    },
+  };
+  win.window = win;
+  vm.createContext(win);
+  vm.runInContext(readFileSync(path.join(ROOT, 'content/player_main.js'), 'utf8'), win);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    cmdListener({ detail: JSON.stringify({ cmd: 'quality', q: 360 }) });
+    await sleep(900);
+    ok(typeof qualityListener === 'function', 'يشغّل على تغيير جودة المشغّل');
+    cmdListener({ detail: JSON.stringify({ cmd: 'quality', q: 360 }) });
+    await sleep(100);
+    ok(calls.some((c) => c[0] === 'set' && c[1] === 'medium'), 'القائمة الجاهزة لكن غير القابلة للاستخدام تُسقط إلى API');
+    const before = calls.length;
+    quality = 'tiny';
+    video.videoHeight = 144;
+    qualityListener();
+    await sleep(900);
+    ok(calls.slice(before).some((c) => c[0] === 'set' && c[1] === 'medium'), 'يعيد تثبيت medium بعد انحدار خارجي بلا cmd جديد');
+  } finally {
+    for (const t of timeouts) clearTimeout(t);
+    for (const t of intervals) clearInterval(t);
+  }
+});
+
+test('pcBest: إطار الدرس بالجودات يتفوّق على الإطار العلوي الأكبر (سلوك في node:vm)', async () => {
+  const vm = await import('node:vm');
+  const src = readFileSync(path.join(ROOT, 'ui/panel/player_controls_view.js'), 'utf8')
+    .replace(/^import .*?;$/gm, '')
+    .replace(/^export /gm, '');
+  const ctx = vm.createContext({});
+  vm.runInContext(`${src}\nglobalThis.__pc = pc; globalThis.__pcBest = pcBest;`, ctx);
+  const withQuality = { hasVideo: true, width: 640, height: 360, quality: { available: [1080, 720, 360, 144] } };
+  ctx.__pc.frames = { '0': { hasVideo: true, width: 1920, height: 1080 }, '7': { ...withQuality, tag: 'lesson' } };
+  ok(ctx.__pcBest().tag === 'lesson', 'إطار الجودات يُختار قبل المساحة الأكبر');
+  ctx.__pc.frames = { '0': { ...withQuality, tag: 'top' }, '7': { ...withQuality, tag: 'lesson' } };
+  ok(ctx.__pcBest().tag === 'lesson', 'الإطار غير العلوي يُختار عند تساوي الجودات');
+  ctx.__pc.frames = { '3': { ...withQuality, tag: 'small', width: 0, height: 0 }, '4': { ...withQuality, tag: 'big', width: 1920, height: 1080 } };
+  ok(ctx.__pcBest().tag === 'big', 'مكافأة المساحة غير الصفرية تفصل بين إطارين متساويين بالجودات');
+  ctx.__pc.frames = { '7': { ...withQuality, tag: 'few', width: 640, height: 360, count: 1 }, '8': { ...withQuality, tag: 'many', width: 320, height: 180, count: 9 } };
+  ok(ctx.__pcBest().tag === 'many', 'وزن count نفسه المستخدم في resolveVideoFrameId يفصل بين إطارين متساويين بالجودات');
+});
+
+test('apply: مصدر فيديو جديد يعيد تطبيق الجودة بعد نفاد المحاولات (سلوك في node:vm)', async () => {
+  const vm = await import('node:vm');
+  let currentSrc = 'https://example.com/lesson1/144p.mp4';
+  const setCalls = [];
+  const sources = [360, 720].map((h) => ({
+    src: `https://example.com/lesson1/${h}p.mp4`,
+    getAttribute: (k) => (k === 'size' ? String(h) : null),
+  }));
+  const video = {
+    videoWidth: 1280,
+    videoHeight: 144,
+    paused: true,
+    currentTime: 0,
+    playbackRate: 1,
+    get currentSrc() { return currentSrc; },
+    get src() { return currentSrc; },
+    set src(v) {
+      setCalls.push(v);
+      if (currentSrc.includes('lesson1')) throw new Error('المحوّل رفض إعادة التحميل');
+    },
+    querySelectorAll: (sel) => (sel === 'source' ? sources : []),
+    addEventListener() {},
+  };
+  const intervals = [];
+  const timeouts = [];
+  let cmdListener = null;
+  const doc = {
+    hidden: false,
+    documentElement: { classList: { add() {}, remove() {} } },
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel === 'video' ? [video] : []),
+    addEventListener() {},
+  };
+  const win = {
+    document: doc,
+    location: { hostname: 'example.com', search: '' },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o.detail; } },
+    dispatchEvent() {},
+    addEventListener: (ev, fn) => { if (ev === 'subex-pc-cmd') cmdListener = fn; },
+    setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); timeouts.push(t); return t; },
+    clearTimeout: (t) => clearTimeout(t),
+    setInterval: (fn, ms) => { const t = setInterval(fn, ms); if (t.unref) t.unref(); intervals.push(t); return t; },
+    clearInterval: (t) => clearInterval(t),
+  };
+  win.window = win;
+  vm.createContext(win);
+  const raw = readFileSync(path.join(ROOT, 'content/player_main.js'), 'utf8');
+  vm.runInContext(raw.replace(/\}\)\(\);\s*$/, 'globalThis.__apply = apply; globalThis.__attempts = () => attempts; })();'), win);
+  try {
+    cmdListener({ detail: JSON.stringify({ cmd: 'quality', q: 360, force: true }) });
+    ok(setCalls.length === 1, 'أول طلب يصل إلى المحوّل');
+    const blocked = setCalls.length;
+    for (let i = 0; i < 4; i++) win.__apply(false);
+    ok(setCalls.length === blocked + 3, 'المحوّل يُحجب بعد نفاد المحاولات');
+    ok(win.__attempts() > 3, 'العدّاد بلغ الحاجز');
+    currentSrc = 'https://example.com/lesson2/144p.mp4';
+    win.__apply(false);
+    ok(setCalls.length === blocked + 4, 'مصدر جديد يعيد استدعاء set بلا force');
+  } finally {
+    for (const t of timeouts) clearTimeout(t);
+    for (const t of intervals) clearInterval(t);
+  }
+});
+
+test('hlsManifestLevels: حدث emptied يصفّر جودات manifest من فيديو سابق (سلوك في node:vm)', async () => {
+  const vm = await import('node:vm');
+  const listeners = {};
+  const winListeners = {};
+  const win = {
+    document: { hidden: false, querySelectorAll: () => [], getElementById: () => null, addEventListener: (ev, fn) => { listeners[ev] = fn; } },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o.detail; } },
+    dispatchEvent() {},
+    addEventListener: (ev, fn) => { winListeners[ev] = fn; },
+    setTimeout: (fn) => { const t = setTimeout(fn, 1); if (t.unref) t.unref(); return t; },
+    clearTimeout,
+    setInterval: () => ({ unref() {} }),
+    clearInterval,
+  };
+  win.window = win;
+  vm.createContext(win);
+  const raw = readFileSync(path.join(ROOT, 'content/player_main.js'), 'utf8')
+    .replace(/\}\)\(\);\s*$/, 'globalThis.__hlsLevels = () => hlsManifestLevels; })();');
+  vm.runInContext(raw, win);
+  winListeners['subex-hls-manifest']({ detail: JSON.stringify({ body: '#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1280x720\n720p.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=500000,RESOLUTION=854x480\n480p.m3u8' }) });
+  ok(win.__hlsLevels().length === 2, 'قائمة manifest تُقرأ من الفيديو');
+  listeners.emptied();
+  ok(win.__hlsLevels().length === 0, 'emptied يمنع نسب جودات فيديو سابق لفيديو جديد');
+});
+
+test('applyBoost: onstatechange يستأنف AudioContext المعلّق (سلوك في node:vm)', async () => {
+  const vm = await import('node:vm');
+  let resumeCalls = 0;
+  const ctx = {
+    state: 'suspended',
+    destination: {},
+    createMediaElementSource: () => ({ connect() {} }),
+    createGain: () => ({ gain: { value: 1 }, connect() {} }),
+    createDynamicsCompressor: () => ({ threshold: {}, knee: {}, ratio: { value: 1 }, attack: {}, release: {}, connect() {} }),
+    resume() { resumeCalls++; this.state = 'running'; return Promise.resolve(); },
+  };
+  const win = {
+    navigator: { userActivation: { hasBeenActive: true } },
+    URL,
+    location: { href: 'https://example.com/lesson', origin: 'https://example.com' },
+    AudioContext: function FakeCtx() { return ctx; },
+    document: { hidden: false, querySelectorAll: () => [], addEventListener() {} },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o.detail; } },
+    dispatchEvent() {},
+    addEventListener() {},
+    setTimeout: (fn) => { const t = setTimeout(fn, 1); if (t.unref) t.unref(); return t; },
+    clearTimeout,
+    setInterval: () => ({ unref() {} }),
+    clearInterval,
+    chrome: { runtime: { id: 'x', onMessage: { addListener() {} }, sendMessage() {} }, storage: { local: { get() {} }, onChanged: { addListener() {} }, session: { get() {}, onChanged: { addListener() {} } } } },
+  };
+  win.window = win;
+  vm.createContext(win);
+  const raw = readFileSync(path.join(ROOT, 'content/player_controls.js'), 'utf8')
+    .replace(/\}\)\(\);\s*$/, 'globalThis.__applyBoost = applyBoost; })();');
+  vm.runInContext(raw, win);
+  const video = { currentSrc: 'https://example.com/lesson/v.mp4', mediaKeys: null, addEventListener() {} };
+  win.__applyBoost(video, 2);
+  ok(resumeCalls === 1 && typeof ctx.onstatechange === 'function', 'التضخيم يربط onstatechange ويستأنف عند الإنشاء');
+  ctx.state = 'suspended';
+  ctx.onstatechange();
+  ok(resumeCalls === 2 && ctx.state === 'running', 'التعليق بعد العودة من تاب آخر يُستأنف تلقائيًا');
+});
+
+test('buildHandoff: درس VdoCipher بلا ترجمة يُبلّغ حظر DRM بدل وعد بتنزيل محمي', async () => {
+  const ch = await import(path.join(ROOT, 'background/colab_handoff.js'));
+  const prevChrome = globalThis.chrome;
+  globalThis.chrome = {
+    runtime: { getManifest: () => ({ version: '2.3.8' }) },
+    storage: { local: { get: (keys, cb) => cb({}) } },
+  };
+  try {
+    store.setContext(7781, { url: 'https://ahmed-elgohary.com/userprofile/courses/course/26/sections/88/video/18101', title: 'المحاضرة الخامسة' });
+    store.addNet(7781, [{ kind: 'media', url: 'https://cdn03.vdocipher.com/media/JfXL8C1K7e2AM/5ac62470/track.mp4', ct: 'video/mp4', status: 200, source: 'net', ts: Date.now() }]);
+    const handoff = await ch.buildHandoff(7781);
+    eq(handoff.videoPlan.mode, 'blocked', 'خطة الفيديو محظورة صراحةً عند DRM');
+    ok(/DRM|vdocipher/i.test(handoff.videoPlan.reason), 'السبب يذكر DRM/VdoCipher بدل ادعاء توفر ملف قابل للتنزيل');
+    eq(handoff.drmBlocked, true);
+    ok(handoff.jobJson.langHint === 'ar' || typeof handoff.jobJson.langHint === 'string', 'تُبنى معاملات Colab حتى للحالة المحظورة');
+  } finally {
+    globalThis.chrome = prevChrome;
+    store.pruneTab(7781);
+  }
+});
+
+test('vdo_notice: تنبيه صادق عند خطأ VdoCipher 2105 مع زر YouTube إن وُجد (سلوك في node:vm)', async () => {
+  const vm = await import('node:vm');
+  function makeDoc(withYt) {
+    const byId = new Map();
+    const root = { appendChild(el) { byId.set(el.id, el); } };
+    return {
+      body: root,
+      documentElement: root,
+      getElementById: (id) => byId.get(id) || null,
+      querySelectorAll: () => (withYt ? [{ href: 'https://www.youtube.com/watch?v=abc' }, { href: 'https://www.goharysupport.com/student?data=abc' }] : []),
+      createElement: () => ({ style: { cssText: '' }, children: [], setAttribute() {}, append(...els) { this.children.push(...els); }, appendChild(el) { this.children.push(el); }, remove() {}, get textContent() { return this._t || ''; }, set textContent(v) { this._t = v; } }),
+    };
+  }
+  let tick = null;
+  const win = {
+    open() {},
+    top: null,
+    URL,
+    location: { href: 'https://ahmed-elgohary.com/lesson' },
+    addEventListener() {},
+    performance: { getEntriesByType: () => [{ name: 'https://license.vdocipher.com/auth4', responseStatus: 403 }] },
+    setInterval: (fn) => { tick = fn; return 1; },
+    clearInterval: () => { tick = null; },
+  };
+  win.window = win;
+  win.top = win;
+  vm.createContext(win);
+  vm.runInContext(readFileSync(path.join(ROOT, 'content/vdo_notice.js'), 'utf8'), win);
+  const doc = makeDoc(false);
+  ok(win.showSubexVdoNotice(doc, win) === true, 'يُنشئ التنبيه عند استلام إشعار الفشل');
+  const box = doc.getElementById('subex-vdo2105-notice');
+  ok(box && /2105/.test(box.children[0].textContent) && !/تم|نجاح/i.test(box.children[1].textContent), 'النص يذكر الخطأ ولا يدّعي تجاوز DRM');
+  ok(win.showSubexVdoNotice(doc, win) === false, 'لا يكرر التنبيه في نفس التحميل');
+  const doc2 = makeDoc(true);
+  win.showSubexVdoNotice(doc2, win);
+  const btns = doc2.getElementById('subex-vdo2105-notice').children[2].children;
+  ok(btns.some((b) => /YouTube/.test(b.textContent)), 'يعرض زر النسخة البديلة إن وُجد رابط YouTube');
+  ok(btns.some((b) => /غير محمية/.test(b.textContent)), 'يعرض زر طلب نسخة غير محمية من دعم المنصة');
+  const doc3 = makeDoc(false);
+  win.__SUBEX_VDO_WATCH__(doc3, win);
+  ok(typeof tick === 'function', 'مراقب Resource Timing يُسجَّل في الإطار العلوي');
+  tick();
+  ok(!!doc3.getElementById('subex-vdo2105-notice'), 'استجابة 403 من license.vdocipher.com تُظهر التنبيه تلقائيًا');
+  const evilDoc = makeDoc(false);
+  evilDoc.querySelectorAll = () => [{ href: 'javascript:alert(1)//youtube.com/watch?v=x' }];
+  win.showSubexVdoNotice(evilDoc, win);
+  ok(!evilDoc.getElementById('subex-vdo2105-notice').children[2].children.some((b) => /YouTube/.test(b.textContent)), 'رابط javascript: لا يصير زر YouTube');
+  const hiddenDoc = makeDoc(false);
+  hiddenDoc.body.innerText = 'Error 2105 — Linux غير مدعوم';
+  win.performance = { getEntriesByType: () => [{ name: 'https://license.vdocipher.com/auth4', responseStatus: 0 }] };
+  win.__SUBEX_VDO_WATCH__(hiddenDoc, win);
+  tick();
+  ok(!!hiddenDoc.getElementById('subex-vdo2105-notice'), 'نص الخطأ داخل المشغّل يكشف العطل حتى لو أخفى المتصفح responseStatus');
+  ok(readFileSync(path.join(ROOT, 'content/content_main.js'), 'utf8').includes("if (typeof window.__SUBEX_VDO_WATCH__ === 'function') window.__SUBEX_VDO_WATCH__();"), 'المراقبة تُطلق في كل الإطارات لا في الإطار العلوي فقط');
 });
 
 test('injectColabConfig: يحقن إعدادات الدرس داخل خلايا .ipynb بنحو بايثون سليم', async () => {

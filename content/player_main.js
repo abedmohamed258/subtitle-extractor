@@ -183,6 +183,7 @@
       }
     } catch { /* لا شيء */ }
   });
+  document.addEventListener('emptied', () => { hlsManifestLevels = []; }, true);
 
   /* مساعد تبديل وتثبيت جودة YouTube الحقيقي (يدعم embedded controls=0 بعد تحويله لـ controls=1 بمسار مرئي مخفي، والواجهة الحديثة والقديمة، دون صراع SABR) */
   let ytMenuBusy = false;
@@ -290,9 +291,9 @@
           const vh = (primaryVideo() && primaryVideo().videoHeight) || 0;
           if (apiH === lv.h || vh === lv.h) return;
           if (hasYtSettingsMenu(p)) {
-            if (Date.now() - ytMenuLastAt >= 5000 && ytMenuAttempts < 3) {
-              setTimeout(() => { try { apply(false); } catch { /* لا شيء */ } }, 500);
-            }
+            // لا نُصفّر سقف القائمة هنا: إعادة الضبط تحدث عند نقرة المستخدم أو تغيّر المصدر فقط،
+            // كي لا نُحيي حلقة صراع SABR التي عولجت في 2.3.8. الاستعادة تمر عبر فرع API البديل.
+            setTimeout(() => { try { apply(false); } catch { /* لا شيء */ } }, 500);
           } else if (Date.now() - ytLastSetAt >= 3500) {
             syncYtQualityStorage(lv.h);
             ytLastSetAt = Date.now();
@@ -576,12 +577,13 @@
         }
         ytAutoWanted = false;
         if (userClick || ytLastRangeId !== lv.id) syncYtQualityStorage(lv.h);
-        if (menuReady) {
-          if ((force || now - ytMenuLastAt >= 5000) && (userClick || ytMenuAttempts < 3)) {
-            ytMenuAttempts++;
-            ytSelectViaMenu(p, lv.h);
-          }
-        } else if (userClick || ytLastRangeId !== lv.id || now - ytLastSetAt >= 8000) {
+        const menuUsable = (force || now - ytMenuLastAt >= 5000) && (userClick || ytMenuAttempts < 3);
+        if (menuReady && menuUsable) {
+          ytMenuAttempts++;
+          ytSelectViaMenu(p, lv.h);
+          return;
+        }
+        if (userClick || ytLastRangeId !== lv.id || now - ytLastSetAt >= 8000 || (menuReady && !menuUsable)) {
           ytLastRangeId = lv.id;
           ytLastSetAt = now;
           p.setPlaybackQualityRange && p.setPlaybackQualityRange(lv.id, lv.id);
@@ -701,6 +703,7 @@
   let wanted = null;          // 'auto' | رقم | null
   let appliedKey = '';
   let attempts = 0;
+  let lastKey = '';
 
   function detect() {
     const v = primaryVideo();
@@ -734,6 +737,7 @@
     const d = detect();
     if (!d || !d.a) return;
     const key = d.a.name + '|' + (d.v.currentSrc || '');
+    if (key !== lastKey) { attempts = 0; lastKey = key; }
     const lv = pickLevel(d.levels, wanted);
     let curMatch = false;
     try {

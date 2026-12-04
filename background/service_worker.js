@@ -27,6 +27,8 @@ chrome.storage.onChanged.addListener((ch, area) => {
   if (area === 'local' && (ch[STORE.SETTINGS] || ch[STORE.USER_SITES])) syncSessionRules().catch(() => {});
 });
 
+/* VdoCipher Error 2105: يُكتشف في صفحة المشغّل عبر Resource Timing (انظر content/vdo_notice.js). */
+
 syncSessionRules().catch((e) => console.warn('[SubExtract] فشل مزامنة قواعد الجلسة:', e));
 
 /* ============ اختصارات لوحة المفاتيح ومنافذ اللوحة ============ */

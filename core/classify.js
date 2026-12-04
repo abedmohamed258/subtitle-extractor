@@ -173,7 +173,8 @@ export function jsonLooksLikeCaptions(url, body) {
   if (CAPTION_HINT.test(String(url || ''))) return true;
   const s = String(body || '');
   if (!s) return false;
-  if (/"(captions?|subtitles?|cues?|transcript|timedtext)"\s*:/.test(s)) return true;
+  // مفتاح فارغ (مثل captions:[] في بيانات VdoCipher) ليس ترجمة — لا يُعدّ مرشحًا كاذبًا
+  if (/"(captions?|subtitles?|cues?|transcript|timedtext)"\s*:\s*(?!\s*(?:\[\s*\]|\{\s*\}|null\b))/.test(s)) return true;
   if (/"events"\s*:\s*\[/.test(s) && /"tStartMs"\s*:/.test(s) && /"segs"\s*:/.test(s)) return true;
   const timed = /"(start|begin|from|offset|startTime)"\s*:\s*[\d"]/.test(s) && /"(end|to|dur|duration|endTime)"\s*:/.test(s);
   return timed && /"(text|content|caption|line)"\s*:/.test(s);

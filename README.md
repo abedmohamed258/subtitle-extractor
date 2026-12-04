@@ -6,9 +6,16 @@ A Chrome (MV3) extension that gives you complete playback control (precision spe
 
 امتداد كروم متكامل للتحكم الاحترافي بفيديو أي منصة تعليمية (سرعة دقيقة `0.25–4×`، تضخيم صوت حتى `300%`، تبديل الجودة وتثبيت مسار HLS، تكرار جزء محدد `A-B Loop`، علامات زمنية بالثانية، ونافذة عائمة PiP) مع استخراج الترجمات والنصوص للكورسات **المشترك بها فقط** للمذاكرة الشخصية بالصيغ: SRT / VTT / TXT / Markdown للذكاء الاصطناعي. لا تنزيل فيديو، لا تجاوز DRM، لا وصول لمحتوى غير مشترك به. التفاصيل بالعربي في [`docs/README_DETAILED_AR.md`](docs/README_DETAILED_AR.md).
 
-## Current version: 2.3.8
+## Current version: 2.4.0
 
 Quick start in Arabic: [`docs/USER_GUIDE_AR.md`](docs/USER_GUIDE_AR.md). Per-version changes are at the bottom of this file.
+
+## v2.4.0
+
+- **Quality is read from the playing video, not guessed** (`ui/panel/player_controls_view.js`, `content/player_main.js`): the panel picks the same video frame the background controls (same `resolveVideoFrameId` weights), so the available qualities shown are the ones the actual player reports; resets the retry counter on a new video source and clears stale HLS manifest levels on `emptied`.
+- **Playback hardening** (`content/player_main.js`, `content/player_controls.js`): YouTube menu exhaustion falls back to the player API, external regressions to `144p` are re-applied, and a suspended `AudioContext` resumes automatically after returning to the tab.
+- **VdoCipher / Linux honesty** (`content/vdo_notice.js`, `content/content_main.js`, `background/colab_handoff.js`, `core/classify.js`): detects `license.vdocipher.com` 403 via Resource Timing and shows a clear notice with optional YouTube/support links; the Colab handoff stays explicitly `blocked` for DRM sources; empty `captions:[]` no longer becomes a false subtitle candidate.
+- **Coverage**: 95/95 tests, including behavioral `node:vm` tests for frame choice, quality regression, `emptied`, `onstatechange`, the DRM notice, and the Colab blocked plan. No DRM bypass and no heavy local model installation.
 
 ## v2.3.8
 
@@ -212,6 +219,8 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 ## v1.7.0: DRM notice, Linux findings
 - VdoCipher pages (used by ahmed-elgohary.com Biology) now show a clear notice in the panel. The extension does not bypass DRM or download video.
 - Finding: VdoCipher shows "Error 2105 - Linux not supported" on Linux. That is the DRM vendor's own platform policy (Windows/macOS Chrome only), not a site bug. No user-agent spoofing is provided for it. Options: use Windows/macOS Chrome (a VM counts), or ask the platform's support. VdoCipher metadata for the checked video listed no captions.
+  - 2026-12-04 live check: enabling Linux Compatibility Mode for `ahmed-elgohary.com` makes the license request carry Windows UA and `sec-ch-ua-platform="Windows"`, yet `license.vdocipher.com/auth4` still returns 403 with the same message — the decision comes from the Widevine challenge, not from headers. The extension therefore shows an honest notice instead of claiming a bypass; it never modifies DRM or license tokens.
+  - Subtitle check for lesson 18101: VdoCipher metadata reported `"captions":[]` and the DASH MPD had only audio/video `AdaptationSet`s (no `contentType="text"`). There is no published track to extract; Colab cannot invent one. `jsonLooksLikeCaptions` no longer treats an empty `captions:[]` key as a candidate.
 - `tests/live/mock_vdocipher.mjs` checks the notice in real Chrome.
 
 ## Local transcription helper (v1.7.1)
@@ -304,6 +313,7 @@ Bugs this found and fixed in 1.6.0: `import()` is not allowed in the service wor
 
 ## v1.8.20
 - دعم موقع العباقرة (elabakra.com): كان الموقع خارج قائمة المنصات فالنافذة تقول "غير مدعوم". أُضيف النطاق للأذونات والسكريبتات والقوائم وملف تعريف. اختبار بصفحة مشابهة (درس داخل نافذة منبثقة على /course/N). لم يُتحقق بعد من نوع المشغّل أو وجود ترجمات على دروس الموقع الحقيقية.
+  - تشخيص تعارض `Enhancer for YouTube`: إن ارتدّت الجودة إلى 144p فافحص `qualityembeds=true/tiny` وعطّل «فرض الجودة» في الإضافة الأخرى؛ فرضها يتقدّم على الجودة المحفوظة.
 
 ## v1.8.21
 - Rolling auto-caption cues (YouTube) are de-duplicated at parse time. Real export: 1500 of 1772 lines were repeats.

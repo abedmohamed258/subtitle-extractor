@@ -133,6 +133,9 @@
       src.connect(gain); gain.connect(comp); comp.connect(ctx.destination);
       n.ctx = ctx; n.src = src; n.gain = gain; n.comp = comp;
       n.status = level > 1 ? 'on' : 'off';
+      ctx.onstatechange = () => {
+        try { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); } catch { /* لا شيء */ }
+      };
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     } catch {
       n.status = 'error';

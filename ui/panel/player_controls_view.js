@@ -34,9 +34,16 @@ function pcEffective() {
 }
 
 export function pcBest() {
-  let best = null;
-  for (const f of Object.values(pc.frames || {})) {
-    if (f && f.hasVideo && (!best || (f.width * f.height) > (best.width * best.height))) best = f;
+  // نفس weights الخاصة بـ resolveVideoFrameId في background/handlers/player.js — لا انحراف بين العرض والتحكم
+  const score = (fid, f) => (f.quality?.available?.length ? 100 : 0)
+    + (((f.width || 0) * (f.height || 0)) > 0 ? 20 : 0)
+    + (String(fid) === '0' ? 1 : 10)
+    + (f.count || 0);
+  let best = null, bestScore = -1;
+  for (const [fid, f] of Object.entries(pc.frames || {})) {
+    if (!f || !f.hasVideo) continue;
+    const s = score(fid, f);
+    if (s > bestScore) { bestScore = s; best = f; }
   }
   return best;
 }

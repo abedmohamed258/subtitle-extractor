@@ -421,8 +421,14 @@
   }
 
   /* ============ 5) رسائل الخلفية والواجهة ============ */
+  if (typeof window.__SUBEX_VDO_WATCH__ === 'function') window.__SUBEX_VDO_WATCH__();
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || typeof msg !== 'object') return false;
+    if (msg.type === 'subex-vdo-2105') {
+      if (isTop && typeof showSubexVdoNotice === 'function') showSubexVdoNotice();
+      sendResponse({ ok: true });
+      return false;
+    }
     if (msg.type === 'subex-ping') {
       if (!isTop) return false;
       sendResponse({ ok: true, isTop: true, hasPanel: !!(panelFrame && panelFrame.isConnected) });
